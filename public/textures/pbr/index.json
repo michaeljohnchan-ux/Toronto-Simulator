@@ -1,0 +1,154 @@
+{
+ "asphalt": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "asphalt_worn": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "concrete": {
+  "metres": 4,
+  "source": "placeholder"
+ },
+ "concrete_panels": {
+  "metres": 4,
+  "source": "placeholder"
+ },
+ "sidewalk": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "pavers": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "granite_pavers": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "cobble": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "brick_red": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "brick_buff": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "brick_brown": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "brick_painted": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "limestone": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "sandstone": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "granite_dark": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "marble": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "stucco": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "metal_panel": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "metal_brushed": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "roof_copper": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "roof_shingles": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "roof_gravel": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "roof_tar": {
+  "metres": 4,
+  "source": "placeholder"
+ },
+ "wood_planks": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "wood_dark": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "grass": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "grass_dry": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "dirt": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "gravel": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "sand": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "forest_floor": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "rock": {
+  "metres": 4,
+  "source": "placeholder"
+ },
+ "snow": {
+  "metres": 4,
+  "source": "placeholder"
+ },
+ "bark": {
+  "metres": 1,
+  "source": "placeholder"
+ },
+ "ballast": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "turf": {
+  "metres": 3,
+  "source": "placeholder"
+ },
+ "tile_ceramic": {
+  "metres": 2,
+  "source": "placeholder"
+ },
+ "terrazzo": {
+  "metres": 2,
+  "source": "placeholder"
+ }
+}
