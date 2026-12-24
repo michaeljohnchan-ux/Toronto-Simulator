@@ -24,3 +24,13 @@ meta: `{n, names:{index:name,...}}`
 styles: 0 generic, 1 glass office tower, 2 modernist black steel/glass, 3 concrete/stone office, 4 glass condo with balconies, 5 concrete slab apartment (60s-70s, balconies), 6 brick mid-rise, 7 Victorian bay-and-gable brick, 8 Edwardian foursquare/semi brick, 9 post-war bungalow, 10 suburban detached, 11 main-street brick shopfront (2-4 storeys), 12 brick-and-beam warehouse/loft, 13 big-box/retail, 14 industrial shed, 15 school/institutional, 16 church, 17 garage/outbuilding, 18 gothic/stone collegiate, 19 modern townhouse, 20 parking structure, 21 construction, 22 canopy/roof only
 
 `public/data/buildings/far/<bx>_<bz>.bin`: 4×4-tile blocks (bx = floor(tx/4)), same arrays, only volumes worth seeing from > 3 km, simplified footprints (min-area rectangles or ≤ 8 vertices), flat roofs.
+
+## Clarifications (data side; all compatible with the table above)
+
+* Winding: outer rings have `sum(x_i*z_{i+1} - x_{i+1}*z_i) > 0` (same as `MeshBuilder.ccw`), courtyard rings `< 0`. So for an edge a→b the outward wall normal is `(dz, -dx)/len` for every ring.
+* `h`, `rh`, `min` are all measured from `base`: a volume spans `base+min … base+h`, its roof rises to `base+h+rh`. `fl` counts the storeys of this volume only, i.e. between `min` and `h`.
+* `rt = 6` (skillion / one half of a semi's gable): `rd` is the DOWNHILL azimuth over the full circle, 0..255 = 0..360° (atan2(dz,dx)); the high edge is on the other side, at `h+rh`. For every other type `rd` is the ridge direction 0..180°.
+* `rt = 4` mansard: steep slope over about the outer 1.2 m, then flat at `h+rh`. `rt = 1` with `rd` across a party wall simply continues into the neighbour, so rows keep one roof.
+* Volumes of one building share the same `id` and are consecutive: the ground volume first, stacked ones after it (flag 1, `min` = roof of what they stand on). Flag 4 volumes are rooftop mechanical penthouses / lift overruns.
+* `front` of a stacked volume is copied from the ground volume. Where the building fronts a lane or nothing at all it is the longest side.
+* Party walls (flag 128): the walls shared with a neighbour are the edges that coincide (≤ 0.35 m) with an edge of another volume in this or a neighbouring tile; they carry no windows.

@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '../../core/meshbuilder.js';
 import { createFacade } from '../../materials/facade.js';
-import { llToLocal } from '../../core/util.js';
+import { LANDMARKS } from '../../core/landmarks.js';
 /** Landmark manager. Each src/landmarks/<slug>.js default-exports ONE landmark or an array of them:
  *  { id, name, x, z | lon, lat, footprint:[[x,z]..] (world metres; hides generic buildings), hide:{building:[polys],tree:[polys],furniture:[polys],sign:[polys],ground:[polys]},
  *    y? (default terrain height at x,z), near: 1200 (m, detailed model range), far: 30000, build(lib,ctx)->Object3D in local metres relative to (x,y,z),
  *    buildFar?(lib,ctx) (cheap silhouette; default: detailed one is kept), update?(dt,ctx,obj), info:{built,architect,height,text}, solids?:[{poly,y0,y1}] world, floors?:[...] } */
 export const order = 40;
-const files = import.meta.glob('../../landmarks/*.js', { eager: true });
-export const LANDMARKS = Object.values(files).flatMap(f => f.default || []).map(l => { if (l.x == null) [l.x, l.z] = llToLocal(l.lon, l.lat); return l; });
+export { LANDMARKS };
 export default async function create(ctx) {
   const group = new THREE.Group(); group.name = 'landmarks'; ctx.scene.add(group); const mats = new Map();
   const lib = { THREE, MeshBuilder, ctx, facade: (o) => { const k = JSON.stringify(o); if (!mats.has(k)) mats.set(k, createFacade(ctx, o)); return mats.get(k); },

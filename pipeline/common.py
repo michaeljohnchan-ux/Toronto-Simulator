@@ -116,13 +116,81 @@ def pack_arrays(meta: dict, arrays: dict) -> bytes:
     return struct.pack("<I", len(j)) + j + b"".join(body)
 
 
+
+def wait_for_memory(gb, limit=900):
+    """Block until `gb` of RAM is available (shared 15 GB box). Call before anything that needs > 1.5 GB."""
+    import time
+    t = time.time()
+    while time.time() - t < limit:
+        a = int(next(l for l in open("/proc/meminfo") if l.startswith("MemAvailable")).split()[1]) / 1e6
+        if a > gb:
+            return True
+        time.sleep(2)
+    return False
+
+
+class Road:
+    """Dict-like view of one segment in a shared columnar store: r["xz"], r.get("name"), dict(r), {**r}. Assigning a key keeps it on this object only."""
+    __slots__ = ("s", "i", "o")
+    KEYS = ("id", "subtype", "cls", "sub", "name", "oneway", "lanes", "width", "xz", "bridge", "tunnel", "level", "surface", "speed", "conn", "routes", "y", "ground")
+
+    def __init__(self, s, i): self.s, self.i, self.o = s, i, None
+    def __getitem__(self, k):
+        if self.o and k in self.o: return self.o[k]
+        s, i = self.s, self.i
+        if k in s["pts"]: return s["pts"][k][s["off"][i]:s["off"][i + 1]].copy()
+        if k == "conn": a, b = s["coff"][i], s["coff"][i + 1]; return [(s["cid"][c], float(t)) for c, t in zip(s["ci"][a:b], s["ct"][a:b])]
+        if k == "routes": return s["routes"].get(i, [])
+        if k in s["enum"]: t, c = s["enum"][k]; return t[c[i]]
+        if k in s["num"]: return s["num"][k][i].item()
+        raise KeyError(k)
+    def __setitem__(self, k, v):
+        if self.o is None: self.o = {}
+        self.o[k] = v
+    def get(self, k, d=None):
+        try: return self[k]
+        except KeyError: return d
+    def keys(self): return list(self.KEYS) + [k for k in (self.o or ()) if k not in self.KEYS]
+    def __iter__(self): return iter(self.keys())
+    def __contains__(self, k): return k in self.KEYS or bool(self.o and k in self.o)
+    def items(self): return [(k, self[k]) for k in self.keys()]
+    def copy(self): return dict(self.items())
+    def __reduce__(self): return (dict, (self.items(),))
+
+
+def _build_road_columns(src, dst):
+    import gc, pickle
+    wait_for_memory(3.6)
+    gc.disable(); R = pickle.load(open(src, "rb")); n = np.array([len(r["xz"]) for r in R])
+    s = {"n": len(R), "off": np.r_[0, np.cumsum(n)], "pts": {k: np.concatenate([r[k] for r in R]) for k in ("xz", "bridge", "tunnel", "level", "y", "ground")}, "num": {}, "enum": {}}
+    for k, t in (("oneway", np.int8), ("lanes", np.int8), ("width", np.float64)): s["num"][k] = np.array([r[k] for r in R], t)
+    for k in ("id", "subtype", "cls", "sub", "name", "surface", "speed"):
+        t = {}; c = np.array([t.setdefault(r[k], len(t)) for r in R], np.uint32); s["enum"][k] = (list(t), c)
+    t = {}; s["ci"] = np.array([t.setdefault(c[0], len(t)) for r in R for c in r["conn"]], np.uint32); s["cid"] = list(t)
+    s["ct"] = np.array([c[1] for r in R for c in r["conn"]], np.float64); s["coff"] = np.r_[0, np.cumsum([len(r["conn"]) for r in R])]
+    s["routes"] = {i: r["routes"] for i, r in enumerate(R) if r["routes"]}
+    st = s["off"][:-1]; xz = s["pts"]["xz"]; s["bb"] = np.column_stack([np.minimum.reduceat(xz, st), np.maximum.reduceat(xz, st)])
+    pickle.dump(s, open(str(dst) + ".tmp", "wb"), protocol=5); os.replace(str(dst) + ".tmp", dst)
+
+
 def roads(bounds=None, subtype=None):
-    """Shared 3D network (build_roads.py). List of dicts: id, subtype road|rail, cls, sub, name, oneway(0,1 fwd,-1 back), lanes, width(m),
-    xz (N,2) local metres (<= 8 m spacing), y (N) deck/road height, ground (N) bare earth, bridge/tunnel (N bool), level (N), surface, speed, conn [(connector_id, 0..1)], routes."""
-    import pickle
-    R = pickle.load(open(RAW / "roads.pkl", "rb"))
-    if subtype: R = [r for r in R if r["subtype"] == subtype]
-    if bounds:
-        x0, z0, x1, z1 = bounds
-        R = [r for r in R if r["xz"][:, 0].max() >= x0 and r["xz"][:, 0].min() <= x1 and r["xz"][:, 1].max() >= z0 and r["xz"][:, 1].min() <= z1]
-    return R
+    """Shared 3D network (build_roads.py), as a list of dict-like Road views (light: about 250 MB for the whole city, not 3 GB). Keys: id, subtype road|rail, cls, sub, name,
+    oneway(0,1 fwd,-1 back), lanes, width(m), xz (N,2) local metres (<= 8 m spacing), y (N) deck/road height, ground (N) bare earth, bridge/tunnel (N bool), level (N), surface,
+    speed, conn [(connector_id, 0..1)], routes. bounds=(x0,z0,x1,z1) filters by bounding box: prefer it, tile by tile."""
+    import fcntl, pickle, subprocess, sys
+    src = RAW / "roads.pkl"; tag = int(src.stat().st_mtime); dst = RAW / f"roads_cols_{tag}.pkl"
+    s = _ROADS.get(tag)
+    if s is None:
+        if not dst.exists():
+            with open(RAW / "roads_cols.lock", "w") as lk:
+                fcntl.flock(lk, fcntl.LOCK_EX)
+                if not dst.exists():
+                    subprocess.run([sys.executable, "-c", f"import common; common._build_road_columns({str(src)!r}, {str(dst)!r})"], check=True, cwd=str(ROOT / "pipeline"))
+        s = pickle.load(open(dst, "rb")); _ROADS.clear(); _ROADS[tag] = s
+    m = np.ones(s["n"], bool)
+    if subtype: t, c = s["enum"]["subtype"]; m &= c == t.index(subtype)
+    if bounds: b = s["bb"]; m &= (b[:, 2] >= bounds[0]) & (b[:, 0] <= bounds[2]) & (b[:, 3] >= bounds[1]) & (b[:, 1] <= bounds[3])
+    return [Road(s, int(i)) for i in np.flatnonzero(m)]
+
+
+_ROADS = {}

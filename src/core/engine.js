@@ -7,9 +7,10 @@ import { Assets, loadPack, loadBin, loadJSON, url } from './loader.js';
 import { Events, Services, Interact, Collision, Exclusions } from './services.js';
 import { makeQuality, detectQuality } from './quality.js';
 import * as util from './util.js';
+import { loadLandmarks } from './landmarks.js';
 
 const mods = import.meta.glob('../modules/*/index.js');
-const landmarkDefs = import.meta.glob('../landmarks/*.js', { eager: true, import: 'default' });
+
 
 export class Engine {
   constructor(canvas, ui) {
@@ -28,7 +29,6 @@ export class Engine {
       get quality() { return engine.quality; }, assets: new Assets(renderer), modules: this.modules,
     };
     ctx.tiles = new Tiles(ctx); ctx.materials = new Materials(ctx); ctx.heightAt = (x, z) => ctx.terrain.heightAt(x, z);
-    for (const l of Object.values(landmarkDefs).flat()) { if (!l) continue; if (l.footprint) ctx.exclusions.add({ poly: l.footprint, kinds: ['building', 'tree', 'sign'], id: l.id }); for (const k in l.hide || {}) for (const poly of l.hide[k]) ctx.exclusions.add({ poly, kinds: [k], id: l.id }); }
     addEventListener('resize', () => this.resize()); this.resize();
   }
   /** Post-processing module replaces the final draw: setRenderer((dt)=>void). */
@@ -45,7 +45,7 @@ export class Engine {
   }
   async start() {
     const { ctx, params } = this, ev = ctx.events;
-    ctx.tiles.scale = this.quality.viewScale; await ctx.terrain.init();
+    ctx.tiles.scale = this.quality.viewScale; await Promise.all([ctx.terrain.init(), loadLandmarks(ctx)]);
     if (params.has('time')) ctx.env.time = +params.get('time'); if (params.has('month')) ctx.env.date = new Date(2026, +params.get('month') - 1, 21); if (params.has('weather')) ctx.env.weather = params.get('weather');
     ctx.env.update(0);
     const c = (params.get('cam') || '').split(',');

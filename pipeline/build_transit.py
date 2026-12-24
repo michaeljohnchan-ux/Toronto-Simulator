@@ -1,0 +1,383 @@
+"""Transit network -> public/data/transit/{net.json,net.bin}.
+Buses and most streetcars: the real TTC schedule (GTFS, Open Government Licence - Toronto), map-matched to the shared road / track graph of build_roads.py.
+Trains, and streetcar routes that are on construction diversion or replaced by buses in this feed, are written by hand (transit_routes.py) as waypoints and routed on the
+same graph with a turn-aware Dijkstra; their stops are the OSM stop_position / platform nodes the path passes."""
+import heapq, json, pickle, sys, time, collections
+import numpy as np, shapely
+from scipy.spatial import cKDTree
+from scipy import ndimage as nd
+from common import *
+
+OUT = DATA / "transit"
+RIGHT = lambda d: np.array([-d[1], d[0]])
+CACHE = RAW / "transit_cache.pkl"
+
+# ---------------------------------------------------------------- graph
+class Graph:
+    """directed edges 2*i (forward) / 2*i+1 (backward) over connector-to-connector pieces."""
+    def __init__(s, segs, kind):
+        s.kind = kind; s.E = []; s.out = collections.defaultdict(list)
+        for r in segs:
+            xz, L = r["xz"], None
+            L = np.r_[0, np.cumsum(np.hypot(*np.diff(xz, axis=0).T))]; T = L[-1]
+            c = sorted({(round(a, 7), k) for k, a in r["conn"]})
+            if len(c) < 2: continue
+            for (a, ka), (b, kb) in zip(c[:-1], c[1:]):
+                if b - a < 1e-6: continue
+                sa, sb = a * T, b * T; m = (L > sa + .05) & (L < sb - .05)
+                ks = np.r_[sa, L[m], sb]; P = np.column_stack([np.interp(ks, L, xz[:, 0]), np.interp(ks, L, xz[:, 1])])
+                q = lambda v: np.interp(ks, L, v.astype(float))
+                e = dict(a=ka, b=kb, P=P, y=q(r["y"]), g=q(r["ground"]), fl=np.where(q(r["tunnel"]) > .5, 2, np.where((q(r["bridge"]) > .5) | (q(r["level"]) > .5), 1, 0)).astype(np.uint8),
+                         len=float(sb - sa), ow=r["oneway"], cls=r["cls"], sub=r["sub"], name=r["name"], w=r["width"], lanes=r["lanes"], lv=q(r["level"]))
+                i = len(s.E); s.E.append(e); s.out[ka].append(2 * i); s.out[kb].append(2 * i + 1)
+        s.pts = np.concatenate([e["P"] for e in s.E]); s.eid = np.concatenate([np.full(len(e["P"]), i) for i, e in enumerate(s.E)]); s.tree = cKDTree(s.pts); s.e0 = np.r_[0, np.cumsum([len(e['P']) for e in s.E])]
+        s.dir = []
+        for e in s.E:
+            P = e["P"]; a = P[min(len(P) - 1, 1)] - P[0]; b = P[-1] - P[-2]; s.dir += [(a / np.hypot(*a), b / np.hypot(*b)), (-b / np.hypot(*b), -a / np.hypot(*a))]
+        s.wrong = np.zeros(len(s.E) * 2)
+        if kind != "road": s._sides()
+    def _sides(s):
+        """fraction of an edge with a parallel track on its right-hand side: trains keep right."""
+        tp = []; td = []; te = []
+        for i, e in enumerate(s.E):
+            P = e["P"]; n = max(1, int(e["len"] // 6)); L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; k = (np.arange(n) + .5) / n * L[-1]
+            q = np.column_stack([np.interp(k, L, P[:, 0]), np.interp(k, L, P[:, 1])]); d = np.column_stack([np.interp(np.minimum(k + 1, L[-1]), L, P[:, j]) - np.interp(np.maximum(k - 1, 0), L, P[:, j]) for j in (0, 1)])
+            d /= np.hypot(*d.T)[:, None] + 1e-9; tp.append(q); td.append(d); te.append(np.full(n, i))
+        tp, td, te = np.concatenate(tp), np.concatenate(td), np.concatenate(te); T = cKDTree(tp); R = 14 if s.kind in ("subway", "light_rail") else 7
+        right, left = np.zeros(len(s.E)), np.zeros(len(s.E))
+        for i, nb in enumerate(T.query_ball_point(tp, R)):
+            nb = np.array(nb); v = tp[nb] - tp[i]; d = td[i]; al = v @ d; la = v @ RIGHT(d); m = (np.abs(al) < 4) & (np.abs(la) > 2) & (np.abs(td[nb] @ d) > .97) & (te[nb] != te[i])
+            if m.any(): (right if la[m][np.argmin(np.abs(la[m]))] > 0 else left)[te[i]] += 1
+        n = np.bincount(te, minlength=len(s.E)); s.wrong[0::2] = right / n; s.wrong[1::2] = left / n
+    def cost(s, de):
+        e = s.E[de >> 1]; L = e["len"]
+        if s.kind == "road":
+            if (e["ow"] == 1 and de & 1) or (e["ow"] == -1 and not de & 1): return 1e9
+            return L * {"motorway": 3, "trunk": 1.5, "primary": 1, "secondary": 1, "tertiary": 1.15, "unclassified": 1.7, "residential": 2.2, "service": 4}.get(e["cls"], 50)
+        k = {"tram": 25, "subway": 25, "light_rail": 25, "gauge": 0.35}[s.kind]; return L * (1 + k * s.wrong[de]) + (3 if s.kind != "gauge" else 0.5)
+    def near(s, p, r):
+        ids = s.tree.query_ball_point(p, r); return {int(k) for k in s.eid[ids]}
+    def route(s, stages, start=None):
+        """stages: list of sets of undirected edge ids to pass in order. Returns directed edges."""
+        lim = .55 if s.kind != "road" else -.75; dist = {}; prev = {}; H = []; N = len(stages)
+        def push(d, st, pr):
+            if d < dist.get(st, 1e18): dist[st] = d; prev[st] = pr; heapq.heappush(H, (d, st))
+        for de in ([start] if start is not None else [x for i in stages[0] for x in (2 * i, 2 * i + 1)]):
+            c = s.cost(de)
+            if c < 1e8: push(c, (de, 1), None)
+        while H:
+            d, st = heapq.heappop(H)
+            if d > dist[st]: continue
+            de, k = st
+            if k < N and (de >> 1) in stages[k]: push(d, (de, k + 1), prev[st] if prev[st] is None else prev[st]); continue
+            if k == N:
+                out = []; 
+                while st is not None: out.append(st); st = prev[st]
+                out = out[::-1]; s.stage = [k for _, k in out]; return [x for x, _ in out]
+            e = s.E[de >> 1]; node = e["a"] if de & 1 else e["b"]; t = s.dir[de][1]
+            for nx in s.out[node]:
+                if nx >> 1 == de >> 1: continue
+                dt = float(t @ s.dir[nx][0])
+                if dt < lim: continue
+                c = s.cost(nx)
+                if c > 1e8: continue
+                push(d + c + (0 if s.kind != "road" else (1 - dt) * 25) + (1 - dt) * 4, (nx, k), st)
+        return None
+    def match(s, pts, rad, step, close=1500):
+        """map-match a polyline: stage-to-stage bounded Dijkstra over directed edges. Returns directed edges, or None."""
+        lim = .5 if s.kind != "road" else -.75; stages = []
+        for i, p in enumerate(pts):
+            t = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]; t = t / (np.hypot(*t) + 1e-9); c = {}
+            for r in (rad, rad * 2):
+                for k in s.tree.query_ball_point(p, r):
+                    e = int(s.eid[k]); P = s.E[e]["P"]; a = max(0, min(len(P) - 2, k - s.e0[e])); d = P[a + 1] - P[a]; dd = np.hypot(*d) + 1e-9
+                    if abs(d @ t) / dd < .55: continue
+                    q = abs((p - P[a]) @ RIGHT(d / dd)); c[e] = min(c.get(e, 1e9), q)
+                if c: break
+            if c: stages.append((p, c, t))
+        if len(stages) < 3: return None
+        cur = {}
+        for e, q in stages[0][1].items():
+            for de in (2 * e, 2 * e + 1):
+                if s.cost(de) < 1e8: cur[de] = (q * 3 + s.cost(de) * .1, (de, None))
+        miss = 0
+        for (p0, _, _), (p, C, _) in zip(stages[:-1], stages[1:]):
+            gap = np.hypot(*(p - p0)); lo = min(v[0] for v in cur.values()); D = {}; H = [(c, de) for de, (c, _) in cur.items()]; heapq.heapify(H); best = dict((de, v) for de, v in cur.items()); new = {}
+            for limit in (gap * 3 + 250, close):
+                tgt = {2 * e + b for e in C for b in (0, 1)}
+                while H:
+                    c, de = H[0]
+                    if c > lo + limit or (new and c > min(v[0] for v in new.values()) + 160): break
+                    heapq.heappop(H)
+                    if D.get(de) or c > best[de][0]: continue
+                    D[de] = 1
+                    if de in tgt: new[de] = (c + C[de >> 1] * 3, best[de][1])
+                    e = s.E[de >> 1]; node = e["a"] if de & 1 else e["b"]; t = s.dir[de][1]
+                    for nx in s.out[node]:
+                        if nx >> 1 == de >> 1: continue
+                        dt = float(t @ s.dir[nx][0])
+                        if dt < lim: continue
+                        k = s.cost(nx)
+                        if k > 1e8: continue
+                        k = c + k + (1 - dt) * (25 if s.kind == "road" else 4)
+                        if k < best.get(nx, (1e18,))[0]: best[nx] = (k, (nx, best[de][1])); heapq.heappush(H, (k, nx))
+                if new: break
+            if new: cur = new
+            else: miss += 1
+            if miss > 6: return None
+        l = min(cur.values(), key=lambda v: v[0])[1]; out = []
+        while l: out.append(l[0]); l = l[1]
+        return out[::-1]
+    def line(s, des):
+        P, Y, G, F, W = [], [], [], [], []
+        for n, de in enumerate(des):
+            e = s.E[de >> 1]; q = slice(None, None, -1) if de & 1 else slice(None); a = 1 if n else 0
+            off = np.zeros(len(e["P"])); 
+            if s.kind == "road": off += 0 if e["ow"] else e["w"] / 2 - 1.95 if e["lanes"] >= 4 else min(e["w"] / 2 - 1.8, 1.9)
+            if s.kind == "road" and e["ow"]: off += max(0, e["w"] / 2 - 1.95) if e["lanes"] > 1 else 0
+            P.append(e["P"][q][a:]); Y.append(e["y"][q][a:]); G.append(e["g"][q][a:]); F.append(e["fl"][q][a:]); W.append(off[a:])
+        return np.concatenate(P), np.concatenate(Y), np.concatenate(G), np.concatenate(F), np.concatenate(W)
+
+def arclen(P): return np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+
+def resample(P, extra, maxd=8.0):
+    L = arclen(P); keep = np.r_[True, np.diff(L) > .02]; P = P[keep]; L = L[keep]; extra = [x[keep] for x in extra]
+    ks = [0.0]
+    for a, b in zip(L[:-1], L[1:]): n = max(1, int(np.ceil((b - a) / maxd))); ks += list(a + (b - a) * np.arange(1, n + 1) / n)
+    ks = np.array(ks); return np.column_stack([np.interp(ks, L, P[:, 0]), np.interp(ks, L, P[:, 1])]), [np.interp(ks, L, x) for x in extra], ks
+
+def smooth_corners(P, rmin=0.0, it=2):
+    return P
+
+def offset(P, w):
+    d = np.gradient(P, axis=0); d /= np.hypot(*d.T)[:, None] + 1e-9; w = nd.gaussian_filter1d(w, 1.2, mode="nearest"); return P + np.column_stack([-d[:, 1], d[:, 0]]) * w[:, None]
+
+def main():
+    t0 = time.time(); wait_for_memory(3); GT = pickle.load(open(RAW / "gtfs_digest.pkl", "rb")); ALL = roads(subtype="rail"); print("roads", time.time() - t0, flush=True)
+    G = {k: Graph([r for r in ALL if r["subtype"] == "rail" and r["cls"] == c], k) for k, c in (("tram", "tram"), ("subway", "subway"), ("light_rail", "light_rail"), ("gauge", "standard_gauge"))}
+    def shape(n): a = np.array([(q[1], q[2]) for q in GT["shapes"][n]]); return np.column_stack(ll_to_local(a[:, 0], a[:, 1]))
+    pats = gtfs_patterns(GT); near = set()
+    for p in pats:
+        for sh in p["shapes"]: P, _, _ = resample(shape(sh), [], 12.0); near.update(map(tuple, np.unique((P // 40).astype(int), axis=0)))
+    near = {(a + i, b + j) for a, b in near for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    RD = [r for r in roads(subtype="road") if r["cls"] in ("motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service") and r["sub"] not in ("driveway", "parking_aisle", "alley")]
+    RD = [r for r in RD if any(tuple(q) in near for q in (r["xz"][::3] // 40).astype(int))]
+    G["road"] = Graph(RD, "road"); print({k: len(g.E) for k, g in G.items()}, time.time() - t0, flush=True)
+    # street crossings
+    byname = collections.defaultdict(list)
+    for r in RD:
+        if r["name"]: byname[r["name"]].append(r)
+    def street(n):
+        m = [k for k in byname if k == n or k.startswith(n + " ")]
+        if not m: raise SystemExit("street? " + n)
+        return [r for k in m for r in byname[k]]
+    def cross(a, b):
+        A, B = street(a), street(b); ca = {k: r for r in A for k, _ in r["conn"]}; best = []
+        for r in B:
+            for k, at in r["conn"]:
+                if k in ca:
+                    L = arclen(r["xz"]); best.append([np.interp(at * L[-1], L, r["xz"][:, j]) for j in (0, 1)])
+        if best: return np.mean(best, axis=0) if np.ptp(np.array(best), axis=0).max() < 120 else np.array(best[0])
+        PA = np.concatenate([r["xz"] for r in A]); PB = np.concatenate([r["xz"] for r in B]); d, i = cKDTree(PA).query(PB); return PB[np.argmin(d)]
+    # stops
+    keep = {"stop_position", "platform", "bus_stop", "subway_station", "railway_station", "stop"}
+    K = [r for r in overture("infrastructure", ["geometry", "names", "class", "source_tags", "level"]).to_pylist() if r["class"] in keep - {"stop"}]
+    KG = wkb_to_local([r["geometry"] for r in K]); S = []
+    for r, g in zip(K, KG):
+        t = dict(r["source_tags"] or []); c = g.centroid; S.append(dict(n=(r["names"] or {}).get("primary"), x=c.x, z=c.y, c=r["class"], t=t, lv=r["level"]))
+    def station(kind, name):
+        key = {"subway": "subway", "light_rail": "light_rail", "gauge": "train"}[kind]
+        return [(s["x"], s["z"]) for s in S if s["n"] == name and s["c"] == "stop_position" and (s["t"].get(key) == "yes" or (kind == "light_rail" and s["t"].get("light_rail")))]
+    SG = json.load(open(DATA / "furniture" / "signals.json"))["signals"]; JT = cKDTree([(q["x"], q["z"]) for q in SG]); print("junctions", len(SG), flush=True)
+    from transit_routes import ROUTES, GTRAM, ARTIC
+    ROUTES = ROUTES + gtfs_routes(pats, shape, GTRAM, ARTIC)
+    ENDS = dict(LW=(-14590, 8095), LE=(22396, -20467), MI=(-19997, 8098), KI=(-21399, -6512), BR=(-10361, -24497), RH=(-3631, -24494), ST=(5454, -24497), NT0=(-19997, 8098), NT1=(16000, -20000))
+    legs, meta, arr = [], [], collections.defaultdict(list); fails = []
+    stopsAll = {k: v for k, v in dict(tram=[s for s in S if s["c"] == "stop_position" and s["t"].get("tram") == "yes"], subway=[s for s in S if s["c"] == "stop_position" and s["t"].get("subway") == "yes"],
+        light_rail=[s for s in S if s["c"] == "stop_position" and s["t"].get("light_rail") == "yes"], gauge=[s for s in S if s["c"] == "stop_position" and s["t"].get("train") == "yes"], road=[s for s in S if s["c"] == "bus_stop" and "TTC" in (s["t"].get("network") or "TTC") or s["c"] == "bus_stop" and "Toronto Transit" in (s["t"].get("network") or "")]).items()}
+    tramplat = [s for s in S if s["c"] in ("bus_stop", "platform") and s["t"].get("tram") == "yes"]
+    STR = {k: cKDTree([(s["x"], s["z"]) for s in v]) for k, v in stopsAll.items()}; TPT = cKDTree([(s["x"], s["z"]) for s in tramplat])
+    for R in ROUTES:
+        g = G[R["graph"]]; rec = {k: v for k, v in R.items() if k not in ("legs", "graph")}; rec["graph"] = R["graph"]; rec["legs"] = []; last = None; ok = True
+        for LG in R["legs"]:
+            if "match" in LG:
+                des = g.match(LG["match"], 9 if g.kind != "road" else 13, 90)
+                if not des: fails.append((R["id"], "match")); ok = False; break
+                st = []; LG = {**LG, "via": []}
+            else: st = []; des = None
+            for w in LG["via"]:
+                if isinstance(w, str) and "/" in w: a, b = [q.strip() for q in w.split("/")]; p = cross(a, b); rr = 26 if g.kind != "road" else 22; ids = g.near(p, rr)
+                elif isinstance(w, str) and w[0] == "@": ids = g.near(ENDS[w[1:]], 14)
+                elif isinstance(w, str):
+                    ids = set()
+                    for p in station(R["graph"], w): ids |= g.near(p, 3.5) or g.near(p, 12)
+                else: ids = g.near(w[:2], w[2] if len(w) > 2 else 15)
+                if not ids: print("  !! no edges at", R["id"], w); ok = False
+                st.append(ids)
+            if des: pass
+            elif not all(st): fails.append((R["id"], "stage")); ok = False; break
+            if des: pass
+            elif LG.get("reverse") and last is not None:                       # double-ended: leave along the arrival track
+                start = last[-1] ^ 1; k = len(last) - 1; ln = g.E[start >> 1]["len"]; lead = [start]
+                while ln < LG["reverse"] and k > 0: k -= 1; lead.append(last[k] ^ 1); ln += g.E[last[k] >> 1]["len"]
+                des = g.route([{lead[-1] >> 1}] + st[1:], lead[-1])
+                if des: des = lead[:-1] + des
+            else: des = g.route(st)
+            if not des: print("  !! no path", R["id"], LG["via"]); fails.append((R["id"], LG["via"])); ok = False; break
+            last = des; P, Y, Gd, F, W = g.line(des); P0 = P
+            P, (Y, Gd, F, W), s = resample(P, [Y, Gd, F.astype(float), W]); F = np.round(F).astype(np.uint8)
+            if g.kind == "road": P = offset(P, W); s = arclen(P)
+            # -------- stops on the path
+            cand = []; T = cKDTree(P)
+            def project(x, z):
+                d, i = T.query((x, z)); best = (1e9, 0, 0)
+                for a in range(max(0, i - 2), min(len(P) - 1, i + 2)):
+                    v = P[a + 1] - P[a]; L2 = v @ v; u = np.clip((np.array([x, z]) - P[a]) @ v / max(L2, 1e-9), 0, 1); q = P[a] + v * u; dd = np.hypot(x - q[0], z - q[1]); lat = float((np.array([x, z]) - q) @ RIGHT(v / np.sqrt(L2 + 1e-9)))
+                    if dd < best[0]: best = (dd, s[a] + u * np.sqrt(L2), lat)
+                return best
+            tol = {"tram": 1.5, "subway": 2.2, "light_rail": 2.0, "gauge": 2.4, "road": 13}[g.kind]
+            sel = set(i for q in STR[R["graph"]].query_ball_point(P, tol + 5) for i in q)
+            only = R.get("stops")
+            if "gstops" in LG:                                              # schedule stops, in order, with their times
+                pos = 0.0; sel = ()
+                for nm, x, z, ta, td in LG["gstops"]:
+                    dd = np.hypot(P[:, 0] - x, P[:, 1] - z); m = (s >= pos - 1) & (s < pos + 6000); 
+                    if not m.any(): continue
+                    dd = np.where(m, dd + (s - pos) * .0012, 1e9); i = int(np.argmin(dd)); 
+                    if dd[i] > 45: continue
+                    a = max(0, i - 1); b = min(len(P) - 1, i + 1); v = P[b] - P[a]; L2 = v @ v; u = np.clip((np.array([x, z]) - P[a]) @ v / max(L2, 1e-9), 0, 1); q = P[a] + v * u
+                    ss = s[a] + u * (s[b] - s[a]); lat = float((np.array([x, z]) - q) @ RIGHT(v / np.sqrt(L2 + 1e-9)))
+                    if cand and ss - cand[-1][0] < 25: continue
+                    cand.append((ss, nm, x, z, lat, "", ta, td)); pos = ss
+            for i in sel:
+                q = stopsAll[R["graph"]][i]; d, ss, lat = project(q["x"], q["z"])
+                if d > tol or (g.kind == "road" and lat < .3) or not q["n"]: continue
+                if only and q["n"] not in only: continue
+                if g.kind == "road":                                        # pole must face the way we travel: right side already guarantees it on two-way roads
+                    if q["t"].get("tram") == "yes" and q["t"].get("bus") != "yes": continue
+                cand.append((ss, q["n"], q["x"], q["z"], lat, q["t"].get("ref", "")))
+            if g.kind == "tram" and "gstops" not in LG:
+                have = np.array([c[0] for c in cand] or [-1e9])
+                for i in set(i for q in TPT.query_ball_point(P, 11) for i in q):
+                    q = tramplat[i]; d, ss, lat = project(q["x"], q["z"])
+                    if d < 9 and lat > .8 and q["n"] and np.abs(have - ss).min() > 60: cand.append((ss, q["n"], q["x"], q["z"], lat, q["t"].get("ref", "")))
+            if "gstops" in LG and len(cand) < .7 * len(LG["gstops"]): print("  ?? stops", R["id"], len(cand), len(LG["gstops"]))
+            cand.sort(); stops = []; gap = 20 if "gstops" in LG else {"tram": 70, "subway": 250, "light_rail": 150, "gauge": 500, "road": 150}[g.kind]
+            for c in cand:
+                if stops and c[0] - stops[-1][0] < gap:
+                    if g.kind == "gauge" and c[0] > stops[-1][0]: stops[-1] = c
+                    continue
+                stops.append(c)
+            # -------- vertical profile
+            tun = F == 2; br = F == 1
+            if g.kind == "subway":
+                des_y = Gd - 12.0
+                for c in stops:                                               # level through stations
+                    m = np.abs(s - c[0]) < 90
+                    if tun[m].all(): des_y[m] = np.median(Gd[m]) - 12.0
+                Yn = np.where(tun, des_y, Y); 
+                if P[:, 0].max() > 1500 and P[:, 0].min() < 2200:
+                    v = br & (P[:, 0] > 1350) & (P[:, 0] < 2250) & (P[:, 1] < -3300) & (P[:, 1] > -4000); Yn[v] = Y[v] - 6.4  # Prince Edward Viaduct lower deck
+                Yn = grade(Yn, tun, s, .045); Yn = nd.gaussian_filter1d(Yn, 3, mode="nearest"); Y = Yn
+                for c in stops:
+                    m = np.abs(s - c[0]) < 82
+                    if tun[m].all(): Y[m] = np.median(Y[m])
+                Y = nd.gaussian_filter1d(Y, 1.0, mode="nearest")
+            elif tun.any():
+                dep = {"tram": 7.5, "light_rail": 13, "gauge": 0, "road": 0}[g.kind]; Yn = np.where(tun, np.minimum(Gd, nd.minimum_filter1d(Gd, 5)) - dep, Y); Y = nd.gaussian_filter1d(grade(Yn, tun, s, .07 if g.kind == "tram" else .05), 1.5, mode="nearest") if dep else Y
+            Y = nd.gaussian_filter1d(Y, {"gauge": 4, "tram": .8, "road": .8}.get(g.kind, 1), mode="nearest")
+            # -------- signal junctions crossed at grade
+            sig = []
+            if g.kind in ("tram", "road", "light_rail"):
+                for j in sorted(set(i for q in JT.query_ball_point(P[F == 0], 16) for i in q)) if (F == 0).any() else []:
+                    J = SG[j]; hits = []
+                    for a in range(1, len(P)):                                  # every pass of the junction (loops pass twice)
+                        if (np.hypot(P[a, 0] - J["x"], P[a, 1] - J["z"]) < 17) and not (np.hypot(P[a - 1, 0] - J["x"], P[a - 1, 1] - J["z"]) < 17) and F[a] == 0: hits.append(a)
+                    for a in hits:
+                        i = np.searchsorted(s, s[a] - 14); i = min(max(i, 0), len(P) - 2); v = P[i + 1] - P[i]; h = np.degrees(np.arctan2(v[0], -v[1])) % 360
+                        k = min(range(len(J["arms"])), key=lambda q: abs((J["arms"][q]["h"] - h + 180) % 360 - 180)); A = J["arms"][k]
+                        if abs((A["h"] - h + 180) % 360 - 180) > 45: continue
+                        L = v @ v; u = ((np.array(A["stop"]) - P[i]) @ v) / max(L, 1e-9); ss = s[i] + u * np.sqrt(L); ss = float(np.clip(ss, s[a] - 22, s[a] + 6)); sig.append((max(0.0, ss - 1.0), J["id"], k))
+                sig.sort(); o = []
+                for q in sig:
+                    if not o or q[0] - o[-1][0] > 24: o.append(q)
+                sig = o
+            k = thin(P, Y, F, .10 if g.kind == "road" else .015, 48 if g.kind == "road" else 16); P, Y, F, s = P[k], Y[k], F[k], s[k]; so = arclen(P); fix = lambda v: float(np.interp(v, s, so))
+            stops = [(fix(c[0]),) + tuple(c[1:]) for c in stops]; sig = [(fix(q[0]),) + tuple(q[1:]) for q in sig]; s = so
+            i0 = sum(len(a) for a in arr["y"]); q = np.round(P * 100).astype(np.int64); base = q[0].tolist()
+            arr["d"].append(np.diff(q, axis=0, prepend=q[:1]).astype(np.int16).ravel()); arr["y"].append(np.round(Y * 100).astype(np.int16)); arr["f"].append(F)
+            assert np.abs(np.diff(q, axis=0)).max() < 32000
+            rec["legs"].append(dict(sign=LG.get("sign", R["name"]), o=i0, n=len(P), base=base, len=round(float(s[-1]), 2),
+                stops=[[round(c[0], 1), c[1], round(c[2], 1), round(c[3], 1), round(c[4], 1), c[5]] + ([c[6], c[7]] if len(c) > 6 else []) for c in stops], sig=[[round(a, 1), b, c] for a, b, c in sig]))
+            if "gturn" in LG:
+                k = next((c for c in stops if len(c) > 6 and c[6] >= LG["gturn"]), stops[-1]); rec["legs"][-1].update(sign2=LG["sign2"], turn=round(k[0] - 5, 1), period=LG["period"])
+            elif "turn" in LG:
+                k = next((i for i, q in enumerate(g.stage) if q > LG["turn"] + 1), len(des) - 1); rec["legs"][-1].update(sign2=LG["sign2"], turn=round(sum(g.E[d >> 1]["len"] for d in des[:k + 1]), 1))
+        if ok and rec["legs"]:
+            meta.append(rec); print(R["id"], R["name"], [(round(l["len"]), len(l["stops"]), len(l["sig"])) for l in rec["legs"]], f"{time.time()-t0:.0f}s", flush=True)
+            if "-v" in sys.argv: [print("    ", l["sign"], ":", " · ".join(c[1] for c in l["stops"])) for l in rec["legs"]]
+    A = {k: np.concatenate(v) for k, v in arr.items()}
+    write_gz(OUT / "net.bin", pack_arrays({"routes": meta}, A)); print("fails", fails); print((OUT / "net.bin").stat().st_size, len(A["y"]))
+
+def thin(P, Y, F, tol, maxd):
+    keep = [0]; i = 0; n = len(P)
+    while i < n - 1:
+        j = i + 1
+        while j + 1 < n and F[j + 1] == F[i] and np.hypot(*(P[j + 1] - P[i])) < maxd:
+            q = P[i + 1:j + 1]; v = P[j + 1] - P[i]; L = np.hypot(*v) + 1e-9; u = ((q - P[i]) @ v) / L**2
+            if np.abs((q - P[i]) @ np.array([-v[1], v[0]]) / L).max() > tol or np.abs(Y[i + 1:j + 1] - (Y[i] + u * (Y[j + 1] - Y[i]))).max() > .12: break
+            j += 1
+        keep.append(j); i = j
+    return np.array(keep)
+
+AB = dict(St="Street", Ave="Avenue", Blvd="Boulevard", Rd="Road", Dr="Drive", Cres="Crescent", Pkwy="Parkway", Crt="Court", Ct="Court", Pl="Place", Sq="Square", Ln="Lane", Gdns="Gardens", Cir="Circle", Trl="Trail", Hts="Heights", Terr="Terrace", Gt="Gate", Mt="Mount")
+def nice(n):
+    n = n.replace("Opposite ", "").split(" - ")[0]
+    if "Station" in n: return n.split(" Station")[0] + " Station"
+    n = n.split(" at ")[-1] if " at " in n else n
+    for t in (" North Side", " South Side", " East Side", " West Side", " (Farside)", " Far Side"): n = n.replace(t, "")
+    w = n.split(" "); return " ".join(AB.get(q, q) if i or q == "Mt" else q for i, q in enumerate(w))
+
+def gtfs_patterns(GT):
+    """one pattern per route: the busiest midday weekday shape in each direction, whole schedule headway"""
+    by = collections.defaultdict(lambda: ([], []))
+    for (rt, d, sh, hs), p in GT["pat"].items():
+        ty = GT["routes"][rt]["route_type"]
+        if ty not in ("0", "3") or rt in ("5", "6") or not p["stops"] or (ty == "0" and "Replacement" in hs): continue
+        by[rt][int(d)].append((sum(36000 <= q < 54000 for q in p["dep"]), sh, hs, p["stops"]))
+    out = []
+    for rt, (a, b) in by.items():
+        if not a and not b: continue
+        r = GT["routes"][rt]; pick = []
+        for l in (a, b):
+            if l: pick.append(max(l, key=lambda q: (q[0], len(q[3]))))
+        if max(q[0] for q in pick) < 5: continue
+        n = max(q[0] for q in pick); out.append(dict(rt=rt, type=r["route_type"], long=r["route_long_name"], head=int(np.clip(18000 / n, 150, 1800)), shapes=[q[1] for q in pick], heads=[q[2] for q in pick], stops=[q[3] for q in pick]))
+    return out
+
+def gtfs_routes(pats, shape, GTRAM, ARTIC):
+    R = []
+    for p in pats:
+        tram = p["type"] == "0"
+        if tram and p["rt"] not in GTRAM: continue
+        pts, gs, t0, turn, sg = [], [], 0, None, []
+        for k, (sh, hs, st) in enumerate(zip(p["shapes"], p["heads"], p["stops"])):
+            P, _, _ = resample(shape(sh), [], 45.0 if tram else 70.0); pts.append(P[1:-1] if len(P) > 8 else P); b = st[0][4]
+            if k: turn = t0
+            for i, nm, lon, lat, ta, td, _ in st: x, z = ll_to_local(lon, lat); gs.append((nice(nm), float(x), float(z), int(ta - b + t0), int(td - b + t0)))
+            t0 += st[-1][4] - b + 180; to = hs.split(" towards ")[-1].replace("Station", "Stn").replace(" - ", " ")
+            sg.append(f"{p['rt']} {p['long'].upper()} to {to}")
+        P = np.concatenate(pts); leg = dict(sign=sg[0], match=np.r_[P, pts[0][:2]], gstops=gs, period=int(t0))
+        if len(sg) > 1: leg.update(gturn=turn, sign2=sg[1])
+        R.append(dict(id=p["rt"], name=p["long"], graph="tram" if tram else "road", mode="streetcar" if tram else "bus", veh="flexity" if tram else "bus18" if p["rt"] in ARTIC else "bus12", color="#da251d" if tram else "#c8322b", head=p["head"], legs=[leg], **GTRAM.get(p["rt"], {})))
+    return R
+
+def grade(y, tun, s, g):
+    """raise tunnels toward their portals so nothing exceeds grade g; open track keeps its surveyed height."""
+    if not tun.any() or tun.all(): return y
+    o = np.where(~tun, y, -1e9); f = o.copy(); b = o.copy()
+    for i in range(1, len(y)): f[i] = max(f[i], f[i - 1] - g * (s[i] - s[i - 1]))
+    for i in range(len(y) - 2, -1, -1): b[i] = max(b[i], b[i + 1] - g * (s[i + 1] - s[i]))
+    return np.where(tun, np.maximum(y, np.maximum(f, b)), y)
+
+if __name__ == "__main__": main()

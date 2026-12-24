@@ -16,7 +16,9 @@ It must hold 60 fps at 1080p on a mid-range GPU (RTX 3060 / M2) at `high`.
 `from common import *` in a script under `pipeline/`, run as `cd pipeline && python3 build_x.py`.
 * `raster('dsm'|'dtm', x0,z0,x1,z1)`: **real 1 m lidar** (NRCan HRDEM). DSM = roofs + tree crowns, DTM = bare earth. Local y metres, NaN over open lake. DSM−DTM gives true building heights, roof shapes, tree heights, bridge decks. Use it: it is why this can look real.
 * `overture('building'|'building_part'|'segment'|'place'|'infrastructure'|'land'|'land_use'|'water'|'address'|'division_area', columns, bounds)`: Overture Maps 2026-12 (mostly OSM). `infrastructure` holds real street_lamp, traffic_signals, fire_hydrant, bench, bus_stop, waste_basket, bicycle_parking, fence, power_tower, pier, manhole...; `land` holds individual trees; `source_tags` keeps raw OSM tags. Geometry = WKB lon/lat → `wkb_to_local()`.
-* `roads(bounds, subtype)`: shared 3D road/rail/path network with names, class, width, lanes, oneway, bridge/tunnel flags and lidar deck heights. Use this one so every module agrees.
+* `roads(bounds, subtype)`: shared 3D road/rail/path network with names, class, width, lanes, oneway, bridge/tunnel flags and lidar deck heights. Use this one so every module agrees. Pass `bounds` where you can.
+* `RAW/opendata/<package>/`: City of Toronto Open Data (surveyed road edges, sidewalk polygons, poles, street trees with species, 3D massing 2026, TTC GTFS, street furniture, heritage register, neighbourhoods, billboards; fetched by `fetch_opendata.py`). Licence: Open Government Licence - Toronto.
+* `wait_for_memory(gb)`: call before anything that needs more than 1.5 GB. The box has 15 GB for everyone and has already run out once.
 * `write_gz(path, pack_arrays(meta, arrays))` ↔ `ctx.loadPack('data/...bin')`: compact binary (typed arrays, quantise!). Output goes in `public/data/<module>/`. Never commit raw data.
 
 ## Runtime
@@ -58,7 +60,7 @@ export default async function create(ctx) {    // auto-discovered; a crash is is
 
 ## Landmarks
 
-One file per landmark (or small cluster) in `src/landmarks/<slug>.js`; the header of `src/modules/landmarks/index.js` documents the export shape. `footprint` hides generic buildings under it. Look up the real footprint, orientation and height from Overture + lidar (don't guess), then model bespoke, recognisable detail with MeshBuilder: true proportions, facade rhythm, signature materials, entrances at street level, roof, night lighting. Budget ≤ 60k triangles near, ≤ 2k far, few materials.
+Test one file alone with `--query "lm=<slug>"`. One file per landmark (or small cluster) in `src/landmarks/<slug>.js`; the header of `src/modules/landmarks/index.js` documents the export shape. `footprint` hides generic buildings under it. Look up the real footprint, orientation and height from Overture + lidar (don't guess), then model bespoke, recognisable detail with MeshBuilder: true proportions, facade rhythm, signature materials, entrances at street level, roof, night lighting. Budget ≤ 60k triangles near, ≤ 2k far, few materials.
 
 ## Budgets at `high`
 
@@ -83,6 +85,7 @@ Instancing and merging, not many meshes. Heavy CPU work goes in a Web Worker (`n
 * Look at your work: `node tools/shot.mjs --name <you> --only sky,ground,<yours> --cam "x,y,z,yaw,pitch" [--cam ...] [--time 21] [--weather rain] [--q high]`, then Read `.shots/<name>_0.png`. It is a software renderer shared by about 20 agents on 4 cores: use `--only`, keep to 960x540 or smaller, batch several `--cam`s in one run, and run it when you have something to judge. fps numbers there mean nothing; watch `calls` and `tris`.
 * Judge images hard against what the real place looks like. Iterate until a Torontonian would recognise it and a stranger would call it realistic. Fix what is wrong, not just what is easy.
 * Only write inside your own directories (`src/modules/<yours>`, `pipeline/build_<yours>.py`, `public/data/<yours>`, `public/models/<yours>`). Others are editing at the same time. **No git commands that change state**: the lead commits. New npm package? `flock /tmp/claude-0/s/782012760130/scratchpad/npm.lock npm i <pkg> --legacy-peer-deps`, and only if it earns its weight.
-* Machine etiquette: 4 cores and 15 GB are shared. At most 2 worker processes, stream tile by tile, keep each command under about a minute, or run it in the background and carry on.
+* Need another module's owner? Addresses for SendMessage are in `/tmp/claude-0/s/782012760130/scratchpad/agents.txt`. Only for interface questions; keep it to a few lines.
+* Machine etiquette: 4 cores and 15 GB are shared. At most 2 worker processes and 3 GB in total per agent, stream tile by tile, keep each command under about a minute, or run it in the background and carry on.
 * Third-party assets: only CC0 / CC-BY / ODbL / MIT / OGL style licences. Record every one in `docs/credits/<module>.json` as `[{"what","source","url","licence","author"}]`. No real company's logo artwork: names set in type are fine.
 * Everything ships as static files with relative URLs and must work offline from the server: no runtime calls to other hosts.
