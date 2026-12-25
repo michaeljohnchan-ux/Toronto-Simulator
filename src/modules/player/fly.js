@@ -43,7 +43,7 @@ export class Rail {
   }
 }
 
-export const LANDING = { x: 538, z: -378.5, yaw: 230, pitch: 11 };      // north sidewalk of Front Street: Union Station across the road, CN Tower above it
+export const LANDING = { x: 538, z: -378.5, yaw: 238, pitch: 11 };      // north sidewalk of Front Street: Union Station across the road, CN Tower above it
 const FRONT = [[2250, 28, 3000], [1760, 46, 2150], [1420, 105, 1300], [1330, 178, 600], [1335, 190, 0], [1300, 168, -430], [1190, 128, -700], [1035, 90, -662], [880, 54, -549], [772, 34, -458], [662, 17, -404], [590, 9.5, -381], [556, 7.6, -375.5]];
 export function introKeys(end) {
   const L = [[200, 90, 200], [200, 100, 0], [210, 120, -150], [180, 130, -260], [130, 130, -300], [60, 130, -240], [0, 130, -120], [0, 135, -40], [0, 140, 0], [0, 150, 0], [0, 150, 0], [0, 145, 0], [0, 140, 0]], T = [0, 4.2, 8.4, 11.6, 14, 15.9, 17.6, 19, 20.9, 22.6, 24.9, 26.9, 28.3];
