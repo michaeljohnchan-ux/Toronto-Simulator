@@ -98,3 +98,4 @@ Usage comes in 5-hour windows shared by all agents, and both earlier runs were c
 2. **Then stop.** When v1 plus the most visible improvements are in, finish with a short report (what works, checks you ran and their results, what is missing). The lead will come back with specific critique. Don't polish open-endedly.
 3. Spend little on orientation: your own context is intact, so continue from it. Write large files in one go, and print short outputs.
 4. New modules and landmark files now appear on the next page load; no `touch` is needed.
+5. Screenshots are the scarcest resource (4 cores). Take one at a time, always with `--only` naming the few modules you need, wait for it, and look at it. Never queue several or leave them running in the background while you work.

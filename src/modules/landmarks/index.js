@@ -22,7 +22,7 @@ export default async function create(ctx) {
   const api = { busy: true, update(dt) {
     const p = ctx.camera.position; let work = false;
     for (const e of L) { const d = e.d, r = Math.hypot(p.x - d.x, p.z - d.z), n = d.near ?? 1200, far = d.far ?? 30000, want = r > far ? '' : (!d.buildFar || r < (e.state === 'near' ? n * 1.15 : n)) ? 'near' : 'far';
-      if (want !== e.state && !e.busy) { if (want && !e[want]) { if (work) { api.busy = true; continue; } work = true; e.busy = true; Promise.resolve().then(() => (want === 'near' ? d.build : d.buildFar)(lib, ctx)).then(o => place(o, d)).then(o => { e[want] = o; e.busy = false; }).catch(x => { console.error('landmark', d.id, x); e[want] = new THREE.Group(); e.busy = false; }); }
+      if (want !== e.state && !e.busy) { if (want && !e[want]) { if (work) { api.busy = true; continue; } work = true; e.busy = true; Promise.resolve().then(() => d[want === 'near' ? 'build' : 'buildFar'](lib, ctx)).then(o => place(o, d)).then(o => { e[want] = o; e.busy = false; }).catch(x => { console.error('landmark', d.id, x); e[want] = new THREE.Group(); e.busy = false; }); }
         else { if (e.state) group.remove(e[e.state]); if (want) group.add(e[want]); e.state = want; } }
       if (e.state === 'near' && d.update) d.update(dt, ctx, e.near); }
     api.busy = work || L.some(e => e.busy);

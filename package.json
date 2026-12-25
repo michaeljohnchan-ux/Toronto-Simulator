@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "shot": "node tools/shot.mjs"
+    "shot": "node tools/shot.mjs",
+    "pack": "vite build && node tools/pack.mjs dist"
   },
   "dependencies": {
     "@takram/three-atmosphere": "^0.19.1",
