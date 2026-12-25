@@ -1,0 +1,86 @@
+[
+ {
+  "what": "Surface texture: asphalt",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/asphalt_pit_lane",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: asphalt_worn",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/asphalt_04",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: brick_brown",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brick_wall_10",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: brick_buff",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/factory_brick",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: brick_painted",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/red_brick",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: brick_red",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/red_brick",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: concrete",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/concrete_wall_008",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: concrete_panels",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/granular_concrete",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: limestone",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/sandstone_blocks_08",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: sandstone",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/sandstone_blocks_05",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: sidewalk",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brushed_concrete_03 https://polyhaven.com/a/granular_concrete",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ },
+ {
+  "what": "Surface texture: sidewalk_slabs",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brushed_concrete_03 https://polyhaven.com/a/granular_concrete",
+  "licence": "CC0 1.0",
+  "author": "Poly Haven contributors"
+ }
+]

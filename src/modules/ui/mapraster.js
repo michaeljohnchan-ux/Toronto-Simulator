@@ -25,10 +25,16 @@ function points(d, counts, unit, ox, oz) {
   const rd = () => { let v = 0, s = 0, b; do { b = d[p++]; v += (b & 127) * 2 ** s; s += 7; } while (b & 128); return v % 2 ? -(v + 1) / 2 : v / 2; };
   for (let i = 0; i < N; i++) { x += rd(); z += rd(); out[i * 2] = x * unit + ox; out[i * 2 + 1] = z * unit + oz; } return out;
 }
+/** rectangular buildings: cx, cz, half extents along the angle -> 4 corners each */
+function rects(p, m) {
+  const n = p.rw.length, out = new Float32Array(n * 8), run = (d) => { let q = 0, v = 0; return () => { let a = 0, s = 0, b; do { b = d[q++]; a += (b & 127) * 2 ** s; s += 7; } while (b & 128); return v += a % 2 ? -(a + 1) / 2 : a / 2; }; }, X = run(p.rx), Z = run(p.rz);
+  for (let i = 0; i < n; i++) { const x = X() * .5 + m.x, z = Z() * .5 + m.z, a = p.ra[i] / 90 * Math.PI / 2, c = Math.cos(a), s = Math.sin(a), w = p.rw[i] * .25, h = p.rh[i] * .25; out.set([x - c * w + s * h, z - s * w - c * h, x + c * w + s * h, z + s * w - c * h, x + c * w - s * h, z + s * w + c * h, x - c * w - s * h, z - s * w + c * h], i * 8); } return out;
+}
 export function decode(buf) {
   if (!buf) return null; const p = unpackMap(buf), m = p.meta, o = { x: m.x, z: m.z, size: m.size };
   if (p.ak?.length) o.a = { k: p.ak, n: p.an, p: points(p.ad, p.an, m.unit, m.x, m.z) };
   if (p.lk?.length) o.l = { k: p.lk, n: p.ln, m: p.lm, p: points(p.ld, p.ln, m.unit, m.x, m.z) };
+  if (p.rw?.length) o.r = rects(p, m);
   if (p.bn?.length) o.b = { k: p.bk, n: p.bn, p: points(p.bd, p.bn, 0.5, m.x, m.z) };
   return o;
 }
@@ -36,7 +42,7 @@ export function decode(buf) {
 export function sources(lv, X, Y) {
   const S = PX / 2 ** lv, x0 = X * S, z0 = Y * S, out = [];
   if (lv <= -5) return ['map/0.bin'];
-  const step = lv <= -2 ? 4096 : 1024, dir = lv <= -2 ? 1 : 2, lim = dir === 1 ? [-6, 5, -6, 1] : [-21, 21, -24, 7];
+  const step = lv <= -2 ? 4096 : 2048, dir = lv <= -2 ? 1 : 2, lim = dir === 1 ? [-6, 5, -6, 1] : [-11, 10, -12, 3];
   for (let j = Math.floor(z0 / step); j * step < z0 + S; j++) for (let i = Math.floor(x0 / step); i * step < x0 + S; i++) if (i >= lim[0] && i <= lim[1] && j >= lim[2] && j <= lim[3]) out.push(`map/${dir}/${i}_${j}.bin`);
   return out;
 }
@@ -49,7 +55,8 @@ export function draw(g, lv, X, Y, theme, tiles) {
   // outside the mapped city: open lake to the south reads as water
   for (const t of tiles) { const A = t?.a; if (!A) continue; let at = 0, open = -1;
     for (let i = 0; i < A.k.length; i++) { const k = A.k[i] & 127, hole = A.k[i] & 128; if (!hole) { if (open >= 0) g.fill('evenodd'); g.beginPath(); g.fillStyle = T.area[k]; open = k; } path(A, at, A.n[i], true); at += A.n[i]; } if (open >= 0) g.fill('evenodd'); }
-  if (lv >= -1) { g.fillStyle = T.bld; g.strokeStyle = T.bldEdge; g.lineWidth = lv >= 1 ? 1 : 0.6; for (const t of tiles) { const B = t?.b; if (!B) continue; let at = 0; g.beginPath(); for (let i = 0; i < B.n.length; i++) { if (hit(B, at, B.n[i])) path(B, at, B.n[i], true); at += B.n[i]; } g.fill('evenodd'); if (lv >= 0) g.stroke(); } }
+  if (lv >= -1) { g.fillStyle = T.bld; g.strokeStyle = T.bldEdge; g.lineWidth = lv >= 1 ? 1 : 0.6; for (const t of tiles) { const R = t?.r; if (R) { g.beginPath(); for (let i = 0; i < R.length; i += 8) { if (R[i] < box[0] || R[i] > box[2] || R[i + 1] < box[1] || R[i + 1] > box[3]) continue; g.moveTo((R[i] - ox) * s, (R[i + 1] - oz) * s); for (let j = 2; j < 8; j += 2) g.lineTo((R[i + j] - ox) * s, (R[i + j + 1] - oz) * s); g.closePath(); } g.fill(); if (lv >= 0) g.stroke(); }
+    const B = t?.b; if (!B) continue; let at = 0; g.beginPath(); for (let i = 0; i < B.n.length; i++) { if (hit(B, at, B.n[i])) path(B, at, B.n[i], true); at += B.n[i]; } g.fill('evenodd'); if (lv >= 0) g.stroke(); } }
   // lines grouped by kind: casings first, then fills from minor to major
   const groups = new Map(); for (const t of tiles) { const L = t?.l; if (!L) continue; let at = 0; for (let i = 0; i < L.k.length; i++) { const k = L.k[i]; if (hit(L, at, L.n[i])) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(L, at, L.n[i]); } at += L.n[i]; } }
   const stroke = (k, col, w, dash) => { const G = groups.get(k); if (!G || w <= 0) return; g.beginPath(); for (let i = 0; i < G.length; i += 3) path(G[i], G[i + 1], G[i + 2]); g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.stroke(); };

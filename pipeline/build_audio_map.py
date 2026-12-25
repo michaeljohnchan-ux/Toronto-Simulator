@@ -46,7 +46,7 @@ def main():
         for tx in range(TX0, TX1 + 1):
             a, b = (RAW / q / f"{tx}_{tz}.npy" for q in ("dsm", "dtm")); s = np.s_[(tz - TZ0) * n:(tz - TZ0 + 1) * n, (tx - TX0) * n:(tx - TX0 + 1) * n]
             if not b.exists(): lake[s] = tz >= -3; continue
-            u = np.asarray(np.load(a, mmap_mode="r")[4::F, 4::F]).astype(np.float32); v = np.asarray(np.load(b, mmap_mode="r")[4::F, 4::F]).astype(np.float32); bad = (v == -32768); y = v * .02 - LAKE_ELEV + 300; lake[s] = bad | (y < .35); hag[s] = np.where(bad | (u == -32768), 0, (u - v) * .02)
+            u = np.asarray(np.load(a, mmap_mode="r")[4::F, 4::F]).astype(np.float32); v = np.asarray(np.load(b, mmap_mode="r")[4::F, 4::F]).astype(np.float32); bad = (v == -32768); y = v * .02 - LAKE_ELEV + 300; lake[s] = bad | (y < .62); hag[s] = np.where(bad | (u == -32768), 0, (u - v) * .02)
     lab, m = nd.label(nd.binary_opening(lake, iterations=2)); big = np.argmax(np.bincount(lab.ravel())[1:]) + 1; lake = lab == big; log("lidar; lake km2", lake.sum() * F * F / 1e6)
     B = overture("building", ["bbox"])["bbox"].to_pylist(); bb = np.array([[b["xmin"], b["ymin"], b["xmax"], b["ymax"]] for b in B]); cx, cz = ll_to_local((bb[:, 0] + bb[:, 2]) / 2, (bb[:, 1] + bb[:, 3]) / 2); hw = (bb[:, 2] - bb[:, 0]) * 80400 / 2 * .86; hh = (bb[:, 3] - bb[:, 1]) * 111100 / 2 * .86; bm = np.zeros((hs, ws), bool)
     for a, b, c, d in np.column_stack([(cx - hw - X0) / F, (cx + hw - X0) / F + 1, (cz - hh - Z0) / F, (cz + hh - Z0) / F + 1]).clip(0).astype(int): bm[c:d, a:b] = True
@@ -68,8 +68,8 @@ def main():
     J = np.array(keep); RL = np.concatenate(rail); _, u = np.unique((RL / 150).astype(int), axis=0, return_index=True); RL = RL[u]; log("aps", len(A), "tram junctions", len(J), "rail", len(RL), "elevated", len(elev))
     EV = np.concatenate([np.vstack([e, [[32000, 32000, 0, 0]]]) for e in elev]); i16 = lambda a: np.round(a).clip(-32700, 32700).astype(np.int16)
     q8 = lambda a: np.diff(np.round(a).clip(0, 255).astype(np.int16), axis=1, prepend=0).astype(np.uint8)          # row deltas mod 256
-    grids = dict(road=q8(lev["road"] * 2), hwy=q8(lev["hwy"] * 2), canopy=q8(canopy * 100), mass=q8(np.sqrt(mass) * 24), shore=q8(128 + sd / 8), beach=q8(beach / 2), brook=q8(brook), shops=q8(60 * np.log1p(shops)))
-    meta = dict(x0=X0, z0=Z0, cell=C, w=W, h=H, scale=dict(road=.5, hwy=.5, canopy=.01, mass="(v/24)^2", shore="(v-128)*8", beach=2, brook=1, shops="exp(v/60)-1"))
+    grids = dict(road=q8(lev["road"]), hwy=q8(lev["hwy"]), canopy=q8(canopy * 40), mass=q8(np.sqrt(mass) * 10), shore=q8(128 + sd / 8), beach=q8(beach / 8), brook=q8(brook / 5), shops=q8(25 * np.log1p(shops)))
+    meta = dict(x0=X0, z0=Z0, cell=C, w=W, h=H, scale=dict(road=1, hwy=1, canopy="v/40", mass="(v/10)^2", shore="(v-128)*8", beach=8, brook=5, shops="exp(v/25)-1"))
     write_gz(ROOT / "public" / "audio" / "map.bin", pack_arrays(meta, {**grids, "aps": i16(A * [1, 1, 1]).ravel(), "junction": i16(J).ravel(), "rail": i16(RL).ravel(), "elev": i16(EV).ravel()}))
     log("size", (ROOT / "public/audio/map.bin").stat().st_size)
     for n, x, z in [("Yonge-Dundas", 491, -1513), ("Union", 515, -314), ("CN Tower", 0, 0), ("ROM", -679, -2779), ("Casa Loma", -1886, -3900), ("Distillery", 2198, -902), ("Billy Bishop", -691, 1576), ("Princes Gates", -1952, 1045)]:

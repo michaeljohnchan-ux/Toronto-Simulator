@@ -58,7 +58,7 @@ def fit(F, m, poly, allow=255, cap=1.5, rboost=False, trees=True):
     u0, v0, u1, v1 = poly.bounds; a, b = (u1 - u0) / 2, (v1 - v0) / 2; w = 1 / (1 + (F.V[j, i] / 0.8) ** 2) if trees else np.ones(len(h)); w = np.nan_to_num(w.astype(float), nan=0.1) + 0.02
     if min(a, b) < 1.2: allow = 1
     t, e, r, sc, fe, fs, inl = fit_roof(F.uu[i] - (u0 + u1) / 2, F.vv[j] - (v0 + v1) / 2, h, w, a, b, allow, cap)
-    if r < 0.75 and t: t, e, r = 0, fe, 0.0
+    if t and r < max(0.75, 0.13 * min(a, b)): t, e, r = 0, fe, 0.0
     return dict(t=t, e=e, r=r, sc=sc, fe=fe, fs=fs, inl=inl, a=a, b=b, n=len(h))
 
 
@@ -69,13 +69,13 @@ def regular(F, m, parent, segs, crisp):
     P = P * s + (F.u0, F.v0); rs = [P[st[k]:st[k + 1]] for k in range(len(st) - 1)]; ar = [0.5 * np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1]) for r in rs]
     k = int(np.argmax(ar)); A = ar[k]; tol = (1.05 if A < 80 else 1.6) if crisp else (1.6 if A < 60 else 2.2 if A < 400 else 2.8)
     def ring(r):
-        raw = Polygon(r)
-        if len(r) >= 6:
-            q, c, f = dejog(r, tol)
-        else: q, c, f = dejog(r, 0.0)
-        q = c_to_ring(snap_lines(c, f, segs, 0.9 if crisp else 1.7), f) if len(segs) else q; g = Polygon(q)
-        if g.is_valid and g.area > 0.5 * raw.area and g.symmetric_difference(raw).area < (0.07 if crisp else 0.12) * raw.area + 1.2 * raw.length * (0.12 if crisp else 0.3): return g
-        g = raw.simplify(0.62 * max(1, 2 * s)); return g if g.is_valid else g.buffer(0)
+        raw = Polygon(r); q, c, f = dejog(r, tol if len(r) >= 6 else 0.0); q = c_to_ring(snap_lines(c, f, segs, 0.9 if crisp else 1.7), f) if len(segs) else q
+        best = None; lim = raw.length * (0.45 if crisp else 0.8)
+        for g, bias in ((Polygon(q), 0.0), (raw.simplify(0.62 * max(1, 2 * s)), 0.05), (raw.simplify(1.1 * max(1, 2 * s)), 0.03)):      # rectilinear fit, or free polygon for round / diagonal plans
+            if g.is_empty or not g.is_valid or g.area < 0.5 * raw.area: continue
+            d = g.symmetric_difference(raw).area; c = d / raw.length + 0.022 * len(g.exterior.coords) + bias + (0.5 if d > lim else 0)
+            if best is None or c < best[0]: best = (c, g)
+        return best[1] if best else shapely.make_valid(raw.simplify(0.5))
     g = ring(rs[k])
     for q in range(len(rs)):
         if ar[q] < 0 and -ar[q] > max(30, 0.05 * A): g = g.difference(ring(rs[q][::-1]))
@@ -106,7 +106,7 @@ def stack(F, m, poly, z0, out, depth=0, amin=10.0, cap=24, sloped=True):
     if p95 - p5 < 1.3: out.append(vol(poly, z0, p50, kind="flat")); return
     if sloped and min(poly.bounds[2] - poly.bounds[0], poly.bounds[3] - poly.bounds[1]) > 3:
         r = fit(F, e, poly, cap=1.5, trees=not F.crisp)
-        if r and r["t"] and r["inl"] > 0.70 and r["r"] > 1.0 and A < 9000 and r["sc"] < 0.55:
+        if r and r["t"] and r["inl"] > 0.70 and r["r"] > max(1.0, 0.2 * min(r["a"], r["b"])) and A < 9000 and r["sc"] < 0.55:
             out.append(vol(poly, z0, r["e"], r["r"], r["t"], kind="roof")); u0, v0, u1, v1 = poly.bounds; UU, VV = np.meshgrid(F.uu - (u0 + u1) / 2, F.vv - (v0 + v1) / 2)
             S = np.vectorize(lambda u, v: shape_fn(r["t"], u, v, r["a"], r["b"]))(UU[::1], VV[::1]) if False else unit(r["t"], UU, VV, r["a"], r["b"]); top = r["e"] + r["r"] * S; L = r["e"]
     if top is None:

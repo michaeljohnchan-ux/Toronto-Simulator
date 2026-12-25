@@ -17,7 +17,7 @@ export class Walk {
     const mv = Math.hypot(I.mx, I.mz), run = I.run && I.mz > -0.2 && this.crouch < 0.5; this.runT = run && mv > 0.3 ? this.runT + dt : 0; const S = P.settings.walkSpeed;
     let top = this.crouch > 0.5 ? 1.15 : run ? lerp(6, 8.6, clamp((this.runT - 1.2) / 2.5)) : 2.15; if (this.swim) top = run ? 2.3 : 1.35; else if (I.mz < -0.1) top *= 0.75; top *= S * this.slopeK(I) * (1 - 0.15 * clamp(P.ctx.env.snow));
     const sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), wx = (cs * I.mx + sn * I.mz) * top, wz = (sn * I.mx - cs * I.mz) * top;
-    const k = 1 - Math.exp(-(this.swim ? 2.5 : this.grounded ? (mv > 0.05 ? 10 : 13) : 2.2) * dt); this.vx += (wx - this.vx) * k; this.vz += (wz - this.vz) * k; if (!mv && this.grounded && Math.hypot(this.vx, this.vz) < 0.03) this.vx = this.vz = 0;
+    const k = 1 - Math.exp(-(this.swim ? 2.5 : this.grounded ? (mv > 0.05 ? 10 : 13) : mv > 0.05 ? 5.5 : 0.8) * dt); this.vx += (wx - this.vx) * k; this.vz += (wz - this.vz) * k; if (!mv && this.grounded && Math.hypot(this.vx, this.vz) < 0.03) this.vx = this.vz = 0;
     this.buffer = I.hit('jump') || (I.touch.jump && this.grounded && !this.tj) ? 0.13 : this.buffer - dt; this.tj = I.touch.jump; this.coyote = this.grounded ? 0.1 : this.coyote - dt;
     if (this.buffer > 0 && this.coyote > 0 && !this.swim) { this.vy = 4.75; this.grounded = false; this.coyote = this.buffer = 0; P.emit('jump', { surface: this.surface }); }
     this.climb = I.jump; const n = clamp(Math.ceil(dt * Math.max(this.speed, Math.abs(this.vy) * 0.5, 1) / 0.12), 1, 16), h = dt / n; for (let i = 0; i < n; i++) this.step(h);
@@ -41,12 +41,12 @@ export class Walk {
     }
     if (this.swim) { this.swim = false; this.grounded = true; this.vy = 0; }
     if (this.grounded) {
-      const dy = f - oy; if (dy < -0.5) { this.grounded = false; this.vy = 0; } else { p.y = f; this.stepY -= dy; if (d > 1e-4) this.slope = lerp(this.slope, dy / d, 0.12); this.support(kind, ref); }
+      const dy = f - oy; if (dy > 0 && w.ceiling(x, z, oy + 0.6, f + this.height) < Infinity) { p.x = ox; p.z = oz; this.vx = this.vz = 0; return; } if (dy < -0.5) { this.grounded = false; this.vy = 0; } else { p.y = f; this.stepY -= dy; if (d > 1e-4) this.slope = lerp(this.slope, dy / d, 0.12); this.support(kind, ref); }
     }
     if (!this.grounded) {
       this.vy = Math.max(this.vy - G * h, -55); let y = oy + this.vy * h;
       if (this.vy > 0) { const c = w.ceiling(x, z, oy + this.height - 0.3, y + this.height + 0.05); if (c < Infinity) { y = Math.min(y, Math.max(oy, c - this.height - 0.05)); this.vy = 0; } }
-      const g = this.vy <= 0 ? w.floorAt(x, z, Math.max(oy, y), 0.05) : f; if (y <= g && (this.vy <= 0 || g > oy)) { if (w.wy === w.wy && g < w.wy - 1.15) { p.y = y; return; } const v = -this.vy; y = g; this.grounded = true; this.vy = 0; this.support(w.kind, w.ref); this.dipV -= clamp(v * 0.16, 0, 1.6); if (v > 2) P.emit('land', { speed: v, surface: this.surface, x, y, z }); }
+      const g = this.vy <= 0 ? w.floorAt(x, z, Math.max(oy, y), up) : f; if (y <= g && (this.vy <= 0 || g > oy)) { if (w.wy === w.wy && g < w.wy - 1.15) { p.y = y; return; } const v = -this.vy; this.stepY -= g - y; y = g; this.grounded = true; this.vy = 0; this.support(w.kind, w.ref); this.dipV -= clamp(v * 0.16, 0, 1.6); if (v > 2) P.emit('land', { speed: v, surface: this.surface, x, y, z }); }
       p.y = y;
     }
   }

@@ -1,6 +1,6 @@
 // City index: street names, intersections, neighbourhoods, stations, parks, public art, map labels, plus "where am I" queries.
 import { decode, K } from './mapraster.js';
-import { TILE, inRange, pointInPoly } from '../../core/util.js';
+import { pointInPoly } from '../../core/util.js';
 const SHORT = { street: 'st', avenue: 'ave', av: 'ave', road: 'rd', boulevard: 'blvd', drive: 'dr', crescent: 'cres', court: 'ct', place: 'pl', parkway: 'pkwy', square: 'sq', terrace: 'terr', gardens: 'gdns', circle: 'circ', expressway: 'expy', heights: 'hts', west: 'w', east: 'e', north: 'n', south: 's', saint: 'st', mount: 'mt', and: '&', at: '&' };
 /** search form of a name: lower case, no accents or punctuation, sign abbreviations */
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f.'’]/g, '').replace(/[\/+]/g, ' & ').replace(/[^a-z0-9& ]+/g, ' ').trim().split(/\s+/).map(w => SHORT[w] || w).join(' ');
@@ -20,12 +20,12 @@ export class CityData {
   labels() { return this._labels ||= this.ctx.loadPack('data/ui/labels.bin').catch(() => null); }
   hoodAt(x, z) { if (!this.ok) return ''; for (const h of this.hoods) { const b = h.bb; if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) continue; for (const r of h.rings) if (pointInPoly(x, z, r)) return h.name; } return z > 1200 || x > 14000 ? 'Lake Ontario' : ''; }
   tile(tx, tz) {
-    const k = tx + '_' + tz; if (!inRange(tx, tz)) return null; const e = this.tiles.get(k); if (e !== undefined) return e;
-    this.tiles.set(k, null); this.ctx.loadBin(`data/ui/map/2/${k}.bin`).then(b => { this.tiles.set(k, b ? decode(b) : null); if (this.tiles.size > 24) for (const q of this.tiles.keys()) { if (this.tiles.size <= 16) break; if (q !== k) this.tiles.delete(q); } }).catch(() => { }); return null;
+    const k = tx + '_' + tz; if (tx < -11 || tx > 10 || tz < -12 || tz > 3) return null; const e = this.tiles.get(k); if (e !== undefined) return e;
+    this.tiles.set(k, null); this.ctx.loadBin(`data/ui/map/2/${k}.bin`).then(b => { this.tiles.set(k, b ? decode(b) : null); if (this.tiles.size > 12) for (const q of this.tiles.keys()) { if (this.tiles.size <= 8) break; if (q !== k) this.tiles.delete(q); } }).catch(() => { }); return null;
   }
   /** nearest named street from the map tiles: {name, idx, dist, k, ax, az (unit direction)} */
   street(x, z, max = 90, keep = -1) {
-    if (!this.ok) return null; const t = this.tile(Math.floor(x / TILE), Math.floor(z / TILE)); if (!t?.l) return null;
+    if (!this.ok) return null; const t = this.tile(Math.floor(x / 2048), Math.floor(z / 2048)); if (!t?.l) return null;
     const L = t.l, p = L.p; let at = 0, best = null, bd = max;
     for (let i = 0; i < L.k.length; at += L.n[i], i++) { const k = L.k[i], nm = L.m[i]; if (!nm || k > K.PED || k === K.RAMP) continue;
       const bonus = nm - 1 === keep ? 6 : 0, half = k === K.MOTORWAY ? 12 : k <= K.SECONDARY ? 8 : k <= K.TERTIARY ? 5 : 3;

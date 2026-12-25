@@ -99,7 +99,7 @@ export class Car {
     if (!this.manual) this.lights = env.lightsOn || env.rain > 0.2 || env.fog > 0.6 ? 1 : 0;
     const lk = this.lights + this.sig * 10 + (this.rev ? 100 : 0) + (I ? 0 : 1000); if (lk !== this.lk) { this.lk = lk; v.setLights?.({ head: I ? this.lights : 0, left: this.sig < 0, right: this.sig > 0, reverse: this.rev && !!I }); this.P.beams?.set(this, I ? this.lights : 0); }
     const bk = !!I && this.brk > 0.05; if (bk !== this.bk) { this.bk = bk; v.setBrake?.(bk ? 1 : 0); }
-    v.setSteer?.(-this.steer); v.setWheels?.(this.dist); v.setPose?.(this.sp, -this.sr); v.setGauges?.({ speed: Math.abs(this.vf) * 3.6, rpm: this.rpm / 7000, gear: this.rev ? 'R' : 'D' }); v.update?.(dt); this.apply();
+    v.setSteer?.(-this.steer); v.setWheels?.(this.dist); v.setPose?.(this.sp, this.sr); v.setGauges?.({ speed: Math.abs(this.vf) * 3.6, rpm: this.rpm / 7000, gear: this.rev ? 'R' : 'D' }); v.update?.(dt); this.apply();
   }
   apply() { const o = this.obj; o.position.set(this.x, this.y, this.z); o.rotation.set(this.pT, -this.yaw, this.rT); if (this.veh.body) this.veh.body.position.y = this.hv; o.updateMatrixWorld(true); }
   camera(cam, dt, I, mode) {
@@ -114,7 +114,7 @@ export class Car {
     } else {
       const ck = mode === 'cockpit', e = this.tv || (this.tv = new THREE.Vector3()), q = this.q1 || (this.q1 = new THREE.Quaternion()), E = this.e1 || (this.e1 = new THREE.Euler(0, 0, 0, 'YXZ')); this.lookP = clamp(this.lookP, -1.1, 1); this.lookY = clamp(this.lookY, -2.6, 2.6);
       if (ck && this.veh.seat) e.copy(this.veh.seat); else e.set(0, d.height * 0.9, -d.length * 0.17); e.y += this.hv * (ck ? 0.75 : 1); if (ck) { e.x += clamp(this.ay * -0.004, -0.04, 0.04) + clamp(this.lookY, -1, 1) * 0.1; e.z += clamp(this.ax * 0.006, -0.05, 0.05); } e.applyMatrix4(this.obj.matrixWorld); cam.position.set(e.x + jx * 0.3, e.y + jy * 0.4, e.z);
-      E.set(this.lookP + this.sp * (ck ? 0.35 : 1), -this.lookY - (S.motionFx ? clamp(this.steer * 0.35, -0.12, 0.12) : 0), -this.sr * (ck ? 0.3 : 1)); cam.quaternion.copy(this.obj.quaternion).multiply(q.setFromEuler(E)); P.nearHint = ck ? 0.05 : 0.1;
+      E.set(this.lookP + this.sp * (ck ? 0.35 : 1), -this.lookY - (S.motionFx ? clamp(this.steer * 0.35, -0.12, 0.12) : 0), this.sr * (ck ? 0.3 : 1)); cam.quaternion.copy(this.obj.quaternion).multiply(q.setFromEuler(E)); P.nearHint = ck ? 0.05 : 0.1;
     }
     return S.fov + (S.motionFx ? clamp((sp - 8) / 35) * 13 : 0) + (mode === 'cockpit' ? 2 : 0);
   }

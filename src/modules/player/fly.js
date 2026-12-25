@@ -43,16 +43,16 @@ export class Rail {
   }
 }
 
-export const LANDING = { x: 545, z: -368, yaw: 236, pitch: 9 };      // Union Station plaza on Front Street, CN Tower ahead
-const FRONT = [[2350, 26, 3150], [1750, 44, 2150], [1330, 120, 1250], [1240, 215, 560], [1190, 205, 20], [1040, 120, -330], [800, 52, -432], [650, 14, -400]];
+export const LANDING = { x: 538, z: -378.5, yaw: 230, pitch: 11 };      // north sidewalk of Front Street: Union Station across the road, CN Tower above it
+const FRONT = [[2250, 28, 3000], [1760, 46, 2150], [1420, 105, 1300], [1330, 178, 600], [1335, 190, 0], [1300, 168, -430], [1190, 128, -700], [1035, 90, -662], [880, 54, -549], [772, 34, -458], [662, 17, -404], [590, 9.5, -381], [556, 7.6, -375.5]];
 export function introKeys(end) {
-  const L = [[200, 90, 200], [200, 100, 0], [220, 120, -150], [180, 130, -260], [150, 120, -300], [120, 130, -180], [40, 150, -20], [20, 130, 10]], T = [0, 4.2, 8.2, 11, 13.4, 15.8, 18, 19.8];
-  const k = FRONT.map((p, i) => ({ p, look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 600; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 21.8 }); return k;
+  const L = [[200, 90, 200], [200, 100, 0], [210, 120, -150], [180, 130, -260], [130, 130, -300], [60, 130, -240], [0, 130, -120], [0, 135, -40], [0, 140, 0], [0, 150, 0], [0, 150, 0], [0, 145, 0], [0, 140, 0]], T = [0, 4.2, 8.4, 11.6, 14, 15.9, 17.6, 19, 20.9, 22.6, 24.9, 26.9, 28.3];
+  const k = FRONT.map((p, i) => ({ p, look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 600; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 29.8 }); return k;
 }
 /** short drop-in for returning visitors */
 export function dropKeys(end) {
   const y = end.yaw * Math.PI / 180, s = Math.sin(y), c = -Math.cos(y), D = 80, H = 130; const look = [end.x + s * D, end.y + Math.sin(end.pitch * Math.PI / 180) * D, end.z + c * D];
-  return [{ p: [end.x - s * 95, end.y + H, end.z - c * 95], look: [end.x + s * 30, end.y, end.z + c * 30], t: 0, v: 0.4 }, { p: [end.x - s * 22, end.y + 34, end.z - c * 22], look: [end.x + s * 55, end.y + 4, end.z + c * 55], t: 2.6 }, { p: [end.x, end.y, end.z], look, t: 4.6 }];
+  return [{ p: [end.x - s * 3, end.y + H, end.z - c * 3], look: [end.x + s * 90, end.y, end.z + c * 90], t: 0, v: 0.4 }, { p: [end.x - s * 1.5, end.y + 34, end.z - c * 1.5], look: [end.x + s * 75, end.y + 4, end.z + c * 75], t: 2.6 }, { p: [end.x, end.y, end.z], look, t: 4.4 }];
 }
 export const TOUR = [
   { p: [900, 160, 1500], look: [100, 170, -100], text: 'Inner Harbour and the skyline' }, { p: [60, 300, 760], look: [-10, 300, 0], text: 'CN Tower, 553 m' }, { p: [-520, 330, 330], look: [-60, 200, 40], text: 'Rogers Centre' }, { p: [-1500, 230, 520], look: [-1000, 40, 250], text: 'Fort York and CityPlace' },

@@ -67,10 +67,17 @@ def build_edges():
         elif e["b"] == n and f["b"] == n: f["p"] = f["p"][::-1]; f["a"], f["b"] = f["b"], f["a"]
         elif e["a"] == n and f["a"] == n: e["p"] = e["p"][::-1]; e["a"], e["b"] = e["b"], e["a"]
         else: continue
-        if len(e["p"]) + len(f["p"]) > 120: continue
+        if len(e["p"]) + len(f["p"]) > 90 or seglen(e["p"])[-1] + seglen(f["p"])[-1] > 420: continue
         e["p"] = np.vstack([e["p"], f["p"][1:]]); e["b"] = f["b"]; dead.add(j); merged += 1
         m = inc[f["b"]]; m[m.index(j)] = i
-    E = [e for i, e in enumerate(E) if i not in dead and seglen(e["p"])[-1] > 0.5]; log("edges", len(E), "merged", merged)
+    F = []
+    for i, e in enumerate(E):                                              # long edges are cut so that a tile never owns far-away road
+        if i in dead: continue
+        L = seglen(e["p"]); n = max(1, int(math.ceil(L[-1] / 480)))
+        if L[-1] <= .5: continue
+        k = [0] + [int(np.argmin(abs(L - L[-1] * j / n))) for j in range(1, n)] + [len(L) - 1]; k = sorted(set(k))
+        for j in range(len(k) - 1): F.append({**e, "p": e["p"][k[j]:k[j + 1] + 1], "a": e["a"] if j == 0 else f"cut{i}_{j}", "b": e["b"] if j == len(k) - 2 else f"cut{i}_{j + 1}"})
+    E = F; log("edges", len(E), "merged", merged)
     for e in E: e["p"] = e["p"][rdp(e["p"] * [1, 1, .8], 0.12)]; e["L"] = float(seglen(e["p"])[-1])
     log("points", sum(len(e["p"]) for e in E)); return E
 
@@ -172,13 +179,51 @@ def halfwidths(E):
         log("side", k, "known", np.mean([e["hw"][k] > 0 for e in E if e["cls"] not in ("motorway", "service")]))
 
 
-def write_graph(E, stops):
+def order_edges(E, stops):
     for e in E:
         m = e["L"] / 2; L = seglen(e["p"]); q = [np.interp(m, L, e["p"][:, 0]), np.interp(m, L, e["p"][:, 1])]; e["t"] = (int(q[0] // TILE), int(q[1] // TILE))
-    order = sorted(range(len(E)), key=lambda i: (E[i]["t"][1], E[i]["t"][0], RANK[E[i]["cls"]] * -1, i)); new = {o: k for k, o in enumerate(order)}; E = [E[i] for i in order]; stops = [(new[a], *r) for a, *r in stops]; return E, stops
+    order = sorted(range(len(E)), key=lambda i: (E[i]["t"][1], E[i]["t"][0], -RANK[E[i]["cls"]], i)); new = {o: k for k, o in enumerate(order)}
+    return [E[i] for i in order], [(new[a], *r) for a, *r in stops]
+
+
+def frame(e):
+    """(half width, lateral shift) of the travelled way: lanes are centred on the surveyed pavement, which is up to 2 m off the mapped centreline"""
+    l, r = e["hw"]; w = e["w"] / 2
+    if l and r and (l + r) / 2 < w * 1.9 and (l + r) / 2 > 2.2: return (l + r) / 2, float(np.clip((r - l) / 2, -2.2, 2.2))
+    return w, 0.0
+
+
+def write_tiles(E, stops):
+    ids = {}
+    for e in E:
+        for k in "ab": ids.setdefault(e[k], len(ids))
+    pos = np.zeros((len(ids), 2)); byt = {}; sb = {}
+    for i, e in enumerate(E): pos[ids[e["a"]]] = e["p"][0, :2]; pos[ids[e["b"]]] = e["p"][-1, :2]; byt.setdefault(e["t"], []).append(i)
+    for s in stops: sb.setdefault(s[0], []).append(s)
+    tot = 0; q8 = lambda v: np.clip(np.round(v), 0, 255).astype(np.uint8)
+    for t, l in byt.items():
+        assert l == list(range(l[0], l[0] + len(l))); T = [E[i] for i in l]; loc, names = {}, {}
+        for e in T:
+            for k in "ab": loc.setdefault(ids[e[k]], len(loc))
+        P = np.concatenate([e["p"] for e in T]); fr = [frame(e) for e in T]; ss = [(i - l[0], *s[1:]) for i in l for s in sorted(sb.get(i, []), key=lambda s: (s[1], s[2]))]; q = lambda v, k: np.clip(np.round(v / k), -32768, 32767).astype(np.int16)
+        dl = lambda v: np.diff(v, prepend=0).astype(np.int16)              # wrapping deltas compress better
+        A = dict(nid=np.array(list(loc), np.uint32), ea=np.array([loc[ids[e["a"]]] for e in T], np.uint16), eb=np.array([loc[ids[e["b"]]] for e in T], np.uint16), en=np.array([names.setdefault(e["name"] or "", len(names)) for e in T], np.uint16), ep=q8([len(e["p"]) for e in T]),
+            px=dl(q(P[:, 0] - t[0] * TILE, .05)), pz=dl(q(P[:, 1] - t[1] * TILE, .05)), py=dl(q(P[:, 2], .02)), ec=q8([CLS.index(e["cls"]) for e in T]), el=q8([e["lf"] << 4 | e["lb"] for e in T]), ef=q8([e["fl"] for e in T]), es=q8([e["spd"] for e in T]),
+            ew=q8([f[0] * 20 for f in fr]), eh=np.array([round(f[1] * 20) for f in fr], np.int8), et=q8([x * 5 for e in T for x in e["trim"]]), ek=q8([e["ctl"][0] | e["ctl"][1] << 4 for e in T]),
+            si=np.array([s[3] for s in ss], np.uint32), se=np.array([s[0] for s in ss], np.uint16), sd=q8([s[1] for s in ss]), sp=np.array([round(s[2] * 10) for s in ss], np.uint16), sa=q8([s[4] | s[5] << 4 for s in ss]))
+        assert max(e["L"] for e in T) < 6500 and max(len(e["p"]) for e in T) < 256
+        write_gz(OUT / f"{t[0]}_{t[1]}.bin", pack_arrays({"e0": l[0], "names": list(names)}, A)); tot += (OUT / f"{t[0]}_{t[1]}.bin").stat().st_size
+    log("tiles", len(byt), "MB", tot / 1e6)
+    a = np.array([ids[e["a"]] for e in E]); b = np.array([ids[e["b"]] for e in E]); tl = sorted(byt, key=lambda t: byt[t][0])
+    write_gz(OUT / "graph.bin", pack_arrays({"tiles": [[*t, byt[t][0], len(byt[t])] for t in tl]}, dict(nx=np.round(pos[:, 0]).astype(np.int16), nz=np.round(pos[:, 1]).astype(np.int16), a=np.diff(a, prepend=0).astype(np.int32), ba=(b - a).astype(np.int32),
+        len=np.array([min(65535, round(e["L"] * 10)) for e in E], np.uint16), cls=q8([CLS.index(e["cls"]) | (128 if e["lb"] == 0 else 0) for e in E]), spd=q8([e["spd"] for e in E]))))
+    F = [e for e in E if RANK[e["cls"]] >= 2 and not e["fl"] & 2]; K = [e["p"][rdp(e["p"] * [1, 1, 1], 1.2)] for e in F]; P = np.concatenate(K)
+    write_gz(OUT / "far.bin", pack_arrays({"cls": CLS}, dict(n=q8([len(k) for k in K]), cls=q8([CLS.index(e["cls"]) for e in F]), lanes=q8([e["lf"] << 4 | e["lb"] for e in F]), spd=q8([e["spd"] for e in F]), x=np.round(P[:, 0]).astype(np.int16), z=np.round(P[:, 1]).astype(np.int16), y=np.round(P[:, 2] * 10).astype(np.int16))))
+    log("graph", (OUT / "graph.bin").stat().st_size, "far", (OUT / "far.bin").stat().st_size, len(P))
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:] or ["graph"]
+    a = sys.argv[1:] or ["graph", "parked"]
     if "graph" in a:
-        E = build_edges(); controls(E); st = signals(E); halfwidths(E); E, st = write_graph(E, st); pickle.dump((E, st), open(TMP / "graph.pkl", "wb")); log("saved")
+        E = build_edges(); controls(E); st = signals(E); halfwidths(E); E, st = order_edges(E, st); pickle.dump((E, st), open(TMP / "graph.pkl", "wb")); log("saved"); write_tiles(E, st)
+    if "tiles" in a: write_tiles(*pickle.load(open(TMP / "graph.pkl", "rb")))

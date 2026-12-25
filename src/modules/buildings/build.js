@@ -4,6 +4,7 @@ import * as P from './poly.js';
 import { Geo } from './geo.js';
 import { spec, roofSpec, wrect, mulc, mixc, hash } from './prep.js';
 import { roofModel, emitRoof } from './roofs.js';
+import { cellOrder } from './order.js';
 
 const hex = (h) => [h >> 16 & 255, h >> 8 & 255, h & 255], FRGB = FRAME.map(hex);
 const DOORS = [[118, 32, 30], [34, 58, 46], [28, 42, 74], [24, 24, 25], [142, 98, 58], [228, 224, 214], [72, 26, 48], [60, 84, 96], [176, 60, 40]];
@@ -276,5 +277,3 @@ export function buildCell(tile, cell, lod) { const b = new Builder(tile, lod); f
 /** whole tile at lod 2/3; ranges = index ranges per cell */
 export function buildTile(tile, lod) { const b = new Builder(tile, lod), ranges = new Uint32Array(NC * NC * 2), ys = new Float32Array(NC * NC * 2); for (let q = 0; q < NC * NC; q++) { const c = cellOrder[q]; b.maxY = -1e9; b.minY = 1e9; ranges[c * 2] = b.G.ni; for (const i of tile.cells[c]) safe(b, i); ranges[c * 2 + 1] = b.G.ni - ranges[c * 2]; ys[c * 2] = b.minY; ys[c * 2 + 1] = b.maxY; } b.ranges = ranges; b.ys = ys; return b; }
 function safe(b, i) { const nv = b.G.nv, ni = b.G.ni; try { b.building(i); } catch (e) { b.G.nv = nv; b.G.ni = ni; if (!b.err) { b.err = String(e.stack || e).slice(0, 400); } b.nerr = (b.nerr || 0) + 1; } }
-/** cells sorted so each 2x2 block (256 m) is contiguous */
-export const cellOrder = (() => { const o = []; for (let bz = 0; bz < NC / 2; bz++) for (let bx = 0; bx < NC / 2; bx++) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) o.push((bz * 2 + j) * NC + bx * 2 + i); return o; })();

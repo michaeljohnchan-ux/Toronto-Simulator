@@ -3,3 +3,4 @@ dist/
 .shots/
 __pycache__/
 *.log
+.cache/

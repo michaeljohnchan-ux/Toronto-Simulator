@@ -68,12 +68,12 @@ def twigs(r, n, L, droop=0, spread=55, depth=2):
         T.append((P, w))
         if d < depth:
             m = n if d == 0 else max(2, n // 2)
-            for j in range(m): i = int(k * (.12 + .82 * (j + r.random() * .6) / m)); p = P[min(i, k)]; s = 1 if j % 2 else -1; grow(p[0], p[1], a * .4 + s * (spread + r.normal(0, 9)) * (1 - .35 * j / m), l * (.62 - .30 * j / m) * r.uniform(.8, 1.15), w * .6, d + 1)
-    grow(.5, 0, r.normal(0, 4), L, 8, 0); return T, Nd
+            for j in range(m): i = int(k * (.12 + .82 * (j + r.random() * .6) / m)); p = P[min(i, k)]; s = 1 if j % 2 else -1; grow(p[0], p[1], a * .4 + s * (spread + r.normal(0, 9)) * (1 - .35 * j / m), l * (.62 - .30 * j / m) * r.uniform(.8, 1.15), w * .62, d + 1)
+    grow(.5, 0, r.normal(0, 4), L, 15, 0); return T, Nd
 def cell(kind, seed, leaf=.14, n=95, twn=6, L=.8, droop=0, spread=55, lam=None, width=1., facing=.55, stampk=None):
     r = np.random.default_rng(seed); C = {k: np.zeros((S, S)) for k in ("a", "l", "nx", "ny")}; ids = np.zeros((S, S)); T, Nd = twigs(r, twn, L, droop, spread); px = lambda x, y: (x * S, (1 - y) * S)
     tw = Image.new("L", (S * 2, S * 2)); d = ImageDraw.Draw(tw)
-    for P, w in T: [d.line([tuple(2 * c for c in px(*P[i])), tuple(2 * c for c in px(*P[i + 1]))], fill=255, width=max(3, int(w * 2 * (1 - .6 * i / len(P))))) for i in range(len(P) - 1)]
+    for P, w in T: [d.line([tuple(2 * c for c in px(*P[i])), tuple(2 * c for c in px(*P[i + 1]))], fill=255, width=max(9, int(w * 2 * (1 - .5 * i / len(P))))) for i in range(len(P) - 1)]
     tw = np.array(tw.resize((S, S), Image.LANCZOS)) / 255.; q = lam if lam is not None else stamp(stampk or kind, 6, .03 if kind in ("ovate", "birch") else 0)
     pick = [Nd[i] for i in r.permutation(len(Nd))[:n]] if len(Nd) > n else [Nd[i] for i in r.integers(0, len(Nd), n)]
     for x, y, a, t, o in sorted(pick, key=lambda _: r.random()):
@@ -87,7 +87,7 @@ def needles(kind, seed):
     def ndl(x, y, a, l, w, lid):
         t = np.radians(a); q = (P(x, y), P(x + np.sin(t) * l, y + np.cos(t) * l)); nn = r.normal(0, .5)
         for d, v in zip(dr, (1., r.uniform(.7, 1.12), lid, np.cos(t) * nn, np.sin(t) * nn)): d.line(q, fill=float(v), width=w)
-    if kind == "spruce": T, Nd = twigs(r, 9, .92, 0, 48, 1)
+    if kind == "spruce": T, Nd = twigs(r, 17, .95, 0, 52, 2)
     elif kind == "pine": T, Nd = twigs(r, 6, .72, 0, 42, 1)
     else: T, Nd = twigs(r, 13, .9, 0, 38, 2)
     for Q, w in T: td.line([P(*p) for p in Q], fill=255, width=int(w * 1.3) if kind != "cedar" else 5)
@@ -100,7 +100,7 @@ def needles(kind, seed):
             stp = .0042 if kind == "spruce" else .006
             for t in np.arange(0, ln, stp):
                 x, y = np.interp(t, seg, Q[:, 0]), np.interp(t, seg, Q[:, 1]); j = min(len(Q) - 2, np.searchsorted(seg, t, "right") - 1); a0 = np.degrees(np.arctan2(*(Q[j + 1] - Q[j])))
-                if kind == "spruce": [ndl(x, y, a0 + s * r.uniform(28, 70), r.uniform(.022, .036), 6, lid) for s in (-1, 1)]
+                if kind == "spruce": [ndl(x, y, a0 + s * r.uniform(28, 70), r.uniform(.026, .042), 7, lid) for s in (-1, 1)]
                 else: [ndl(x, y, a0 + s * r.uniform(15, 45), r.uniform(.018, .034), 9, lid) for s in (-1, 1)]
     f = lambda i: np.array(i.resize((S, S), Image.BOX)); a = f(A); g = np.maximum(a, 1e-3); C = dict(a=a, l=f(Lm) / g, nx=np.clip(f(X) / g, -1, 1), ny=np.clip(f(Y) / g, -1, 1)); dp = nd.gaussian_filter(a, 14); C["l"] *= 1.12 - .35 * dp; return C, f(I) / g, np.array(tw.resize((S, S), Image.LANCZOS)) / 255.
 def blossom(seed):

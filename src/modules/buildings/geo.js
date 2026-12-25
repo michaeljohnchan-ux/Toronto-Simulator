@@ -2,7 +2,7 @@
 export class Geo {
   constructor(cap = 4096) { this.nv = 0; this.ni = 0; this._alloc(cap); this.idx = new Uint32Array(cap * 2);
     this.kind = [0, 0, 0, 0]; this.col = [200, 200, 200, 0]; this.sz = [100, 100]; this.wn = [0, 0, 255, 255]; }
-  _alloc(n) { const o = this, g = (T, k, old) => { const a = new T(n * k); if (old) a.set(old); return a; }; o.pos = g(Float32Array, 3, o.pos); o.nor = g(Int8Array, 4, o.nor); o.uv = g(Float32Array, 2, o.uv); o.cell = g(Int16Array, 2, o.cell); o.size = g(Uint16Array, 2, o.size); o.win = g(Uint8Array, 4, o.win); o.knd = g(Uint8Array, 4, o.knd); o.clr = g(Uint8Array, 4, o.clr); this.cap = n; }
+  _alloc(n) { const o = this, g = (T, k, old) => { const a = new T(n * k); if (old) a.set(old); return a; }; o.pos = g(Float32Array, 3, o.pos); o.nor = g(Int8Array, 4, o.nor); o.uv = g(Float32Array, 2, o.uv); o.cell = g(Int16Array, 2, o.cell); o.size = g(Uint16Array, 2, o.size); o.wina = g(Uint8Array, 4, o.wina); o.knd = g(Uint8Array, 4, o.knd); o.clr = g(Uint8Array, 4, o.clr); this.cap = n; }
   room(v, i) { if (this.nv + v > this.cap) this._alloc(Math.max(this.cap * 2, this.nv + v)); if (this.ni + i > this.idx.length) { const a = new Uint32Array(Math.max(this.idx.length * 2, this.ni + i)); a.set(this.idx); this.idx = a; } }
   /** material state for following vertices */
   mat(kind, layer, seed, flags, rgb, misc = 0) { this.kind = [kind, layer, seed & 255, flags]; this.col = [rgb[0], rgb[1], rgb[2], misc]; return this; }
@@ -11,7 +11,7 @@ export class Geo {
   v(x, y, z, nx, ny, nz, u, w, cu = 0, cv = 0) {
     const i = this.nv++, a = i * 2, b = i * 3, c = i * 4; this.pos[b] = x; this.pos[b + 1] = y; this.pos[b + 2] = z; this.nor[c] = Math.round(nx * 127); this.nor[c + 1] = Math.round(ny * 127); this.nor[c + 2] = Math.round(nz * 127);
     this.uv[a] = u; this.uv[a + 1] = w; this.cell[a] = Math.round(cu * 64); this.cell[a + 1] = Math.round(cv * 64); this.size[a] = this.sz[0]; this.size[a + 1] = this.sz[1];
-    const k = this.kind, q = this.col, n = this.wn; for (let j = 0; j < 4; j++) { this.win[c + j] = n[j]; this.knd[c + j] = k[j]; this.clr[c + j] = q[j]; } return i;
+    const k = this.kind, q = this.col, n = this.wn; for (let j = 0; j < 4; j++) { this.wina[c + j] = n[j]; this.knd[c + j] = k[j]; this.clr[c + j] = q[j]; } return i;
   }
   tri(a, b, c) { this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
   /** planar quad a,b,c,d counter-clockwise from outside. uv in metres along ab / ad starting at (u0,v0). cells: [c0,r0,c1,r1] mapped to the corners */
@@ -63,6 +63,6 @@ export class Geo {
   strut(a, b, w) { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, k = d.map(v => v / l); let s = Math.abs(k[1]) > 0.9 ? [1, 0, 0] : [-k[2], 0, k[0]]; const sl = Math.hypot(...s); s = s.map(v => v / sl * w / 2); const t = [k[1] * s[2] - k[2] * s[1], k[2] * s[0] - k[0] * s[2], k[0] * s[1] - k[1] * s[0]];
     const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => [s[0] * p + t[0] * q, s[1] * p + t[1] * q, s[2] * p + t[2] * q]); for (let i = 0; i < 4; i++) { const p = C[i], q = C[(i + 1) % 4]; this.quad([a[0] + q[0], a[1] + q[1], a[2] + q[2]], [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [b[0] + p[0], b[1] + p[1], b[2] + p[2]], [b[0] + q[0], b[1] + q[1], b[2] + q[2]]); } }
   /** trimmed copies for transfer */
-  finish() { const n = this.nv; return { nv: n, ni: this.ni, pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 4), uv: this.uv.slice(0, n * 2), cell: this.cell.slice(0, n * 2), size: this.size.slice(0, n * 2), win: this.win.slice(0, n * 4), knd: this.knd.slice(0, n * 4), clr: this.clr.slice(0, n * 4), idx: n > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)) }; }
+  finish() { const n = this.nv; return { nv: n, ni: this.ni, pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 4), uv: this.uv.slice(0, n * 2), cell: this.cell.slice(0, n * 2), size: this.size.slice(0, n * 2), win: this.wina.slice(0, n * 4), knd: this.knd.slice(0, n * 4), clr: this.clr.slice(0, n * 4), idx: n > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)) }; }
 }
 export const buffers = (g) => g ? [g.pos.buffer, g.nor.buffer, g.uv.buffer, g.cell.buffer, g.size.buffer, g.win.buffer, g.knd.buffer, g.clr.buffer, g.idx.buffer] : [];

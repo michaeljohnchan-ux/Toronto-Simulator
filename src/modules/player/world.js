@@ -28,11 +28,11 @@ export class World {
     const s = this.ctx.services, t = this.ctx.terrain.heightAt(x, z), g = s.get('ground'); let y = t;
     if (g?.surfaceY) { const v = g.surfaceY(x, z); if (num(v)) y = v; }
     this.gy = y; this.wy = NaN; this.bed = y;
-    if (this.wet(x, z) && y < 90) {
-      const lake = t < 1.0;
-      if (lake) { this.wy = 0; this.bed = -5; }
-      else if (Math.abs(y - t) < 1.2) { this.wy = t; this.bed = t - 1.7; }
-      const L = s.get('water')?.levelAt?.(x, z); if (num(L)) { this.wy = L; this.bed = Math.min(this.bed, L - 1.7); }
+    const W = s.get('water');
+    if (W?.surfaceY) {      // the water module knows the exact shoreline, waves and depth
+      const v = W.surfaceY(x, z); if (num(v)) { const land = (g?.surfaceY ? y : t) > v + 1 && !(W.lakeSDF?.(x, z) > 4); if (!land) { const d = W.depthAt ? W.depthAt(x, z) : 5; this.wy = v; this.bed = v - Math.max(0.3, d); this.gy = this.bed; } }
+    } else if (this.wet(x, z) && y < 90) {
+      if (t < 1.0) { this.wy = 0; this.bed = -5; } else if (Math.abs(y - t) < 1.2) { this.wy = t; this.bed = t - 1.7; }
       this.gy = this.bed;
     }
     return this.bed;

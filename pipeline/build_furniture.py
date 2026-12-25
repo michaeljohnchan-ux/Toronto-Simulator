@@ -208,7 +208,8 @@ def places_and_street():
     P, R = rd("street-furniture-transit-shelter"); st = np.array([r["STYLE"] for r in R]); ty = [r["ASSETTYPE"] for r in R]; SH = put("shelter", P, v=1 * (st == "Enseicom") + 2 * np.array(["N" in t for t in ty]), sz=[37 if "N" in t or t in ("B", "C") else 45 for t in ty], out=1.3, lim=6)
     B, T = osmpts("bus_stop", "platform"); keep = np.array([t.get("highway") == "bus_stop" or t.get("tram") == "yes" and t.get("railway") != "platform_edge" for t in T]); B, T = B[keep], [t for t, a in zip(T, keep) if a]; m = thin(B, 5); B, T = B[m], [t for t, a in zip(T, m) if a]
     net = np.array([0 if "TTC" in t.get("network", "") or "Toronto" in t.get("operator", "") else 1 if "York" in t.get("network", "") else 2 if "Mi" in t.get("network", "") else 3 if "GO" in t.get("network", "") else 4 for t in T]); net = np.where((net == 4) & city(B), 0, net); shl = np.array([t.get("shelter") == "yes" for t in T]); bn = np.array([t.get("bench") == "yes" for t in T])
-    put("stop_pole", B, v=net, out=.6); q = B[shl & ~city(B)]; q = put("shelter", q, v=0, sz=42, out=1.6); q = B[bn & ~shl & ~city(B)]
+    y, k, dist, n, d = face(B); ds, j = cKDTree(SH).query(B); near = ds < 5.5; BP = np.where(near[:, None], SH[j] + d * np.where(H(SH[j], 6) < .5, 3.6, -3.6)[:, None], B)      # the pole stands clear of its shelter
+    put("stop_pole", BP, v=net, out=.6); q = B[shl & ~city(B)]; q = put("shelter", q, v=0, sz=42, out=1.6); q = B[bn & ~shl & ~city(B)]
     def beside(P, t, dl, **k):       # offset along the street
         y, kk, dist, n, d = face(P); return put(t, P + d * dl, **k)
     beside(B[bn & ~shl & free(B, SH, 12)], "bench", 3.0, v=0)
@@ -227,7 +228,7 @@ def places_and_street():
     j = np.flatnonzero(m); mat = np.array([1 if T[i].get("backrest") == "no" else 2 if T[i].get("material") in ("concrete", "stone") else 3 if T[i].get("material") in ("metal", "steel", "aluminium") else 0 for i in j]); pb, ok = kerb_fix(W[j], .6, 4); add("bench_park", pb[ok], yb[j][ok], v=mat[ok]); log("benches", len(j))
     P, R = rd("street-furniture-bicycle-parking"); ty = np.array([r["ASSETTYPE"] for r in R]); core = in_inner(P); h = H(P, 7); nb = np.where(h < np.where(in_core(P), .24, np.where(core, .16, .03)), 2, np.where(h < np.where(in_core(P), .66, np.where(core, .46, .14)), 1, 0)); rg_ = ty != "Rack"; RP = put("ring_post", P[rg_], v=nb[rg_], out=.45)
     P2, R2 = rd("bicycle-parking-high-capacity-outdoor"); P3, _ = rd("bicycle-parking-racks"); put("rack", np.r_[P[~rg_], P2, P3], sz=30)
-    W, T = osmpts("bicycle_parking"); m = free(W, np.r_[P, P2, P3], 5) & np.array([t.get("bicycle_parking") not in ("building", "shed", "lockers", "two-tier") and t.get("indoor") != "yes" for t in T]) & ~in_bld(W); i = np.flatnonzero(m); bl = np.array([T[a].get("bicycle_parking") == "bollard" for a in i]); cap = np.array([min(24, int(T[a].get("capacity", "6")) if T[a].get("capacity", "6").isdigit() else 6) for a in i]); put("ring_post", W[i[bl]], v=(H(W[i[bl]], 7) < .4) * 1); put("rack", W[i[~bl]], sz=np.maximum(12, cap * 4.2)); log("bike parking", len(P) + len(i))
+    W, T = osmpts("bicycle_parking"); m = free(W, np.r_[P, P2, P3], 5) & np.array([t.get("bicycle_parking") not in ("building", "shed", "lockers", "two-tier") and t.get("indoor") != "yes" for t in T]) & ~in_bld(W); i = np.flatnonzero(m); bl = np.array([T[a].get("bicycle_parking") == "bollard" for a in i]); cap = np.array([min(24, int(T[a].get("capacity", "6")) if T[a].get("capacity", "6").isdigit() else 6) for a in i]); put("ring_post", W[i[bl]], v=(H(W[i[bl]], 7) < .4) * 1); put("rack", W[i[~bl]], sz=np.maximum(12, cap[~bl] * 4.2)); log("bike parking", len(P) + len(i))
     W, T = osmpts("bicycle_rental"); cap = np.array([int(t.get("capacity", "15")) if t.get("capacity", "15").isdigit() else 15 for t in T]); BS = put("bikeshare", W, sz=np.clip(cap, 7, 31), out=1.3, lim=6); log("bike share", len(BS))
     P, R = rd("fire-hydrants"); FH = put("hydrant", P, v=0, out=.55); W, T = osmpts("fire_hydrant"); m = free(W, FH, 14); put("hydrant", W[m], v=[1 if "red" in t.get("colour", "") else 0 for t, a in zip(T, m) if a]); log("hydrants", len(P) + m.sum())
     W, T = osmpts("post_box"); op = [t.get("operator", "") for t in T]; ty = np.array([2 if any(a in o for a in ("Purolator", "FedEx", "UPS")) else 1 if t.get("post_box:type") in ("community", "cmb") or t.get("colour") in ("brown", "grey", "gray") else 0 for o, t in zip(op, T)])
@@ -415,7 +416,7 @@ def FT_pts(FL): return shapely.get_coordinates(shapely.segmentize(FL, 2.0))
 def write():
     A = {k: np.concatenate(v) for k, v in IT.items()}; n = len(A["t"]); X = np.column_stack([A["x"], A["z"]]); T = np.floor(X / TILE).astype(int); inr = (T[:, 0] >= TX0) & (T[:, 0] <= TX1) & (T[:, 1] >= TZ0) & (T[:, 1] <= TZ1)
     # small things never sit inside each other
-    small = ~np.isin(A["t"], [TI[t] for t in ("tower", "crane", "mast", "pxo", "liftgate", "net_tennis", "goal_soccer")]); pr = np.full(len(TYPES), 1.0); pr[[TI[t] for t in ("sig_pole", "hydro_pole", "tram_pole", "shelter")]] = 5; big = np.ones(len(TYPES)) * .55
+    small = ~np.isin(A["t"], [TI[t] for t in ("tower", "crane", "mast", "pxo", "liftgate", "net_tennis", "goal_soccer")]); pr = np.full(len(TYPES), 1.0); pr[[TI[t] for t in ("sig_pole", "hydro_pole", "tram_pole", "shelter")]] = 5; pr[TI["stop_pole"]] = 4; big = np.ones(len(TYPES)) * .55
     for t, r in dict(shelter=1.9, bikeshare=1.6, foodtruck=2.5, patio=1.5, bench=1.0, bench_park=1.0, rack=1.0, news_corral=1.0, cabinet=.8, playground=4, picnic=1.6, community_mail=1.1, hotdog=1.4, planter=.8).items(): big[TI[t]] = r
     drop = ~inr; i = np.flatnonzero(small); tr = cKDTree(X[i]); pp = tr.query_pairs(4.4, output_type="ndarray"); a, b = i[pp[:, 0]], i[pp[:, 1]]; c = np.hypot(*(X[a] - X[b]).T) < (big[A["t"][a]] + big[A["t"][b]]) * .8; a, b = a[c], b[c]; pa, pb = pr[A["t"][a]], pr[A["t"][b]]; lo = np.where(pa < pb, a, b); lo = np.where((pa == pb), np.maximum(a, b), lo)
     lk = np.concatenate(LINKS); drop[lo] = True; log("overlaps dropped", drop.sum(), collections.Counter(TYPES[t] for t in A["t"][lo]).most_common(8)); 
@@ -459,9 +460,11 @@ def write():
     # all street lamps of the region for the night view: x,z i16 (metres / 1), y u8 (metres), kind u8 (0 sodium 1 LED 2 high mast 3 path)
     hgt = dict(lamp_cobra=8.6, lamp_cobra2=10, lamp_acorn=4.2, lamp_twin=4.5, lamp_led=10, lamp_quay=9, lamp_highmast=30, lamp_lot=8, lamp_path=4, lamp_field=18, hydro_pole=8, sig_pole=8.6, tram_pole=8.4); t = A["t"][keep]; m = np.zeros(len(keep), bool); hh = np.zeros(len(keep)); led = A["v"][keep] & 1
     for nm, h in hgt.items(): a = t == TI[nm]; a &= (A["v"][keep] & 1 == 1) if nm in ("hydro_pole", "sig_pole", "tram_pole") else True; m |= a; hh[a] = h; led = np.where(a & (t == TI["hydro_pole"]), A["v"][keep] >> 2 & 1, np.where(a & np.isin(t, [TI["sig_pole"], TI["tram_pole"]]), A["v"][keep] >> 1 & 1, led))
-    k = keep[m]; q = X[k]; y = ground(q) + A["d"][k] + hh[m]; kd = np.where(t[m] == TI["lamp_highmast"], 2, np.where(np.isin(t[m], [TI["lamp_path"], TI["lamp_acorn"]]), 3, led[m])); od = np.lexsort((q[:, 0], np.floor(q[:, 1] / 512))); dx = np.diff(np.round(q[od, 0]).astype(int), prepend=0)
-    write_gz(o / "citylights.bin", pack_arrays({"n": int(m.sum())}, dict(x=np.round(q[od, 0] - 512).astype(np.int16), z=np.round(q[od, 1] + 8704).astype(np.int16), y=np.clip(np.round(y[od]), 0, 255).astype(np.uint8), k=kd[od].astype(np.uint8))))
-    log("written", len(keep), "items", len(sorted(set(tiles))), "tiles", round(tot / 1e6, 2), "MB; citylights", int(m.sum()), (o / "citylights.bin").stat().st_size)
+    k = keep[m]; q = X[k]; y = ground(q) + A["d"][k] + hh[m]; tt = t[m]; hmm = tt == TI["lamp_highmast"]; lo = np.isin(tt, [TI["lamp_path"], TI["lamp_acorn"], TI["lamp_twin"]])
+    # same columns as build_lighting.py lamps(): x, z, y(head), intensity, kind (0 warm sodium, 1 warm-white LED, 2 neutral LED)
+    yaw = A["r"][k]; arm = np.where(lo | hmm | np.isin(tt, [TI["lamp_field"], TI["lamp_lot"], TI["lamp_led"]]), 0, 2.3); hd = q + np.stack([np.sin(yaw), np.cos(yaw)], 1) * arm[:, None]
+    np.save(RAW / "furn_lamps.npy", np.column_stack([hd, y, np.where(hmm, 3.0, np.where(lo, .7, 1.0)), np.where(hmm | (tt == TI["lamp_led"]) | (tt == TI["lamp_field"]), 2, np.where(led[m] == 1, 1, 0))]))
+    log("written", len(keep), "items", len(sorted(set(tiles))), "tiles", round(tot / 1e6, 2), "MB; lamps", int(m.sum()))
     print(collections.Counter(TYPES[t] for t in A["t"][keep]).most_common(80))
 
 

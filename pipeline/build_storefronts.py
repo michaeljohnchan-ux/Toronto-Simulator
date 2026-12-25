@@ -115,6 +115,7 @@ def intersections(N):
     return out
 
 def main():
+    wait_for_memory(4)
     t0 = time.time(); say = lambda *a: print(f"[{time.time()-t0:6.1f}]", *a, flush=True)
     A = [int(v) for v in sys.argv[1:5]]; BB = tuple(A) if len(A) == 4 else (TX0 * TILE, TZ0 * TILE, (TX1 + 1) * TILE, (TZ1 + 1) * TILE)
     N, alleys, cyc, tram = load_roads(); say("roads", len(N), len(alleys))
@@ -173,20 +174,24 @@ def main():
         c = shapely.get_coordinates(shapely.orient_polygons(geo[bi].simplify(.15)).exterior); d = np.diff(c, axis=0); l = np.hypot(d[:, 0], d[:, 1])
         for k in np.flatnonzero(l >= 2.4): E.append((bi, *c[k], *c[k + 1], d[k, 1] / l[k], -d[k, 0] / l[k], l[k]))
     E = np.array(E); say("edges", len(E))
-    REACH = 95.0; o = (E[:, 1:3] + E[:, 3:5]) / 2 + E[:, 5:7] * .25; ray = shapely.linestrings(np.stack([o, o + E[:, 5:7] * REACH], 1))
-    ei, ri = RT.query(ray, "intersects"); dist = shapely.distance(shapely.points(o[ei]), shapely.intersection(ray[ei], rl[ri])) + .25; first = {}
-    for k in np.argsort(dist, kind="stable"):
-        e = ei[k]
-        if e in first: continue
-        c = N[ri[k]]["xz"]; m = np.argmin(np.hypot(*(c - (o[e] + E[e, 5:7] * dist[k])).T)); v = c[min(len(c) - 1, m + 1)] - c[max(0, m - 1)]; v = v / (np.hypot(*v) or 1)
-        if abs(v[0] * E[e, 5] + v[1] * E[e, 6]) < .62: first[e] = (ri[k], dist[k])
+    o = (E[:, 1:3] + E[:, 3:5]) / 2 + E[:, 5:7] * .25; first = {}
+    for c0 in range(0, len(E), 20000):                                         # nearest roughly parallel street within 95 m of each edge
+        sl = slice(c0, c0 + 20000); ray = shapely.linestrings(np.stack([o[sl], o[sl] + E[sl, 5:7] * 95.0], 1)); ei, ri = RT.query(ray, "intersects"); dist = shapely.distance(shapely.points(o[sl][ei]), shapely.intersection(ray[ei], rl[ri])) + .25; ei = ei + c0
+        for k in np.argsort(dist, kind="stable"):
+            e = int(ei[k])
+            if e in first: continue
+            c = N[ri[k]]["xz"]; m = np.argmin(np.hypot(*(c - (o[e] + E[e, 5:7] * dist[k])).T)); v = c[min(len(c) - 1, m + 1)] - c[max(0, m - 1)]; v = v / (np.hypot(*v) or 1)
+            if abs(v[0] * E[e, 5] + v[1] * E[e, 6]) < .62: first[e] = (int(ri[k]), float(dist[k]))
+        del ray, ei, ri, dist
     es = np.array(sorted(first)); D = np.array([first[e][1] for e in es]); W = np.array([N[first[e][0]]["width"] for e in es]); say("edges facing a street", len(es))
-    seg = shapely.linestrings(np.stack([o[es], o[es] + E[es, 5:7] * np.maximum(1, D - W / 2 - .5)[:, None]], 1)); hi, hb = BT.query(seg, "intersects"); bad = np.zeros(len(es), bool); bad[hi[hb != E[es][hi, 0].astype(int)]] = True
+    bad = np.zeros(len(es), bool); ebi = E[es][:, 0].astype(int)
+    for c0 in range(0, len(es), 20000):                                        # another building in between: not a street frontage
+        q = es[c0:c0 + 20000]; seg = shapely.linestrings(np.stack([o[q], o[q] + E[q, 5:7] * np.maximum(1, D - W / 2 - .5)[c0:c0 + 20000, None]], 1)); hi, hb = BT.query(seg, "intersects"); bad[c0 + hi[hb != ebi[c0 + hi]]] = True
     F = []
     for k in np.flatnonzero(~bad):
         e = es[k]; r = N[first[e][0]]; f = dict(b=int(E[e, 0]), a=E[e, 1:3].copy(), e=E[e, 3:5].copy(), n=E[e, 5:7].copy(), L=E[e, 7], r=r, walk=float(D[k] - W[k] / 2), st=nstreet(r["name"]), pl=[], main=r["cls"] in ("primary", "secondary", "tertiary"))
         f["u"] = (f["e"] - f["a"]) / f["L"]; F.append(f)
-    say("frontages", len(F)); del E, ray
+    say("frontages", len(F)); del E, first
     # ------------------------------------------------------------ match places to frontages
     FT = STRtree(shapely.linestrings([[f["a"], f["e"]] for f in F])); hit = collections.defaultdict(set)
     for pts, rad in ((pp, 30.0), (app, 26.0)):
@@ -276,12 +281,51 @@ def main():
     write_tiles(slots, X, N, alleys, cyc, STRtree(tram), hood_at, division_names(), geo, BT, BB, say)
     write_index(index, N, BB, say)
 
+def load_cafes():
+    """CafeTO permits (Toronto Open Data): [(x, z, curb-lane?, operator)]"""
+    import sqlite3, struct
+    f = RAW / "opendata/cafeto-curb-lane-parklet-cafe-locations/Cafe_TO_Locations_-_4326.gpkg"
+    if not f.exists(): return []
+    out = []
+    for g, ty, n in sqlite3.connect(f"file:{f}?mode=ro", uri=True).execute('select geom, INTERVENTION_TYPE, OPERATOR_NAME from "Cafe TO Locations - 4326"'):
+        if not g: continue
+        env = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(g[3] >> 1) & 7]; q = shapely.from_wkb(g[8 + env:])
+        if q.is_empty: continue
+        q = q.centroid; x, z = ll_to_local(q.x, q.y); out.append((float(x), float(z), "curb" in (ty or "").lower(), n or ""))
+    return out
+GRID = {d: ((i * 45 - 17 - 90) % 360) for i, d in enumerate(["N", "NE", "E", "SE", "S", "SW", "W", "NW"])}    # sign directions follow the street grid (17 deg west of true north); azimuth = atan2(dz, dx)
+def load_billboards():
+    """Third Party Sign Inventory (Toronto Open Data, MTM zone 10 NAD27): [(x, z, azimuth, w, h, kind 0 roof 1 ground 2 wall 3 pedestal, tech 0 static 1 trivision 2 digital, light)]"""
+    import io, zipfile, xlrd
+    f = RAW / "opendata/signs-third-party-sign-inventory/2012_Third_Party_Sign_Inventory.zip"
+    if not f.exists(): return []
+    t = Transformer.from_crs(7991, 26917, always_xy=True); out, seen = [], set(); Z = zipfile.ZipFile(f)
+    for n in Z.namelist():
+        if not re.search(r"WARD \d+\.xls$", n): continue
+        S = xlrd.open_workbook(file_contents=Z.read(n), logfile=io.StringIO()).sheet_by_index(0)
+        for i in range(5, S.nrows):
+            r = [str(v).strip() for v in S.row_values(i)]
+            try: X, Y = (float(re.sub(r"[^\d.]", "", r[k])) for k in (5, 6))
+            except ValueError: continue
+            if not (2.9e5 < X < 3.4e5 and 4.82e6 < Y < 4.87e6): continue
+            e, nn = t.transform(X, Y); x, z = e - E0, N0 - nn; v = [float(k) for k in re.findall(r"\d+(?:\.\d+)?", r[3])]
+            if "m" in r[3].lower(): a = v[0] if v else 18.6; a = a if a > 5 else a * 4; h = max(2.2, math.sqrt(a / 2)); w = a / h
+            elif len(v) >= 2: h, w = sorted((v[0] * .3048, v[1] * .3048))
+            else: h, w = 3.05, 6.1
+            kind = {"g": 1, "w": 2, "p": 3}.get(r[7][:1].lower(), 0); tech = r[8].lower(); tk = 2 if re.search("digit|video|led|electr", tech) else 1 if "tri" in tech else 0
+            if kind == 3 and w > 4: w, h = 1.5, 1.5
+            for d in re.findall(r"\b(NE|NW|SE|SW|N|S|E|W)\b", r[9].upper()) or ["S"]:
+                k = (int(x // 3), int(z // 3), d)
+                if k in seen: continue
+                seen.add(k); out.append((x, z, math.radians(GRID[d]), min(w, 20), min(h, 14), kind, tk, 0 if "no" in r[10].lower() else 1))
+    return out
+
 def division_names():
     T = [t for t in overture("division_area", ["geometry", "names", "subtype"]).to_pylist() if t["subtype"] in ("neighborhood", "macrohood", "microhood") and t["names"]]
     return [t["names"]["primary"] for t in T], wkb_to_local([t["geometry"] for t in T])
 
 # ================================================================ output
-F_NAMED, F_SIDE, F_CORNER, F_MAIN, F_PLAZA, F_SDOOR, F_TALL, F_PATIO, F_BLADE = (1 << i for i in range(9))
+F_NAMED, F_SIDE, F_CORNER, F_MAIN, F_PLAZA, F_SDOOR, F_TALL, F_PATIO, F_CURB = (1 << i for i in range(9))
 def write_tiles(slots, X, N, alleys, cyc, tram, hood_at, dan, geo, BT, BB, say):
     OUT.mkdir(parents=True, exist_ok=True); tiles = collections.defaultdict(lambda: collections.defaultdict(list)); tof = lambda x, z: (math.floor(x / TILE), math.floor(z / TILE)); inr = lambda t: TX0 <= t[0] <= TX1 and TZ0 <= t[1] <= TZ1
     core = lambda t: CORE[0] <= t[0] <= CORE[1] and CORE[2] <= t[1] <= CORE[3]
@@ -290,7 +334,41 @@ def write_tiles(slots, X, N, alleys, cyc, tram, hood_at, dan, geo, BT, BB, say):
         fl = (F_NAMED if q else 0) | (F_SIDE if s["side"] else 0) | (F_CORNER if s["first"] or s["last"] else 0) | (F_MAIN if f["main"] else 0) | (F_PLAZA if f["walk"] > 14 else 0) | (F_TALL if s["h"] > 16 else 0)
         if not s["side"] and s["h"] > 5.6 and f["walk"] < 9 and 5.0 < s["w"] < 9.5 and v % 100 < 42: fl |= F_SDOOR
         ty = q["ty"] if q else ("vacant" if v % 7 == 0 else "")
-        tiles[tof(x, z)]["slots"].append((x, z, math.atan2(s["n"][1], s["n"][0]), s["w"], s["h"], TI[ty] if ty else 255, fl, f["walk"], q["name"] if q else None, LANG.index(h[1]) if h else 0))
+        s["i"] = len(tiles[tof(x, z)]["slots"]); tiles[tof(x, z)]["slots"].append((x, z, math.atan2(s["n"][1], s["n"][0]), s["w"], s["h"], TI[ty] if ty else 255, fl, f["walk"], q["name"] if q else None, LANG.index(h[1]) if h else 0))
+    # --- patios: each CafeTO permit goes to the best food shop within 30 m
+    caf = load_cafes(); FS = [s for s in slots if s["q"] and s["q"]["ty"] in ("restaurant", "cafe", "bar", "fastfood", "bakery") and not s["side"]]; pats = {}
+    if caf and FS:
+        KT = STRtree(shapely.points([s["c"] for s in FS]))
+        for x, z, curb, n in caf:
+            k = [(float(np.hypot(*(FS[i]["c"] - (x, z)))) - (40 if key_name(FS[i]["q"]["name"])[:6] == key_name(n)[:6] else 0), i) for i in KT.query(shapely.Point(x, z), "dwithin", 30)]
+            if k: pats[id(FS[min(k)[1]])] = pats.get(id(FS[min(k)[1]]), 0) | (F_CURB if curb else F_PATIO)
+    for s in slots:
+        x, z = s["c"]; t = tiles[tof(x, z)]["slots"]
+        if id(s) in pats: t[s["i"]] = t[s["i"]][:6] + (t[s["i"]][6] | pats[id(s)],) + t[s["i"]][7:]
+    say("patios", len(pats), "of", len(caf))
+    # --- billboards: base height above ground from lidar
+    bb = [b for b in load_billboards() if BB[0] <= b[0] < BB[2] and BB[1] <= b[1] < BB[3]]; by = collections.defaultdict(list)
+    for b in bb: by[tof(b[0], b[1])].append(b)
+    for (tx, tz), L in by.items():
+        x0, z0 = tx * TILE - 8, tz * TILE - 8; ds = raster("dsm", x0, z0, x0 + TILE + 16, z0 + TILE + 16); dt = raster("dtm", x0, z0, x0 + TILE + 16, z0 + TILE + 16)
+        for x, z, a, w, h, kind, tk, li in L:
+            i, j = int(z - z0), int(x - x0); p = np.array([x, z])
+            if kind == 0 or kind == 2:
+                k = BT.query(shapely.Point(x, z), "dwithin", 14.0)
+                if not len(k): kind = 1
+                else:
+                    g = geo[min(k, key=lambda q: geo[q].distance(shapely.Point(x, z)))]; n = np.array([math.cos(a), math.sin(a)])
+                    if kind == 2:                                               # wall sign: slide to the wall of the building that faces that way
+                        cc = shapely.get_coordinates(shapely.orient_polygons(g).exterior); best = None
+                        for u, v in zip(cc[:-1], cc[1:]):
+                            d = v - u; l = np.hypot(*d)
+                            if l > 3: m = np.array([d[1], -d[0]]) / l; q = m @ n - .02 * np.hypot(*((u + v) / 2 - p)); best = max(best, (q, l, *((u + v) / 2 + m * .15), math.atan2(m[1], m[0]))) if best else (q, l, *((u + v) / 2 + m * .15), math.atan2(m[1], m[0]))
+                        if best and best[0] > .3: p = np.array(best[2:4]); a = best[4]; w = min(w, best[1] - .3); h = min(h, w)
+                    elif not g.contains(shapely.Point(x, z)): c = g.representative_point(); q = shapely.shortest_line(shapely.Point(x, z), g.buffer(-1.2) if g.buffer(-1.2).area > 4 else c); p = shapely.get_coordinates(q)[-1]
+            i, j = int(np.clip(p[1] - z0, 4, TILE + 11)), int(np.clip(p[0] - x0, 4, TILE + 11)); gy = dt[i, j]; w4 = ds[i - 4:i + 5, j - 4:j + 5]; rf = float(np.nanpercentile(w4, 55) - gy) if np.isfinite(gy) and np.isfinite(w4).any() else 7.
+            base = max(3, rf) + 1.6 if kind == 0 else (np.clip(rf - h - .8, 2.4, 9) if kind == 2 else 4.6 if kind == 1 else 1.0)
+            tiles[(tx, tz)]["bill"].append((p[0], p[1], a, w, h, min(base, 120), kind | tk << 2 | li << 4))
+    say("billboards", len(bb))
     # --- street name posts, stop / one-way
     sig = overture("infrastructure", ["geometry", "class"], BB); c = np.array(sig["class"].to_pylist()); m = np.flatnonzero(np.isin(c, ["traffic_signals", "stop"])); sg = shapely.centroid(wkb_to_local(sig["geometry"].take(m).to_pylist())); c = c[m]; del sig
     TS, ST = STRtree(sg[c == "traffic_signals"]), STRtree(sg[c == "stop"]); dn, dg = dan; DT = STRtree(dg); rk = {"primary": 3, "secondary": 3, "trunk": 3, "tertiary": 2, "residential": 1, "unclassified": 1, "living_street": 1, "pedestrian": 0}
@@ -377,6 +455,7 @@ def write_tiles(slots, X, N, alleys, cyc, tram, hood_at, dan, geo, BT, BB, say):
         if t["posts"]: c = list(zip(*t["posts"])); arr.update(px=q(c[0], tx), pz=q(c[1], tz), pa=ang(c[2]), pb=ang(c[3]), na=np.array([nid(s) for s in c[4]], np.uint16), nb=np.array([nid(s) for s in c[5]], np.uint16), pf=u8(c[6]), ph=np.array([nid(s) for s in c[7]], np.uint16))
         if t["regs"]: c = list(zip(*t["regs"])); arr.update(rx=q(c[0], tx), rz=q(c[1], tz), rd=ang(c[2]), rt=u8(c[3]), rv=u8(c[4]))
         if t["graf"]: c = list(zip(*t["graf"])); arr.update(gx=q(c[0], tx), gz=q(c[1], tz), gd=ang(c[2]), gw=u8(c[3], 40), gh=u8(c[4], 40), gs=u8(c[5]))
+        if t["bill"]: c = list(zip(*t["bill"])); arr.update(bx=q(c[0], tx), bz=q(c[1], tz), bd=ang(c[2]), bw=u8(c[3], 10), bh=u8(c[4], 10), by=np.round(np.array(c[5], float) * 20).astype(np.uint16), bt=u8(c[6]))
         f = OUT / f"{tx}_{tz}.bin"; write_gz(f, pack_arrays(dict(names=names), arr)); tot += f.stat().st_size
     say("tiles", len(tiles), "bytes", tot)
 

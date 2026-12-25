@@ -62,7 +62,7 @@ export class Bike {
   camera(cam, dt, I) {
     const P = this.P, S = P.settings, sp = Math.abs(this.v); this.lookY = clamp(this.lookY + I.lookX, -2.4, 2.4); this.lookP = clamp(this.lookP + I.lookY, -1.2, 1.2); if (sp > 1.5 && !I.dragging && !I.touch.looking && performance.now() - I.lastLook > 1600) { const k = Math.exp(-2 * dt); this.lookY *= k; this.lookP *= k; }
     const s = Math.sin(this.yaw), c = -Math.cos(this.yaw), bob = S.headBob && I.throttle > 0 ? Math.sin(this.ped) * 0.012 * S.bobAmount : 0, e = 1.6, l = Math.sin(this.lean) * e, back = -0.2 - Math.max(0, Math.abs(this.lookY) - 1.2) * 0.1; cam.position.set(this.x - s * -back * 1 - c * (l + bob), this.y + this.stepY + Math.cos(this.lean) * e + Math.abs(bob) * 0.6, this.z - c * -back + s * (l + bob));
-    cam.rotation.set(this.lookP - 0.12 + this.pT * 0.5, -(this.yaw + this.lookY + (S.motionFx ? this.r * 0.12 : 0)), S.motionFx ? -this.lean * 0.45 : 0); P.nearHint = 0.08; return S.fov + (S.motionFx ? clamp((sp - 4) / 9) * 9 : 0);
+    cam.rotation.set(this.lookP - 0.2 + this.pT * 0.5, -(this.yaw + this.lookY + (S.motionFx ? this.r * 0.12 : 0)), S.motionFx ? -this.lean * 0.45 : 0); P.nearHint = 0.08; return S.fov + (S.motionFx ? clamp((sp - 4) / 9) * 9 : 0);
   }
   park() { this.v = 0; this.lean = 0; this.st = 0; this.parked = true; this.lit = undefined; this.model.mats.light.emissiveIntensity = this.model.mats.tail.emissiveIntensity = 0; this.P.beams?.set(this, 0); this.apply(); }
   unpark() { this.parked = false; }

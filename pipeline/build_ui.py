@@ -8,7 +8,7 @@
 Outputs in public/data/ui:
   index.bin        meta {names, places, hoods}; arrays street_*, ix_* (intersections), hood_* polygons
   labels.bin       pre-placed, collision-free map labels (level = first zoom at which they fit)
-  map/0.bin        overview (1 file), map/1/<bx>_<bz>.bin (4096 m), map/2/<tx>_<tz>.bin (1024 m, with buildings)
+  map/0.bin        overview (1 file), map/1/<bx>_<bz>.bin (4096 m), map/2/<bx>_<bz>.bin (2048 m, with buildings)
   Neighbourhoods and public art: City of Toronto open data (RAW/opendata) where present.
   Map geometry: zigzag varint deltas, see src/modules/ui/mapdata.js.
 """
@@ -447,16 +447,24 @@ def vmap():
     D = overture("division_area", ["names", "subtype", "geometry"]).to_pylist()
     tor = [shapely.make_valid(wkb_to_local([r["geometry"]])[0]) for r in D if name_of(r) == "Toronto" and r["subtype"] == "county"][0]; shapely.prepare(tor)
     for i in range(0, len(B), 60000):
-        g = wkb_to_local(B[i:i + 60000]); a = shapely.area(g); c = shapely.centroid(g); ok = (a > 38) & (shapely.contains(tor, c) | (a > 220)); BG.append(shapely.simplify(g[ok], .8))
+        g = wkb_to_local(B[i:i + 60000]); a = shapely.area(g); c = shapely.centroid(g); ok = (a > 38) & (shapely.contains(tor, c) | (a > 500)); q = g[ok]; BG.append(shapely.simplify(q, np.where(a[ok] < 900, 1.9, 1.3)))
     del B; BG = np.concatenate(BG); BC = shapely.get_coordinates(shapely.centroid(BG)); log(len(BG), "buildings")
-    BT = np.floor(BC / TILE).astype(int); bkey = (BT[:, 0] - TX0) * 100 + BT[:, 1] - TZ0; bo = np.argsort(bkey, kind="stable"); bks = bkey[bo]
+    # most footprints are rectangles: store those as centre, size and angle
+    RC = np.zeros((len(BG), 5)); isr = np.zeros(len(BG), bool)
+    for i in range(0, len(BG), 50000):
+        e = shapely.oriented_envelope(BG[i:i + 50000]); ok = shapely.get_type_id(e) == 3; ok &= shapely.area(BG[i:i + 50000]) > np.where(shapely.area(e) < 320, .74, .84) * shapely.area(e); ok &= shapely.area(e) < 3000
+        c = shapely.get_coordinates(shapely.get_exterior_ring(e[ok])).reshape(-1, 5, 2); u, v = c[:, 1] - c[:, 0], c[:, 2] - c[:, 1]; lu, lv = np.hypot(*u.T), np.hypot(*v.T); m = c[:, :4].mean(1)
+        k = np.sqrt(shapely.area(BG[i:i + 50000][ok]) / (lu * lv)); a = np.arctan2(u[:, 1], u[:, 0]) % np.pi; sw = a >= np.pi / 2; a = np.where(sw, a - np.pi / 2, a); w, h = np.where(sw, lv, lu) * k, np.where(sw, lu, lv) * k
+        j = np.arange(i, i + len(e))[ok]; fit = (w < 127) & (h < 127); RC[j[fit]] = np.column_stack([m, w, h, a])[fit]; isr[j[fit]] = True
+    log("rectangles", isr.mean())
+    BT = np.floor(BC / 2048).astype(int); bkey = (BT[:, 0] + 50) * 100 + BT[:, 1] + 50; bo = np.argsort(bkey, kind="stable"); bks = bkey[bo]
     ta, tl = STRtree(AG), STRtree(LG); total = 0
     def tile(path, x0, z0, size, unit, tol, minarea, kmax, buildings, pad):
         e, ln = Enc(unit, x0, z0), Enc(unit, x0, z0); bx = box(x0 - pad, z0 - pad, x0 + size + pad, z0 + size + pad)
         for i in np.sort(ta.query(bx)):
             g = AG[i]
             if g.area < minarea and AK[i] != WATER or g.area < minarea / 3: continue
-            g = shapely.simplify(shapely.clip_by_rect(g, *bx.bounds), tol)
+            g = shapely.simplify(shapely.clip_by_rect(g, *bx.bounds), tol * 1.5)
             if not g.is_empty: e.poly(AK[i], g)
         grp = collections.defaultdict(list)
         for i in tl.query(bx):
@@ -464,24 +472,27 @@ def vmap():
             if k <= kmax or k in (RAIL, L1, L2, L4, L5, L6) or (k == TRAM and tol < 5) or (k == STREAM and tol < 9): grp[(k, int(LN[i]))].append(LG[i])
         for (k, n), G in sorted(grp.items(), key=lambda q: -q[0][0]):
             M = linemerge(MultiLineString([np.asarray(g.coords) for g in G])) if len(G) > 1 else G[0]
-            M = shapely.simplify(shapely.clip_by_rect(M, *bx.bounds), tol)
+            M = shapely.simplify(shapely.clip_by_rect(M, *bx.bounds), tol * (1.8 if k in (SERVICE, PATH, STEPS, STREAM, CYCLE) else 1.15))
             for g in getattr(M, "geoms", [M]):
                 if g.geom_type == "LineString" and not g.is_empty and (g.length > tol * 3): ln.add(k, g.coords, n)
         arr = {**e.arrays("a", False), **ln.arrays("l")}
         if buildings:
-            be = Enc(.5, x0, z0); tx, tz = x0 // TILE, z0 // TILE; k = (tx - TX0) * 100 + tz - TZ0; a, b = np.searchsorted(bks, [k, k + 1])
-            sel = bo[a:b]; sel = sel[np.lexsort((BC[sel, 0] // 64, BC[sel, 1] // 64))]
-            for j in sel: be.poly(0, BG[j])
+            be = Enc(.5, x0, z0); k = (x0 // 2048 + 50) * 100 + z0 // 2048 + 50; a, b = np.searchsorted(bks, [k, k + 1])
+            sel = bo[a:b]; cx, cz = (BC[sel, 0] // 64).astype(int), (BC[sel, 1] // 64).astype(int); sel = sel[np.lexsort((BC[sel, 0], np.where(cz % 2, -cx, cx), cz))]
+            for j in sel[~isr[sel]]: be.poly(0, BG[j])
+            r = RC[sel[isr[sel]]]; o = np.round((r[:, :2] - [x0, z0]) / .5).astype(np.int64); d = np.diff(np.vstack([[0, 0], o]), axis=0)
+            arr.update(rx=np.frombuffer(bytes(varint(d[:, 0])), np.uint8), rz=np.frombuffer(bytes(varint(d[:, 1])), np.uint8), rw=np.round(r[:, 2] / .5).astype(np.uint8), rh=np.round(r[:, 3] / .5).astype(np.uint8), ra=np.round(r[:, 4] / (np.pi / 2) * 90).astype(np.uint8))
             q = be.arrays("b", False); q["bn"] = np.minimum(q["bn"], 65535); arr.update(q); arr["bk"] = (q["bk"] >> 7).astype(np.uint8)
             if not arr["bk"].any(): del arr["bk"]
         write_gz(path, pack_arrays(dict(unit=unit, x=x0, z=z0, size=size), arr)); return path.stat().st_size
     s = 0
     for bz in range(TZ0 // 4, TZ1 // 4 + 1):
-        for bx in range(TX0 // 4, TX1 // 4 + 1): s += tile(OUT / "map" / "1" / f"{bx}_{bz}.bin", bx * 4096, bz * 4096, 4096, 1.0, 2.5, 1500, LOCAL, False, 40)
+        for bx in range(TX0 // 4, TX1 // 4 + 1): s += tile(OUT / "map" / "1" / f"{bx}_{bz}.bin", bx * 4096, bz * 4096, 4096, 1.0, 3.0, 2500, LOCAL, False, 40)
     log("mid tiles", s); total += s
     e = tile(OUT / "map" / "0.bin", X0, Z0, max(X1 - X0, Z1 - Z0), 2.0, 9, 30000, SECONDARY, False, 0); log("overview", e); s = 0
-    for tz in range(TZ0, TZ1 + 1):
-        for tx in range(TX0, TX1 + 1): s += tile(OUT / "map" / "2" / f"{tx}_{tz}.bin", tx * TILE, tz * TILE, TILE, .25, .6, 60, 99, True, 12)
+    import shutil; shutil.rmtree(OUT / "map" / "2", ignore_errors=True)
+    for tz in range(TZ0 // 2, TZ1 // 2 + 1):
+        for tx in range(TX0 // 2, TX1 // 2 + 1): s += tile(OUT / "map" / "2" / f"{tx}_{tz}.bin", tx * 2048, tz * 2048, 2048, .5, .9, 90, 99, True, 12)
         log("row", tz, s)
     log("total MB", (total + s + e) / 1e6)
 

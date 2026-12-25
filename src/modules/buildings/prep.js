@@ -9,19 +9,19 @@ const HOUSE = new Set([7, 8, 9, 10, 17, 19]);
 
 export class Tile {
   /** d = unpacked arrays, tx,tz, excl = list of {bb, poly} in world metres, terrain(x,z) world or null */
-  constructor(d, tx, tz, excl, terrain) {
-    this.d = d; this.tx = tx; this.tz = tz; this.ox = tx * TILE; this.oz = tz * TILE; this.terrain = terrain; const n = d.id.length; this.n = n; this.b = new Array(n); this.skip = new Uint8Array(n); this.cells = Array.from({ length: NC * NC }, () => []);
+  constructor(d, tx, tz, excl, terrain, far = 0) {
+    this.d = d; this.tx = tx; this.tz = tz; this.ox = tx * TILE; this.oz = tz * TILE; this.terrain = terrain; const n = d.id.length; this.n = n; this.b = new Array(n); this.skip = new Uint8Array(n); this.cells = Array.from({ length: NC * NC }, () => []); const cs = far ? TILE : CELL, nc = far || NC, xs = far ? (far * TILE + 512) / 65536 : 1 / 40; this.xs = xs;
     this.cx = new Float32Array(n); this.cz = new Float32Array(n); this.bb = new Float32Array(n * 4); this.bins = new Map();
     for (let i = 0; i < n; i++) {
-      const r = d.ring0[i], v0 = d.vert0[r], v1 = d.vert0[r + 1]; let a = 1e9, b = -1e9, c = 1e9, e = -1e9, sx = 0, sz = 0; for (let k = v0; k < v1; k++) { const x = d.xz[k * 2] / 40 - 256, z = d.xz[k * 2 + 1] / 40 - 256; sx += x; sz += z; if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > e) e = z; }
+      const r = d.ring0[i], v0 = d.vert0[r], v1 = d.vert0[r + 1]; let a = 1e9, b = -1e9, c = 1e9, e = -1e9, sx = 0, sz = 0; for (let k = v0; k < v1; k++) { const x = d.xz[k * 2] * xs - 256, z = d.xz[k * 2 + 1] * xs - 256; sx += x; sz += z; if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > e) e = z; }
       const cx = sx / (v1 - v0), cz = sz / (v1 - v0); this.cx[i] = cx; this.cz[i] = cz; this.bb.set([a, c, b, e], i * 4);
       if (v1 - v0 < 3 || excluded(excl, cx + this.ox, cz + this.oz)) { this.skip[i] = 1; continue; }
-      const gx = Math.max(0, Math.min(NC - 1, Math.floor(cx / CELL))), gz = Math.max(0, Math.min(NC - 1, Math.floor(cz / CELL))); this.cells[gz * NC + gx].push(i);
+      const gx = Math.max(0, Math.min(nc - 1, Math.floor(cx / cs))), gz = Math.max(0, Math.min(nc - 1, Math.floor(cz / cs))); this.cells[gz * nc + gx].push(i); if (far) continue;
       for (let gz = Math.floor((c - 3) / 24); gz <= Math.floor((e + 3) / 24); gz++) for (let gx = Math.floor((a - 3) / 24); gx <= Math.floor((b + 3) / 24); gx++) { const k = gx * 4096 + gz; let l = this.bins.get(k); if (!l) this.bins.set(k, l = []); l.push(i); }
     }
   }
   top(i) { return (this.d.base[i] + this.d.h[i]) * 0.05; }
-  raw(i, r) { const d = this.d, v0 = d.vert0[r], v1 = d.vert0[r + 1], p = []; for (let k = v0; k < v1; k++) p.push([d.xz[k * 2] / 40 - 256, d.xz[k * 2 + 1] / 40 - 256]); return p; }
+  raw(i, r) { const d = this.d, v0 = d.vert0[r], v1 = d.vert0[r + 1], p = []; for (let k = v0; k < v1; k++) p.push([d.xz[k * 2] * this.xs - 256, d.xz[k * 2 + 1] * this.xs - 256]); return p; }
   /** highest roof (world y) of another building covering x,z (tile coords), or -1e9 */
   other(x, z, self, yTop) { const l = this.bins.get(Math.floor(x / 24) * 4096 + Math.floor(z / 24)); let m = -1e9; if (l) for (const j of l) { if (j === self) continue; const k = j * 4, b = this.bb; if (x < b[k] || z < b[k + 1] || x > b[k + 2] || z > b[k + 3]) continue; if ((this.d.base[j] + this.d.min[j]) * 0.05 > yTop) continue; const t = this.top(j); if (t > m && P.inside(x, z, this.ring(j))) m = t; } return m; }
   ring(j) { this._r ??= new Map(); let r = this._r.get(j); if (!r) this._r.set(j, r = this.raw(j, this.d.ring0[j])); return r; }
@@ -31,7 +31,7 @@ export class Tile {
     let B = this.b[i]; if (B && (B.cls || !classify)) return B;
     if (!B) {
       const d = this.d, id = d.id[i], rings = []; for (let r = d.ring0[i]; r < d.ring0[i + 1]; r++) { let p = P.clean(this.raw(i, r)); if (p.length < 3) { if (r === d.ring0[i]) return null; continue; } const A = P.area(p); if ((A < 0) === (r === d.ring0[i])) p.reverse(); if (Math.abs(A) < 1.5 && r > d.ring0[i]) continue; rings.push(p); }
-      const az = d.front[i] / 256 * Math.PI * 2, rd = d.rd[i] / 256 * Math.PI, st = d.style[i];
+      const az = d.front[i] / 256 * Math.PI * 2, rd = d.rd[i] / 256 * Math.PI * (d.rt[i] === 6 ? 2 : 1), st = d.style[i];
       B = this.b[i] = { i, id, seed: id, s8: id & 255, rings, poly: rings[0], base: d.base[i] * 0.05, v0: d.min[i] * 0.05, H: Math.max(2.2, d.h[i] * 0.05), rh: d.rh[i] * 0.05, rt: d.rt[i], ru: [Math.cos(rd), Math.sin(rd)], style: st, wall: [d.wall[i * 3], d.wall[i * 3 + 1], d.wall[i * 3 + 2]], roof: [d.roof[i * 3], d.roof[i * 3 + 1], d.roof[i * 3 + 2]], fl: d.fl[i], flags: d.flags[i], fx: Math.cos(az), fz: Math.sin(az), cx: this.cx[i], cz: this.cz[i], house: HOUSE.has(st), g: 0 };
       B.area = Math.abs(P.area(B.poly)); if (B.v0 > B.H - 0.3) B.v0 = 0; if (B.rh < 0.5) { B.rt = 0; B.rh = 0; }
       B.r = (k) => hash(id, k); B.edges = [];

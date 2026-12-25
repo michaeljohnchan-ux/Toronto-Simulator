@@ -49,15 +49,15 @@ class Graph:
             nb = np.array(nb); v = tp[nb] - tp[i]; d = td[i]; al = v @ d; la = v @ RIGHT(d); m = (np.abs(al) < 4) & (np.abs(la) > 2) & (np.abs(td[nb] @ d) > .97) & (te[nb] != te[i])
             if m.any(): (right if la[m][np.argmin(np.abs(la[m]))] > 0 else left)[te[i]] += 1
         n = np.bincount(te, minlength=len(s.E)); s.wrong[0::2] = right / n; s.wrong[1::2] = left / n
-    def cost(s, de):
+    def cost(s, de, soft=0):
         e = s.E[de >> 1]; L = e["len"]
         if s.kind == "road":
             if (e["ow"] == 1 and de & 1) or (e["ow"] == -1 and not de & 1): return 1e9
             return L * {"motorway": 3, "trunk": 1.5, "primary": 1, "secondary": 1, "tertiary": 1.15, "unclassified": 1.7, "residential": 2.2, "service": 4}.get(e["cls"], 50)
-        k = {"tram": 25, "subway": 25, "light_rail": 25, "gauge": 0.35}[s.kind]; return L * (1 + k * s.wrong[de]) + (3 if s.kind != "gauge" else 0.5)
+        k = {"tram": 25, "subway": 25, "light_rail": 25, "gauge": 0.35}[s.kind]; k = soft or k; return L * (1 + k * s.wrong[de]) + (3 if s.kind != "gauge" else 0.5)
     def near(s, p, r):
         ids = s.tree.query_ball_point(p, r); return {int(k) for k in s.eid[ids]}
-    def route(s, stages, start=None):
+    def route(s, stages, start=None, goal=None, cap=1e18):
         """stages: list of sets of undirected edge ids to pass in order. Returns directed edges."""
         lim = .55 if s.kind != "road" else -.75; dist = {}; prev = {}; H = []; N = len(stages)
         def push(d, st, pr):
@@ -68,9 +68,11 @@ class Graph:
         while H:
             d, st = heapq.heappop(H)
             if d > dist[st]: continue
+            if d > cap: return None
             de, k = st
-            if k < N and (de >> 1) in stages[k]: push(d, (de, k + 1), prev[st] if prev[st] is None else prev[st]); continue
-            if k == N:
+            if goal is not None and k == N and de not in goal: pass
+            elif k < N and (de >> 1) in stages[k]: push(d, (de, k + 1), prev[st] if prev[st] is None else prev[st]); continue
+            if k == N and (goal is None or de in goal):
                 out = []; 
                 while st is not None: out.append(st); st = prev[st]
                 out = out[::-1]; s.stage = [k for _, k in out]; return [x for x, _ in out]
@@ -83,7 +85,7 @@ class Graph:
                 if c > 1e8: continue
                 push(d + c + (0 if s.kind != "road" else (1 - dt) * 25) + (1 - dt) * 4, (nx, k), st)
         return None
-    def match(s, pts, rad, step, close=1500):
+    def match(s, pts, rad, step, close=4000):
         """map-match a polyline: stage-to-stage bounded Dijkstra over directed edges. Returns directed edges, or None."""
         lim = .5 if s.kind != "road" else -.75; stages = []
         for i, p in enumerate(pts):
@@ -99,11 +101,11 @@ class Graph:
         cur = {}
         for e, q in stages[0][1].items():
             for de in (2 * e, 2 * e + 1):
-                if s.cost(de) < 1e8: cur[de] = (q * 3 + s.cost(de) * .1, (de, None))
-        miss = 0
+                if s.cost(de) < 1e8: cur[de] = (q * 3 + s.cost(de, 6) * .1, (de, None))
+        miss = run = 0
         for (p0, _, _), (p, C, _) in zip(stages[:-1], stages[1:]):
             gap = np.hypot(*(p - p0)); lo = min(v[0] for v in cur.values()); D = {}; H = [(c, de) for de, (c, _) in cur.items()]; heapq.heapify(H); best = dict((de, v) for de, v in cur.items()); new = {}
-            for limit in (gap * 3 + 250, close):
+            for limit in (gap * 6 + 400, close):
                 tgt = {2 * e + b for e in C for b in (0, 1)}
                 while H:
                     c, de = H[0]
@@ -117,7 +119,7 @@ class Graph:
                         if nx >> 1 == de >> 1: continue
                         dt = float(t @ s.dir[nx][0])
                         if dt < lim: continue
-                        k = s.cost(nx)
+                        k = s.cost(nx, 6)
                         if k > 1e8: continue
                         k = c + k + (1 - dt) * (25 if s.kind == "road" else 4)
                         if k < best.get(nx, (1e18,))[0]: best[nx] = (k, (nx, best[de][1])); heapq.heappush(H, (k, nx))
@@ -126,14 +128,19 @@ class Graph:
             else:
                 miss += 1
                 if '-d' in sys.argv: print('   miss', p.round(), [s.E[e]['name'] for e in C][:4], 'from', [s.E[d >> 1]['name'] for d in list(cur)[:3]])
-            if miss > 6: return None
+            if new: run = 0
+            else:
+                run += 1
+                if run >= 2:                                                 # track or road missing from the map (private bus loop): jump straight across
+                    lk = min(cur.values(), key=lambda v: v[0]); cur = {2 * e + b: (lk[0] + 500 + q * 3, (2 * e + b, lk[1])) for e, q in C.items() for b in (0, 1) if s.cost(2 * e + b) < 1e8} or cur; run = 0
+            if miss > 40: return None
         l = min(cur.values(), key=lambda v: v[0])[1]; out = []
         while l: out.append(l[0]); l = l[1]
         return out[::-1]
     def line(s, des):
         P, Y, G, F, W = [], [], [], [], []
         for n, de in enumerate(des):
-            e = s.E[de >> 1]; q = slice(None, None, -1) if de & 1 else slice(None); a = 1 if n else 0
+            e = s.E[de >> 1]; q = slice(None, None, -1) if de & 1 else slice(None); a = 0
             off = np.zeros(len(e["P"])); 
             if s.kind == "road": off += 0 if e["ow"] else e["w"] / 2 - 1.95 if e["lanes"] >= 4 else min(e["w"] / 2 - 1.8, 1.9)
             if s.kind == "road" and e["ow"]: off += max(0, e["w"] / 2 - 1.95) if e["lanes"] > 1 else 0
@@ -193,7 +200,7 @@ def main():
     SG = json.load(open(DATA / "furniture" / "signals.json"))["signals"]; JT = cKDTree([(q["x"], q["z"]) for q in SG]); print("junctions", len(SG), flush=True)
     from transit_routes import ROUTES, GTRAM, ARTIC
     ROUTES = ROUTES + gtfs_routes(pats, shape, GTRAM, ARTIC)
-    ENDS = dict(LW=(-14590, 8095), LE=(22396, -20467), MI=(-19997, 8098), KI=(-21399, -6512), BR=(-10361, -24497), RH=(-3631, -24494), ST=(5454, -24497), NT0=(-19997, 8098), NT1=(16000, -20000))
+    ENDS = dict(LW=(-14590, 8095), LE=(22396, -20467), MI=(-19997, 8098), KI=(-21399, -6512), BR=(-10361, -24497), RH=(-3631, -24494), ST=(5454, -24497), NT0=(-19997, 8098), NT1=(21548, -24499))
     legs, meta, arr = [], [], collections.defaultdict(list); fails = []
     stopsAll = {k: v for k, v in dict(tram=[s for s in S if s["c"] == "stop_position" and s["t"].get("tram") == "yes"], subway=[s for s in S if s["c"] == "stop_position" and s["t"].get("subway") == "yes"],
         light_rail=[s for s in S if s["c"] == "stop_position" and s["t"].get("light_rail") == "yes"], gauge=[s for s in S if s["c"] == "stop_position" and s["t"].get("train") == "yes"], road=[s for s in S if s["c"] == "bus_stop" and "TTC" in (s["t"].get("network") or "TTC") or s["c"] == "bus_stop" and "Toronto Transit" in (s["t"].get("network") or "")]).items()}
@@ -226,6 +233,23 @@ def main():
                 if des: des = lead[:-1] + des
             else: des = g.route(st)
             if not des: print("  !! no path", R["id"], LG["via"]); fails.append((R["id"], LG["via"])); ok = False; break
+            closed = len(R["legs"]) == 1
+            if closed:                                                       # make a true loop: come back onto the very first edge
+                sg_ = getattr(g, "stage", None)
+                if des[-1] == des[0]: des = des[:-1]
+                else:
+                    best = None; ln = [g.E[d >> 1]["len"] for d in des]; head = []; a = 0      # allow trimming up to 350 m at either end of the loop
+                    while a < len(des) // 4 and sum(ln[:a]) < 350: head.append(des[a]); a += 1
+                    b = 0
+                    while b < len(des) // 4 and sum(ln[len(ln) - b:]) < 350:
+                        back = g.route([{des[-1 - b] >> 1}], des[-1 - b], goal=set(head), cap=(best[0] if best else 9000))
+                        if back:
+                            k = head.index(back[-1]); c = sum(g.E[d >> 1]["len"] for d in back[1:-1]) + 1.5 * (sum(ln[:k]) + sum(ln[len(ln) - b:]))
+                            if best is None or c < best[0]: best = (c, k, b, back)
+                        b += 1
+                    if best: _, k, b, back = best; sg_ = sg_ and sg_[k:]; des = des[k:len(des) - b] + back[1:-1]
+                    else: print("  ?? open loop", R["id"]); closed = False
+                g.stage = sg_
             last = des; P, Y, Gd, F, W = g.line(des); P0 = P
             P, (Y, Gd, F, W), s = resample(P, [Y, Gd, F.astype(float), W]); F = np.round(F).astype(np.uint8)
             if g.kind == "road": P = offset(P, W); s = arclen(P)
@@ -241,16 +265,16 @@ def main():
             sel = set(i for q in STR[R["graph"]].query_ball_point(P, tol + 5) for i in q)
             only = R.get("stops")
             if "gstops" in LG:                                              # schedule stops, in order, with their times
-                pos = 0.0; sel = ()
+                pos = 0.0; sel = (); ex = 0.0; pq = None
                 for nm, x, z, ta, td in LG["gstops"]:
-                    dd = np.hypot(P[:, 0] - x, P[:, 1] - z); m = (s >= pos - 1) & (s < pos + 6000); 
+                    dd = np.hypot(P[:, 0] - x, P[:, 1] - z); ex += np.hypot(x - pq[0], z - pq[1]) if pq else 0; pq = (x, z); m = (s >= pos - 1) & (s < pos + ex * 2.2 + 450)
                     if not m.any(): continue
                     dd = np.where(m, dd, 1e9); ok_ = np.flatnonzero(dd < max(25, dd.min() + 6)); a = ok_[0]; b = next((q for q in range(a, len(dd)) if q + 1 >= len(dd) or dd[q + 1] > max(25, dd.min() + 6)), a); i = a + int(np.argmin(dd[a:b + 1]))
                     if dd[i] > 45: continue
                     a = max(0, i - 1); b = min(len(P) - 1, i + 1); v = P[b] - P[a]; L2 = v @ v; u = np.clip((np.array([x, z]) - P[a]) @ v / max(L2, 1e-9), 0, 1); q = P[a] + v * u
                     ss = s[a] + u * (s[b] - s[a]); lat = float((np.array([x, z]) - q) @ RIGHT(v / np.sqrt(L2 + 1e-9)))
                     if cand and ss - cand[-1][0] < 25: continue
-                    cand.append((ss, nm, x, z, lat, "", ta, td)); pos = ss
+                    cand.append((ss, nm, x, z, lat, "", ta, td)); pos = ss; ex = 0.0
             for i in sel:
                 q = stopsAll[R["graph"]][i]; d, ss, lat = project(q["x"], q["z"])
                 if d > tol or (g.kind == "road" and lat < .3) or not q["n"]: continue
@@ -309,17 +333,20 @@ def main():
             i0 = sum(len(a) for a in arr["y"]); q = np.round(P * 100).astype(np.int64); base = q[0].tolist()
             arr["d"].append(np.diff(q, axis=0, prepend=q[:1]).astype(np.int16).ravel()); arr["y"].append(np.round(Y * 100).astype(np.int16)); arr["f"].append(F)
             assert np.abs(np.diff(q, axis=0)).max() < 32000
-            rec["legs"].append(dict(sign=LG.get("sign", R["name"]), o=i0, n=len(P), base=base, len=round(float(s[-1]), 2),
+            rec["legs"].append(dict(closed=int(closed), sign=LG.get("sign", R["name"]), o=i0, n=len(P), base=base, len=round(float(s[-1]), 2),
                 stops=[[round(c[0], 1), c[1], round(c[2], 1), round(c[3], 1), round(c[4], 1), c[5]] + ([c[6], c[7]] if len(c) > 6 else []) for c in stops], sig=[[round(a, 1), b, c] for a, b, c in sig]))
-            if "gturn" in LG:
+            if "gturn" in LG and stops:
                 k = next((c for c in stops if len(c) > 6 and c[6] >= LG["gturn"]), stops[-1]); rec["legs"][-1].update(sign2=LG["sign2"], turn=round(k[0] - 5, 1), period=LG["period"])
             elif "turn" in LG:
-                k = next((i for i, q in enumerate(g.stage) if q > LG["turn"] + 1), len(des) - 1); rec["legs"][-1].update(sign2=LG["sign2"], turn=round(sum(g.E[d >> 1]["len"] for d in des[:k + 1]), 1))
+                k = next((i for i, q in enumerate(g.stage) if q > LG["turn"] + 1), len(g.stage) - 1); rec["legs"][-1].update(sign2=LG["sign2"], turn=round(sum(g.E[d >> 1]["len"] for d in des[:k + 1]), 1))
         if ok and rec["legs"]:
             meta.append(rec); print(R["id"], R["name"], [(round(l["len"]), len(l["stops"]), len(l["sig"])) for l in rec["legs"]], f"{time.time()-t0:.0f}s", flush=True)
             if "-v" in sys.argv: [print("    ", l["sign"], ":", " · ".join(c[1] for c in l["stops"])) for l in rec["legs"]]
     A = {k: np.concatenate(v) for k, v in arr.items()}
     write_gz(OUT / "net.bin", pack_arrays({"routes": meta}, A)); print("fails", fails); print((OUT / "net.bin").stat().st_size, len(A["y"]))
+
+def every(P, d):
+    L = arclen(P); n = max(2, int(L[-1] / d) + 1); k = np.linspace(0, L[-1], n); return np.column_stack([np.interp(k, L, P[:, 0]), np.interp(k, L, P[:, 1])])
 
 def thin(P, Y, F, tol, maxd):
     keep = [0]; i = 0; n = len(P)
@@ -362,16 +389,18 @@ def gtfs_routes(pats, shape, GTRAM, ARTIC):
     for p in pats:
         tram = p["type"] == "0"
         if tram and p["rt"] not in GTRAM: continue
+        pre = GTRAM.get(p["rt"], {}).pop("prefix", None) if tram else None
+        if pre: q = next(q for q in pats if q["rt"] == pre); p = {**p, "shapes": [q["shapes"][0]] + p["shapes"], "heads": [p["heads"][0]] + p["heads"], "stops": [q["stops"][0]] + p["stops"]}
         pts, gs, t0, turn, sg = [], [], 0, None, []
         for k, (sh, hs, st) in enumerate(zip(p["shapes"], p["heads"], p["stops"])):
-            P, _, _ = resample(shape(sh), [], 45.0 if tram else 70.0); pts.append(P[1:-1] if len(P) > 8 else P); b = st[0][4]
-            if k: turn = t0
+            P = every(shape(sh), 45.0 if tram else 60.0); pts.append(P[1:-1] if len(P) > 8 else P); b = st[0][4]
+            if k == len(p["shapes"]) - 1 and k: turn = t0
             for i, nm, lon, lat, ta, td, _ in st: x, z = ll_to_local(lon, lat); gs.append((nice(nm), float(x), float(z), int(ta - b + t0), int(td - b + t0)))
             t0 += st[-1][4] - b + 180; to = hs.split(" towards ")[-1].replace("Station", "Stn").replace(" - ", " ")
             sg.append(f"{p['rt']} {p['long'].upper()} to {to}")
         P = np.concatenate(pts); leg = dict(sign=sg[0], match=np.r_[P, pts[0][:2]], gstops=gs, period=int(t0))
-        if len(sg) > 1: leg.update(gturn=turn, sign2=sg[1])
-        R.append(dict(id=p["rt"], name=p["long"], graph="tram" if tram else "road", mode="streetcar" if tram else "bus", veh="flexity" if tram else "bus18" if p["rt"] in ARTIC else "bus12", color="#da251d" if tram else "#c8322b", head=p["head"], legs=[leg], **GTRAM.get(p["rt"], {})))
+        if len(sg) > 1: leg.update(gturn=turn, sign2=sg[-1])
+        R.append(dict(id=p["rt"], name=p["long"], graph="tram" if tram else "road", mode="streetcar" if tram else "bus", veh="flexity" if tram else "bus18" if p["rt"] in ARTIC else "bus12", color="#da251d" if tram else "#c8322b", legs=[leg], **{"head": p["head"], **GTRAM.get(p["rt"], {})}))
     return R
 
 def grade(y, tun, s, g):

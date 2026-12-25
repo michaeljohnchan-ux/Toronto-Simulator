@@ -28,6 +28,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), V4 = () => new TH
 // clear-sky illuminance (log10 lux) against sun altitude: drives the exposure compression between noon and night
 const LUX = [[-18, -3.2], [-12, -2.1], [-9, -0.7], [-6, 0.53], [-4, 1.3], [-2, 2.1], [0, 2.75], [2, 3.3], [4, 3.7], [8, 4.05], [15, 4.4], [30, 4.74], [60, 5], [90, 5.05]];
 const curve = (T, x) => { let i = 1; while (i < T.length - 1 && x > T[i][0]) i++; const [a, b] = [T[i - 1], T[i]]; return lerp(a[1], b[1], clamp((x - a[0]) / (b[0] - a[0]))); };
+const GAINK = [[-18, 0.6], [-9, 0.6], [-5, 0.42], [-2, 0.3], [0, 0.26], [4, 0.36], [10, 0.6], [22, 0.92], [35, 1]];
 const KEY = [[-1, 0], [-0.5, 0.12], [0, 0.4], [1, 1.1], [2, 1.75], [4, 2.7], [8, 3.7], [15, 4.4], [30, 4.75], [90, 5]];   // key light luminance
 const E0 = 5.8, PW = 32, PH = 16, lum = (v) => v.x * 0.2126 + v.y * 0.7152 + v.z * 0.0722;
 
@@ -42,7 +43,7 @@ export default async function create(ctx) {
   const live = { uCl: { value: V4() }, uCl2: { value: V4() }, uCl3: { value: V4() }, uMix: { value: V4() }, uWindOff: { value: V(37000, 12000, 0) } };
   let dome = new CloudDome(blit, tex, live, ctx.quality.clouds);
 
-  const pub = { uFogCol0: { value: V() }, uFogCol1: { value: V() }, uFogCol2: { value: V() }, uFogSun: { value: V(1, 0, 0) }, uFogBeta: { value: V() }, uFogA: { value: V4() }, uFogLayer: { value: V4() },
+  const pub = { uFogCol0: { value: V() }, uFogCol1: { value: V() }, uFogCol2: { value: V() }, uFogCol3: { value: V() }, uFogSun: { value: V(1, 0, 0) }, uFogBeta: { value: V() }, uFogA: { value: V4() }, uFogLayer: { value: V4() },
     uCloudShadow: { value: null }, uCloudShadowRect: { value: V4() }, uCloudShadowDir: { value: V4() } };
   const lightDir = V(0, 1, 0), sunDirV = env.sunDir;
   const U = { ...pub, uMie: { value: atm.mie }, uTrans: { value: atm.trans.texture }, uSkyView: { value: atm.view.texture }, uLightDir: { value: lightDir }, uDomeA: { value: null }, uDomeB: { value: null }, uCirrus: { value: tex.cirrus }, uMoonTex: { value: tex.moon },
@@ -50,7 +51,7 @@ export default async function create(ctx) {
     uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uCir: { value: V4() }, uFlash: { value: V4() }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uCamPos: { value: camera.position } };
 
   // ---- screen pass: far-plane triangle, after all opaque geometry ----
-  const VS = 'out vec3 vDir; uniform mat4 uInvP; uniform mat3 uCamM; void main(){ vec4 p=uInvP*vec4(position.xy,1.,1.); vDir=uCamM*(p.xyz/p.w); gl_Position=vec4(position.xy,1.,1.); }';
+  const VS = 'out vec3 vDir; uniform mat4 uInvP; uniform mat3 uCamM; void main(){ vec4 p=uInvP*vec4(position.xy,1.,1.); vDir=uCamM*(p.xyz/p.w); \n#ifdef USE_REVERSED_DEPTH_BUFFER\ngl_Position=vec4(position.xy,0.,1.);\n#else\ngl_Position=vec4(position.xy,1.,1.);\n#endif\n }';
   const uInvP = { value: camera.projectionMatrixInverse }, uCamM = { value: new THREE.Matrix3() };
   const skyMat = new THREE.ShaderMaterial({ name: 'sky', glslVersion: THREE.GLSL3, uniforms: { ...U, uInvP, uCamM }, defines: { SCREEN: 1, SMOOTH: 1 }, vertexShader: VS, depthWrite: false, depthTest: true, fragmentShader: G.F_SKY.replace('precision highp float;', '') + `
     layout(location=0) out highp vec4 oCol; 
@@ -69,7 +70,13 @@ export default async function create(ctx) {
   const starG = new THREE.BufferGeometry(); starG.setAttribute('position', new THREE.BufferAttribute(starP.pos, 3, true)); starG.setAttribute('mag', new THREE.BufferAttribute(starP.mag, 1)); starG.setAttribute('tint', new THREE.BufferAttribute(starP.col, 3, true)); starG.boundingSphere = new THREE.Sphere(V(), 1e9);
   const uStarM = { value: new THREE.Matrix3() }, uStar = { value: 0 }, uPx = { value: 1 };
   const starM = new THREE.ShaderMaterial({ name: 'stars', glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...U, uStarM, uStar, uPx }, vertexShader: `in float mag; in vec3 tint; out vec3 vC; uniform mat3 uStarM; uniform float uStar,uPx; ${G.F_SKY.replace(/precision highp \w+;/g, '')}
-    void main(){ vec3 d=normalize(uStarM*position); vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*d,1.); gl_Position=vec4(p.xy,p.w*.9999999,p.w); float m=mag/25.-2.; gl_PointSize=uPx*clamp(2.9-.22*m,1.9,3.6); vC=vec3(0.);
+    void main(){ vec3 d=normalize(uStarM*position); vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*d,1.); 
+#ifdef USE_REVERSED_DEPTH_BUFFER
+gl_Position=vec4(p.xy,p.w*1e-7,p.w);
+#else
+gl_Position=vec4(p.xy,p.w*.9999999,p.w);
+#endif
+ float m=mag/25.-2.; gl_PointSize=uPx*clamp(2.9-.22*m,1.9,3.6); vC=vec3(0.);
       if(d.y>0.&&p.w>0.){ float o=sky(d,0.).a; float tw=1.+.35*sin(uTimeS*(5.+mod(float(gl_VertexID),7.))+float(gl_VertexID))*(1.-smoothstep(.1,.9,d.y)); vC=mix(vec3(1.),tint*1.25,.6)*pow(10.,-.4*m)*.62*uStar*tw*(1.-o)*exp(-.28/max(d.y,.04)); } if(vC.g<.0004) gl_Position=vec4(2.,2.,2.,1.); }`,
     fragmentShader: 'in vec3 vC; layout(location=0) out highp vec4 o; void main(){ vec2 q=gl_PointCoord*2.-1.; o=vec4(vC*exp(-dot(q,q)*3.2),1.);\n#define gl_FragColor o\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#undef gl_FragColor\n}' });
   const stars = new THREE.Points(starG, starM); stars.frustumCulled = false; stars.renderOrder = -1000; stars.name = 'stars'; scene.add(stars);
@@ -82,15 +89,16 @@ export default async function create(ctx) {
   const pT = rt(PW, PH, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), pBuf = new Float32Array(PW * PH * 4), pNext = new Float32Array(PW * PH * 4), ELEV = [1.2, 6, 14, 24, 36, 50, 65, 82].map(d => d / DEG);
   const pM = raw(G.F_SKY.replace('precision highp float;', 'precision highp float; out vec4 o;') + `uniform float uEl[8]; void main(){ ivec2 i=ivec2(gl_FragCoord.xy); float e=uEl[i.y%8],a=(float(i.x)+.5)/${PW}.*6.2831853; vec3 d=vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e)); if(i.y<8){ float n=.5-.5*d.z; o=vec4(skyView(d)+(uGlowZ+uGlow*(exp(-d.y*5.5)*.8+.2*exp(-d.y*1.6)))*mix(.5,1.,smoothstep(.1,.9,n)),1.); } else o=vec4(sky(d,0.).rgb,1.); }`, { ...U, uEl: { value: ELEV } }, { PROBE: 1 });
   let probeBusy = false, probeAge = 9;
-  const S = { over: 0, skyClear: V(0.1, 0.2, 0.4), skyMean: V(0.1, 0.2, 0.4), irr: V(0.2, 0.3, 0.5), ring: [0, 1, 2].map(() => V()), sunPhys: V(), gain: 1, first: true };
+  const S = { over: 0, skyClear: V(0.1, 0.2, 0.4), skyMean: V(0.1, 0.2, 0.4), irr: V(0.2, 0.3, 0.5), ring: [0, 1, 2, 3].map(() => V()), sunPhys: V(), gain: 1, first: true };
   const W = ELEV.map((e, i) => { const lo = i ? (e + ELEV[i - 1]) / 2 : 0, hi = i < 7 ? (e + ELEV[i + 1]) / 2 : Math.PI / 2; return [Math.sin(hi) - Math.sin(lo), Math.sin(hi) ** 2 - Math.sin(lo) ** 2]; });  // solid-angle and cosine weights, both sum to 1
   function digest() {
     S.skyClear.set(0, 0, 0); S.skyMean.set(0, 0, 0); S.irr.set(0, 0, 0);
     for (let j = 0; j < 8; j++) for (let i = 0; i < PW; i++) { const k = (j * PW + i) * 4, q = ((j + 8) * PW + i) * 4, a = W[j][0] / PW, b = W[j][1] / PW; S.skyClear.x += pBuf[k] * b; S.skyClear.y += pBuf[k + 1] * b; S.skyClear.z += pBuf[k + 2] * b; S.skyMean.x += pBuf[q] * a; S.skyMean.y += pBuf[q + 1] * a; S.skyMean.z += pBuf[q + 2] * a; S.irr.x += pBuf[q] * b; S.irr.y += pBuf[q + 1] * b; S.irr.z += pBuf[q + 2] * b; }
-    // least squares of the horizon ring on {1, c^2, c^8}, c = half-cosine from the sun azimuth: same basis as skyFogColor()
-    const sa = Math.atan2(lightDir.x, -lightDir.z), M = [0, 0, 0, 0, 0, 0, 0, 0, 0], R = [V(), V(), V()];
-    for (let i = 0; i < PW; i++) { const a = (i + 0.5) / PW * 2 * Math.PI, c = (0.5 + 0.5 * Math.cos(a - sa)) ** 2, B = [1, c, c ** 4]; for (let r = 0; r < 3; r++) { for (let s = 0; s < 3; s++) M[r * 3 + s] += B[r] * B[s]; R[r].x += B[r] * pBuf[i * 4]; R[r].y += B[r] * pBuf[i * 4 + 1]; R[r].z += B[r] * pBuf[i * 4 + 2]; } }
-    const m = new THREE.Matrix3().fromArray(M).invert(); for (let r = 0; r < 3; r++) S.ring[r].set(0, 0, 0).addScaledVector(R[0], m.elements[r]).addScaledVector(R[1], m.elements[3 + r]).addScaledVector(R[2], m.elements[6 + r]);
+    // least squares of the horizon ring on {1, c, c^4, c^16}, c = half-cosine from the sun azimuth: same basis as skyFogColor()
+    const sa = Math.atan2(lightDir.x, -lightDir.z), M = Array.from({ length: 4 }, () => new Float64Array(7));
+    for (let i = 0; i < PW; i++) { const c = 0.5 + 0.5 * Math.cos((i + 0.5) / PW * 2 * Math.PI - sa), B = [1, c, c ** 4, c ** 16], l = pBuf[i * 4] + pBuf[i * 4 + 1] + pBuf[i * 4 + 2] + 1e-5, w = 1 / (l * l); for (let r = 0; r < 4; r++) { for (let k = 0; k < 4; k++) M[r][k] += B[r] * B[k] * w; for (let k = 0; k < 3; k++) M[r][4 + k] += B[r] * pBuf[i * 4 + k] * w; } }
+    for (let i = 0; i < 4; i++) for (let r = 0; r < 4; r++) if (r !== i) { const f = M[r][i] / M[i][i]; for (let k = i; k < 7; k++) M[r][k] -= f * M[i][k]; }
+    for (let r = 0; r < 4; r++) S.ring[r].set(M[r][4] / M[r][r], M[r][5] / M[r][r], M[r][6] / M[r][r]);
   }
   function probeSync() { blit.begin(); blit.draw(pM, pT); renderer.readRenderTargetPixels(pT, 0, 0, PW, PH, pBuf); blit.end(); digest(); }
   function probeAsync() { probeBusy = true; blit.draw(pM, pT); renderer.readRenderTargetPixelsAsync(pT, 0, 0, PW, PH, pNext).then(() => { pBuf.set(pNext); digest(); }).catch(() => { }).finally(() => { probeBusy = false; }); }
@@ -100,13 +108,13 @@ export default async function create(ctx) {
 
   /** all CPU-side state for this instant; cheap */
   function compute(dt) {
-    const c = wm.cur, alt = Math.asin(clamp(sunDirV.y, -1, 1)) * DEG, gain = Math.pow(10 ** (curve(LUX, alt) - 5), -0.6), dayF = smoothstep(-15.5, -12.5, alt);
+    const c = wm.cur, alt = Math.asin(clamp(sunDirV.y, -1, 1)) * DEG, gain = Math.pow(10 ** (curve(LUX, alt) - 5), -0.6) * curve(GAINK, alt), dayF = smoothstep(-15.5, -12.5, alt);
     S.gain = gain; S.over = c.over;
     // moon: real position and phase for the date
     const dn = dayNumber(env.date, env.time); moonAt(dn, moonLocal); env.moonDir.copy(moonLocal); const illum = 0.5 - 0.5 * moonLocal.dot(sunDirV), moonUp = smoothstep(-0.01, 0.12, moonLocal.y); moonLum = Math.pow(illum, 1.6) * moonUp;
     U.uMoonX.value.crossVectors(up, moonLocal).normalize().negate(); U.uMoonY.value.crossVectors(U.uMoonX.value, moonLocal).normalize(); const mf = 1.1 * smoothstep(8, -6, alt) + 0.35 * smoothstep(-4, 10, alt); U.uMoonCol.value.set(1, 0.95, 0.86).multiplyScalar(mf);
     // source of scattered light: sun through twilight, then moon
-    const useSun = alt > -14; if (useSun) { lightDir.copy(sunDirV); E.set(1, 0.99, 0.99).multiplyScalar(E0 * gain * dayF); } else { lightDir.copy(moonLocal); E.set(0.75, 0.86, 1.05).multiplyScalar(0.075 * moonLum * smoothstep(-14, -16, alt)); }
+    const useSun = alt > -14; if (useSun) { lightDir.copy(sunDirV); E.set(1.12, 1.16, 1.3).lerp(tmp.set(0.8, 1.08, 1.27), smoothstep(3, -4, alt)).multiplyScalar(E0 * gain * dayF); } else { lightDir.copy(moonLocal); E.set(0.75, 0.86, 1.05).multiplyScalar(0.075 * moonLum * smoothstep(-14, -16, alt)); }
     const camKm = clamp(camera.position.y, 0, 9000) / 1000, albedo = lerp(0.16, 0.55, env.snow); 
     blit.begin(); const lut = atm.update(c.mie, albedo, clamp(lightDir.y, -0.99, 0.9999), camKm, E); blit.end();
     // key light: sun until it sets, then the moon
@@ -116,20 +124,20 @@ export default async function create(ctx) {
     S.keyClear = I; I *= c.key; const mx = Math.max(T.x, T.y, T.z); sun.color.setRGB(T.x / mx, T.y / mx, T.z / mx); sun.intensity = I * mx + flash * 0.35; sun.position.y = Math.max(sun.position.y, 0.012); sun.position.normalize().multiplyScalar(2000).add(camera.position); sun.target.position.copy(camera.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
     sunColor.copy(sun.color).multiplyScalar(sun.intensity); S.key = T.clone().multiplyScalar(S.keyClear);
     // city glow: LED white with leftover sodium, brighter with haze
-    const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.7, 0.46).multiplyScalar(0.0105 * n * hz); U.uGlowZ.value.set(0.42, 0.5, 0.72).multiplyScalar(0.0021 * n); U.uNightK.value = n;
+    const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.7, 0.46).multiplyScalar(0.036 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0125 * n); U.uNightK.value = n;
     // cloud lighting
     const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs);
     const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.7 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
     U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(1.0, 0, c.over)).addScaledVector(deck, lerp(0.55, 1.35, c.over)); U.uOver.value = c.over;
     // fog / haze
-    for (let i = 0; i < 3; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * 1.06); }
+    for (let i = 0; i < 4; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * 1.06); }
     if (c.over > 0.3 && c.key > 0.03) { const w = c.key * 5; pub.uFogCol2.value.addScaledVector(S.deck, w * c.over); }
-    const kGrey = c.mie * 1.11e-3, k = 0.55; pub.uFogBeta.value.set(5.8e-6 * k + kGrey, 13.6e-6 * k + kGrey, 33.1e-6 * k + kGrey); pub.uFogA.value.set(1 / 1250, c.fog, 1 / c.fogH, 0); pub.uFogLayer.value.set(c.layer[0], c.layer[1] + Math.sin(env.elapsed * 0.05) * 12 * Math.min(1, c.layer[0] * 80), c.layer[2], 0);
+    const kGrey = c.mie * 1.11e-3, k = 0.8; pub.uFogBeta.value.set(5.8e-6 * k + kGrey, 13.6e-6 * k + kGrey, 33.1e-6 * k + kGrey); pub.uFogA.value.set(1 / 1250, c.fog, 1 / c.fogH, 0); pub.uFogLayer.value.set(c.layer[0], c.layer[1] + Math.sin(env.elapsed * 0.05) * 12 * Math.min(1, c.layer[0] * 80), c.layer[2], 0);
     pub.uFogSun.value.set(lightDir.x, 0, lightDir.z).normalize();
     // ground colour used by reflections and beyond the map
-    U.uGround.value.copy(sunColor).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.irr).multiplyScalar(albedo).multiply(tmp.set(1.02, 1, 0.95)).addScaledVector(U.uGlow.value, 0.9 * (1 - 0.4 * c.over));
+    U.uGround.value.set(sunColor.r, sunColor.g, sunColor.b).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.irr).multiplyScalar(albedo).multiply(tmp.set(1.02, 1, 0.95)).addScaledVector(U.uGlow.value, 0.9 * (1 - 0.4 * c.over));
     // uniforms every module reads
-    eu.uSunColor.value.copy(sunColor); eu.uSkyColor.value.setRGB(S.skyMean.x, S.skyMean.y, S.skyMean.z); const f = pub.uFogCol0.value, f1 = pub.uFogCol1.value, f2 = pub.uFogCol2.value; eu.uHorizonColor.value.setRGB(Math.max(0, f.x + f1.x * 0.375 + f2.x * 0.196), Math.max(0, f.y + f1.y * 0.375 + f2.y * 0.196), Math.max(0, f.z + f1.z * 0.375 + f2.z * 0.196));
+    eu.uSunColor.value.copy(sunColor); eu.uSkyColor.value.setRGB(S.skyMean.x, S.skyMean.y, S.skyMean.z); tmp.copy(pub.uFogCol0.value).addScaledVector(pub.uFogCol1.value, 0.5).addScaledVector(pub.uFogCol2.value, 0.273).addScaledVector(pub.uFogCol3.value, 0.14); eu.uHorizonColor.value.setRGB(Math.max(0, tmp.x), Math.max(0, tmp.y), Math.max(0, tmp.z));
     eu.uFogDensity.value = pub.uFogBeta.value.y + c.fog + c.layer[0] * Math.exp(-((c.layer[1] / c.layer[2]) ** 2)); ambientColor.setRGB(S.irr.x, S.irr.y, S.irr.z);
     exposure = c.exp * lerp(1, 1.12, smoothstep(3, -8, alt));
     // discs, stars
@@ -149,6 +157,11 @@ export default async function create(ctx) {
     for (let i = 0; i < 3; i++) { compute(0); if (!i) { blit.begin(); dome.flush(camera.position, lightDir); blit.end(); } bindDome(); probeSync(); }
     compute(0); bindDome(); blit.begin(); scene.environment = cap.all(); blit.end(); dirty = false;
   }
+  // Without a lighting module (partial test runs) lit materials would get no aerial perspective: patch it in ourselves.
+  const fogFallback = () => { if (ctx.services.get('lighting') || ctx.modules.has('lighting')) return; ctx.materials.addPatch({ name: 'skyFog', compile(s, r, mat, o) { if (!o.fog) return; Object.assign(s.uniforms, pub, { uCamPos: eu.uCamPos });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 swp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nswp=instanceMatrix*swp;\n#endif\nvSkyW=(modelMatrix*swp).xyz; }');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW;\n' + (/uniform vec3 uCamPos/.test(s.fragmentShader) ? '' : 'uniform vec3 uCamPos;\n') + G.FOG).replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=skyApplyFog(gl_FragColor.rgb,vSkyW,uCamPos);\n#include <tonemapping_fragment>'); } }); };
+  if (ctx.engine.loaded) fogFallback(); else ctx.events.on('loaded', fogFallback);
   let dirty = true, envT = 0, lastSun = V().copy(sunDirV), lastPos = V().copy(camera.position), lastDeck = 0;
   ctx.events.on?.('quality', (q) => { dome.dispose(); dome = new CloudDome(blit, tex, live, q.clouds); U.uDomeRes.value.set(dome.w, dome.h); refreshAll(); });
   refreshAll();
@@ -174,7 +187,7 @@ export default async function create(ctx) {
       dome.update(dt, camera.position, lightDir); bindDome(); const moved = lastSun.distanceToSquared(sunDirV) > 1e-7 || Math.abs(lum(S.deck) - lastDeck) > lastDeck * 0.01;
       probeAge += dt; if (!probeBusy && probeAge > (moved || lut ? 0.05 : 0.5)) { probeAge = 0; lastDeck = lum(S.deck); probeAsync(); }
       envT += dt; if (cap.idle && envT > (moved ? 0.35 : 1.1)) { envT = 0; lastSun.copy(sunDirV); cap.start(); } const env2 = cap.step(); if (env2) scene.environment = env2;
-      blit.end(); scene.environmentIntensity = 1 + flash * 5; 
+      blit.end(); scene.environmentIntensity = 1 + 1.2 * U.uNightK.value + flash * 5; 
       if (!ctx.services.get('lighting')) renderer.toneMappingExposure = exposure;
     },
   };

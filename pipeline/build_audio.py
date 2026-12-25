@@ -160,7 +160,7 @@ def tvbands(n, centers, q, gains, rng, ch=2, coh=0.2):
 EN = {100: -20, 125: -20, 160: -18, 200: -16, 250: -15, 315: -14, 400: -13, 500: -12, 630: -11, 800: -9, 1000: -8, 1250: -9, 1600: -10, 2000: -11, 2500: -13, 3150: -15, 4000: -16, 5000: -18}
 def aw(f):
     f2 = np.asarray(f, float) ** 2; r = 12194 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)); return 20 * np.log10(r) + 2.0
-TRAFFIC = {**{k: v - aw(k) for k, v in EN.items()}, 50: 6.0, 31: 1.0, 8000: -26, 12500: -36}
+TRAFFIC = {**{k: v - aw(k) for k, v in EN.items()}, 63: 3, 50: -2, 31: -12, 8000: -26, 12500: -36}
 
 
 # ================================================================= BEDS
@@ -168,7 +168,7 @@ TRAFFIC = {**{k: v - aw(k) for k, v in EN.items()}, 50: 6.0, 31: 1.0, 8000: -26,
 def city_near():
     """Arterial a few metres to a block away: EN 1793-3 wash + individual pass-bys with Doppler-shifted engine orders."""
     rng = R("city_near"); D = 24; n = N(D); t = T(n)
-    y = noise(n, third({**TRAFFIC, 50: 2, 31: -6}), rng, 2, 0.15) * db(slow(n, rng, .04, .35, 0, 1.6)) * 0.8
+    y = noise(n, third({**TRAFFIC, 63: 0, 50: -5, 31: -16}), rng, 2, 0.15) * db(slow(n, rng, .04, .35, 0, 1.6)) * 0.8
     for i in range(26):
         v = rng.uniform(8, 15); d = rng.uniform(9, 45); L = 9.0; tt = np.arange(N(L)) / SR - L / 2; s = v * tt * rng.choice([-1, 1]); r = np.hypot(d, s)
         g = (d / r) ** 1.0 * (12 / d) ** 0.7 * np.hanning(len(tt)) ** .3
@@ -256,7 +256,7 @@ def waves_wall():
     return y
 
 
-@loop(88)
+@loop(72)
 def waves_beach():
     """Short, steep Lake Ontario waves (about 3.5 s) on sand: plunge, bore, hissing backwash."""
     rng = R("waves_beach"); D = 25; n = N(D); C = [110, 230, 480, 1000, 2000, 4000, 8000]; E = np.zeros((2, len(C), n)) + db(-24)
@@ -278,7 +278,7 @@ def waves_beach():
 @loop(80)
 def leaves():
     """Broadleaf canopy in a breeze: thousands of leaf contacts whose rate and brightness follow the gusts."""
-    rng = R("leaves"); D = 18; n = N(D); gust = np.clip(slow(n, rng, .06, .5, 0, 1), -1.6, 2.2); G = db(gust * 4.5)
+    rng = R("leaves"); D = 18; n = N(D); gust = np.clip(slow(n, rng, .06, .5, 0, 1), -1.6, 1.5); G = db(gust * 4.5)
     C = [350, 800, 1700, 3400, 6500, 11000]; A = db(np.array([-17, -10, -4, 0, -2, -9])); tilt = [-.6, -.3, 0, .15, .5, .8]
     y = sum(noise(n, bp(c, .9), rng, 2, .05) * a * db(gust * 4.5 * (1 + s)) * np.clip(1 + .22 * slow(n, rng, 3, 18), .2, 3) for c, a, s in zip(C, A, tilt))
     m = 16000; tm = rng.uniform(0, D, m); w = np.interp(tm, T(n), G); irs = [nshot(.004 + .001 * k, bp(f, .8), rng) * np.exp(-np.arange(N(.004 + .001 * k)) / (18 + 6 * k)) for k, f in enumerate([2400, 3500, 4800, 6300, 8000])]
@@ -326,7 +326,7 @@ def voices(rng, D, nv, talk=.45, shout=0.0, sr=16000):
         kt, F, A, ON = [], [], [], []; tt = rng.uniform(0, 1.5); start = tt; pitch = []
         while tt < D + start - .8:
             for s in range(rng.integers(4, 13)):       # one phrase
-                d = rng.gamma(9, .021); v = np.array(V[rng.integers(len(V))]) * vt * rng.normal(1, .04); kt += [tt, tt + d * .4, tt + d * .8]; F += [v, v, v * rng.normal(1, .06, 3)]; a = rng.uniform(.5, 1); A += [a * .15, a, a * .6]; pitch += [1.12 - .02 * s + rng.normal(0, .06)] * 3
+                d = rng.gamma(9, .021); w = rng.uniform(0, .5); v = (np.array(V[rng.integers(len(V))]) * (1 - w) + np.array(V[rng.integers(len(V))]) * w) * vt * rng.normal(1, .07, 3); kt += [tt, tt + d * .4, tt + d * .8]; F += [v, v, v * rng.normal(1, .06, 3)]; a = rng.uniform(.5, 1); A += [a * .15, a, a * .6]; pitch += [1.12 - .02 * s + rng.normal(0, .06)] * 3
                 if rng.random() < .38:
                     L = rng.uniform(.04, .11); x = nshot(L, bp(rng.choice([3300, 4800, 6400]) * rng.normal(1, .06), 1.5), rng) * np.hanning(N(L)); add(fr, x * rng.uniform(.02, .09), (tt - .03) * SR, pan(rng.uniform(-1, 1)))
                 tt += d
@@ -339,7 +339,7 @@ def voices(rng, D, nv, talk=.45, shout=0.0, sr=16000):
     return np.stack([sg.resample(o, N(D)) for o in out]), fr
 
 
-@loop(96)
+@loop(80)
 def crowd():
     """Sidewalk murmur, about 45 unintelligible talkers around you."""
     rng = R("crowd"); D = 22; y, fr = voices(rng, D, 46); n = N(D); y = y / y.std() + fr / fr.std() * .16
@@ -347,7 +347,7 @@ def crowd():
     return fftfilt(y, pts({60: -8, 120: 0, 1000: 0, 4000: -2, 9000: -6}))
 
 
-@loop(96)
+@loop(72)
 def stadium():
     """Rogers Centre with the roof open: bowl murmur, a rally roar, applause, 'Let's go Blue Jays' and five claps."""
     rng = R("stadium"); D = 26; n = N(D); t = T(n); y, fr = voices(rng, D, 40, .7, .5); y = y / y.std() * .5
@@ -360,9 +360,9 @@ def stadium():
     for rep in range(3):
         t0 = 1.0 + rep * 8 * b
         for v in range(26):
-            male = rng.random() < .65; f0 = (150 if male else 260) * rng.normal(1, .05); o = rng.normal(0, .03); P = pan(rng.uniform(-1, 1)) * rng.uniform(.4, 1) * .15
+            male = rng.random() < .65; f0 = (150 if male else 250) * rng.normal(1, .13); o = rng.normal(0, .03); P = pan(rng.uniform(-1, 1)) * rng.uniform(.4, 1) * .10
             for k, (vw, d, pr) in enumerate([("e", .8, 1.0), ("o", .9, 1.12), ("u", .85, 1.05), ("e", .95, .92)]):
-                m2 = N(d * b); u = np.linspace(0, 1, m2); f = f0 * pr * (1.03 - .05 * u); F = np.array(VOW[vw]) * (1 if male else 1.15); q = np.zeros(m2); ph = TAU * np.cumsum(f) / SR
+                m2 = N(d * b); u = np.linspace(0, 1, m2); f = f0 * pr * (1.03 - .05 * u); F = np.array(VOW[vw]) * (1 if male else 1.15) * (1 + .07 * np.sin(v * 2.4)); q = np.zeros(m2); ph = TAU * np.cumsum(f) / SR
                 for h in range(1, int(3500 / f0)): fk = h * f0 * pr; q += np.sin(h * ph) / h ** .7 * (1 / np.hypot(1 - (fk / F[0]) ** 2, .2) * (1 / np.hypot(1 - (fk / F[1]) ** 2, .18) + .2))
                 add(y, q / 3 * np.minimum(1, u / .08) * np.minimum(1, (1 - u) / .2), (t0 + k * b + o) * SR, P)
         for c in (4, 5, 6, 6.5, 7):
@@ -384,14 +384,14 @@ def rain_ground():
     """Steady rain on wet pavement: impacts + entrained bubbles near by, shaped hiss far off, a few fat drips."""
     rng = R("rain_ground"); D = 15; n = N(D)
     y = noise(n, pts({150: -22, 400: -14, 1000: -8, 2500: -3, 5000: 0, 9000: -3, 15000: -12}), rng, 2, .08) * db(slow(n, rng, .1, 1, 0, .5)) * .55
-    m = 42000; y += grains(n, rng.uniform(0, D, m), rng.pareto(2.6, m) * .16, drops(rng, True), rng, 2)
-    m = 340; y += grains(n, rng.uniform(0, D, m), rng.exponential(.45, m), [bubble(rng, f, .022, 1) for f in np.geomspace(700, 2600, 10)], rng, 2); return y
+    m = 42000; y += grains(n, rng.uniform(0, D, m), np.minimum(rng.pareto(2.6, m), 7) * .16, drops(rng, True), rng, 2)
+    m = 340; y += grains(n, rng.uniform(0, D, m), np.minimum(rng.exponential(.3, m), .9), [bubble(rng, f, .022, 1) for f in np.geomspace(700, 2600, 10)], rng, 2); return y
 
 
 @loop(72)
 def rain_roof():
     """Rain drumming on sheet metal / a shelter roof / a car."""
-    rng = R("rain_roof"); D = 12; n = N(D); m = 9000; x = grains(n, rng.uniform(0, D, m), rng.pareto(3, m) * .5, drops(rng, False), rng, 2)
+    rng = R("rain_roof"); D = 12; n = N(D); m = 9000; x = grains(n, rng.uniform(0, D, m), np.minimum(rng.pareto(3, m), 2.2) * .5, drops(rng, False), rng, 2)
     x = fftfilt(x, lambda f: .5 + res([(190, 6, 1.2), (330, 7, 1), (540, 8, .8), (870, 8, .6), (1400, 7, .4)])(f)); x /= x.std()
     return x + noise(n, pts({100: -8, 300: 0, 900: -4, 3000: -10, 8000: -20}), rng, 2, .1) * .5
 
@@ -408,7 +408,7 @@ def station():
 
 
 # ================================================================= VEHICLE LOOPS
-def engine(rng, rpm, cyc, cyl, order_var, exhaust, mech, breath, blow=38, jitter=.05):
+def engine(rng, rpm, cyc, cyl, order_var, exhaust, mech, breath, blow=24, jitter=.05):
     """Four-stroke pulse train: `cyc` whole engine cycles; exhaust = resonances, mech = clatter level."""
     P = 120 / rpm; D = cyc * P; n = N(D); D = n / SR; P = D / cyc; x = np.zeros(n); k = np.zeros(n); a = 1 + rng.uniform(-order_var, order_var, cyl); w = P * blow / 720; tt = np.arange(int(w * SR * 3)) / SR; pt = 1 + rng.normal(0, jitter, cyl)
     gate = np.zeros(n)
@@ -419,7 +419,7 @@ def engine(rng, rpm, cyc, cyl, order_var, exhaust, mech, breath, blow=38, jitter
     x = fftfilt(x, exhaust); x /= x.std(); k /= k.std(); br = noise(n, pts({90: -8, 250: 0, 700: -3, 1800: -8, 5000: -20}), rng) * (.5 + gate / max(gate.max(), 1e-9)); return x + k * mech + br * breath
 
 
-def car_exh(b): return lambda f: res([(b, 1.6, 1.0), (b * 2.1, 2.5, .9), (b * 3.3, 3, .6), (b * 5.2, 4, .35), (b * 8, 4, .22), (b * 13, 3, .12)])(f) * lp(1500, 1.5)(f)
+def car_exh(b): return lambda f: res([(b, 1.6, .55), (b * 2.1, 2.5, .9), (b * 3.3, 3, .9), (b * 5.2, 4, .7), (b * 8, 4, .5), (b * 13, 3, .3)])(f) * lp(1500, 1.5)(f)
 
 
 @loop(48, 32000, False)
@@ -701,7 +701,7 @@ def tram_door(rng, i):
 @shot("transit", 3)
 def track_clunk(rng, i):
     """Streetcar trucks over a diamond or switch: ka-CHUNK ka-chunk."""
-    def c(r): return mix(.5, (0, modal(.5, [(44 * r, .32, 1.5), (97 * r, .2, 1.3), (236 * r, .13, 1), (520 * r, .09, .8), (1130 * r, .07, .5), (2340 * r, .05, .3)], rng, .0006), 1), (0, fade(nshot(.012, bp(2200, .5), rng), .0002, .008), .5))
+    def c(r): return mix(.5, (0, modal(.5, [(52 * r, .26, .6), (97 * r, .2, 1.1), (236 * r, .13, 1.3), (520 * r, .09, 1.2), (1130 * r, .07, .9), (2340 * r, .05, .6)], rng, .0006), 1), (0, fade(nshot(.012, bp(2200, .5), rng), .0002, .008), .5))
     return fade(mix(1.25, (0, c(1), .9), (.105, c(1.04), 1), (.52, c(.97), .7), (.625, c(1.02), .75)), .0005, .1)
 
 
@@ -898,6 +898,7 @@ STEREO = {  # one-shots that ship as their own stereo file
 
 
 # ================================================================= output
+HP30 = sg.butter(2, 32, 'hp', fs=SR, output='sos')
 KS = sg.tf2sos([1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, .73248077421585]); KH = sg.tf2sos([1, -2, 1], [1, -1.99004745483398, .99007225036621])
 def loud(x, win=None):
     """K-weighted level in dB (BS.1770 without gating); win = max over sliding windows of that many seconds."""
@@ -932,8 +933,8 @@ def main():
     for sh, items in sheets.items():
         x = [np.zeros(N(.06))]; mk = np.zeros(N(.09)); mk[:N(.004)] = np.hanning(N(.004)) * .9 * np.sin(TAU * 1000 * T(N(.004))); x.append(mk); t = .15   # marker click at 60 ms: the runtime finds it to cancel codec delay
         for name, i, n, y in items:
-            y = y - (0 if len(y) < 9000 else y.mean()); y = y * .8 / np.abs(y).max(); g = N(.07); man["shots"].setdefault(name, []).append([sh, round(t, 5), round(len(y) / SR, 4), round(loud(y, .1), 1)]); x += [y, np.zeros(g)]; t += (len(y) + g) / SR
-        encode(np.concatenate(x + [np.zeros(N(.1))]), OUT / f"s_{sh}.mp3", {"bells": 72, "birds": 80, "steps": 80, "insects": 72}.get(sh, 72), SR); man["sheets"][sh] = round(t, 3)
+            y = sg.sosfilt(HP30, y); y = y * .8 / np.abs(y).max(); g = N(.07); man["shots"].setdefault(name, []).append([sh, round(t, 5), round(len(y) / SR, 4), round(loud(y, .1), 1)]); x += [y, np.zeros(g)]; t += (len(y) + g) / SR
+        encode(np.concatenate(x + [np.zeros(N(.1))]), OUT / f"s_{sh}.mp3", {"bells": 72, "birds": 64, "steps": 80, "insects": 56}.get(sh, 72), SR); man["sheets"][sh] = round(t, 3)
     for name, (fn, kb, sr) in STEREO.items():
         y = cached(name, fn, F(name)); y = y * .85 / np.abs(y).max()
         if F(name) or not (OUT / f"{name}.mp3").exists(): encode(y, OUT / f"{name}.mp3", kb, sr)

@@ -47,15 +47,17 @@ def orig_dtm(x0, z0, x1, z1):
     return a
 
 
-def sample(P, fn):
-    """fn(x0,z0,x1,z1)->raster, evaluated tile by tile at points P"""
+def sample(P, fn, rank=None):
+    """fn(x0,z0,x1,z1)->raster, evaluated tile by tile at points P; rank = that order statistic of the 5x5 window instead of the pixel"""
     out = np.full(len(P), np.nan, np.float32); ti = np.floor(P / TILE).astype(int); key = (ti[:, 0] + 100) * 1000 + ti[:, 1] + 100
     o = np.argsort(key, kind="stable"); ks, st = np.unique(key[o], return_index=True)
     for k, a, b in zip(ks, st, np.r_[st[1:], len(o)]):
         tx, tz = k // 1000 - 100, k % 1000 - 100
         if not (TX0 <= tx <= TX1 and TZ0 <= tz <= TZ1): continue
         ii = o[a:b]; x0, z0 = tx * TILE - 6, tz * TILE - 6; q = np.clip(np.floor(P[ii] - [x0, z0]).astype(int), 0, TILE + 11)
-        r = fn(x0, z0, x0 + TILE + 12, z0 + TILE + 12); out[ii] = r[q[:, 1], q[:, 0]]
+        r = fn(x0, z0, x0 + TILE + 12, z0 + TILE + 12); q = np.clip(q, 2, TILE + 9)
+        if rank is None: out[ii] = r[q[:, 1], q[:, 0]]
+        else: w = np.nan_to_num(np.stack([r[q[:, 1] + v, q[:, 0] + u] for v in range(-2, 3) for u in range(-2, 3)], 1)); out[ii] = np.partition(w, rank, 1)[:, rank]
     return out
 
 
@@ -97,9 +99,9 @@ def main(dry=None):
 
     # --- lidar surface near decks (30th percentile of 5x5 like build_roads)
     d, _ = cKDTree(P[el0]).query(P, distance_upper_bound=90); near = np.isfinite(d); dsm = np.full(N, np.nan); ii = np.flatnonzero(near)
-    dsm[ii] = sample(P[ii], lambda *b: nd.percentile_filter(np.nan_to_num(raster("dsm", *b)), 30, size=5)); tick("dsm", len(ii))
+    dsm[ii] = sample(P[ii], lambda *b: raster("dsm", *b), rank=7); tick("dsm", len(ii))
     # 1. extend bridge ends along the graph
-    el = el0.copy(); src = np.zeros(N); y1 = np.where(tu, y, g); k = el & ~np.isnan(dsm); y1[k] = np.maximum(dsm, g)[k]
+    el = el0.copy(); src = np.zeros(N); y1 = np.where(tu | ~(d < 30), y, g); k = el & ~np.isnan(dsm); y1[k] = np.maximum(dsm, g)[k]
     bnd = np.unique(rows[el[rows] & ~el[ix]]); st = list(bnd); add = 0
     while st:
         i = st.pop()
@@ -115,20 +117,25 @@ def main(dry=None):
     Pu = np.r_[P[up], (P[a] + P[a + 1]) / 2]; Yu = np.r_[y1[up], (y1[a] + y1[a + 1]) / 2]; ou = np.r_[up, a]; Eu, Ou = eff[ou], O[ou]; Wu = np.where(rail[Ou], 4.0, W[ou])
     cand = np.flatnonzero(near & ~(subway[O] & tu)); dq, jq = cKDTree(Pu).query(P[cand], k=24, distance_upper_bound=16); ok = np.isfinite(dq); jj = np.where(ok, jq, 0)
     above = ok & (Eu[jj] > eff[cand][:, None]) & (dq < Wu[jj] / 2 + 3.0) & (Ou[jj] != O[cand][:, None]); top = np.where(above, Yu[jj], np.inf).min(1)
-    cs = np.zeros(N, bool); cs[cand[above.any(1)]] = True; need = np.where(foot[O[cand]], 2.3, np.where(rail[O[cand]], 5.0, 3.7))
+    cs = np.zeros(N, bool); cs[cand[above.any(1)]] = True; csm = np.zeros(N, bool); csm[cand[(above & ~foot[Ou[jj]]).any(1)]] = True; need = np.where(foot[O[cand]], 2.3, np.where(rail[O[cand]], 5.0, 3.7))
     bad = np.zeros(N, bool); bad[cand[y1[cand] > top - need]] = True; tick("covered", cs.sum(), "low clearance", bad.sum())
     # real tunnels that open to the air: short motor-road runs, short outdoor paths (never the PATH, runways, parking ramps)
     for i in np.unique(O[tu & ~rail[O] & ~indoor[O]]):
         c = P[I[i]:I[i + 1]]; m = tu[I[i]:I[i + 1]]; L = np.r_[0, np.hypot(*np.diff(c, axis=0).T)][m].sum(); path_net = abs(c[0, 0] - 300) < 1800 and -3200 < c[0, 1] < -330
         lim = 330 if motor[i] else 70 if cls[i] in ("cycleway", "path", "footway") and not path_net else 0
         if L < lim and (lv[I[i]:I[i + 1]][m] < 0).all(): bad[I[i]:I[i + 1]] |= m
-    bad &= ~(indoor[O] | (covered[O] & ~br)) & (P[:, 0] > -21500)
+    path_net = (np.abs(P[:, 0] - 300) < 1800) & (P[:, 1] > -3200) & (P[:, 1] < -330) | (np.abs(P[:, 0] - 550) < 260) & (np.abs(P[:, 1] + 250) < 130)
+    bad &= ~(indoor[O] | (covered[O] & ~br & ~csm)) & (P[:, 0] > -21500)
     unk = bad.copy(); glim = np.where(foot[O], 0.22, np.where(rail[O], 0.035, 0.105)); glim[stairs] = 9
     # 3. solve; let the unknown set grow back out of the embankment while the step at its edge is too steep
     for it in range(9):
         y2, orphan = solve(np.where(unk, 0, y1), unk); y2[orphan] = y1[orphan]
         s = (unk[E0] != unk[E1]) & (np.abs(y2[E0] - y2[E1]) / D > np.minimum(glim[E0], glim[E1])); kn = np.where(unk[E0[s]], E1[s], E0[s]); un = np.where(unk[E0[s]], E0[s], E1[s])
-        grow = np.unique(kn[(y2[kn] > y2[un]) & ~el[kn]]); tick("  pass", it, "unknown", unk.sum(), "grow", len(grow))
+        grow = kn[(y2[kn] > y2[un]) & ~el[kn]]
+        # a known road station beside the dip that is higher than the next one further out still sits on the embankment
+        s = unk[E0] != unk[E1]; kn = np.unique(np.where(unk[E0[s]], E1[s], E0[s])); kn = kn[motor[O[kn]] & ~el[kn]]
+        if it < 6: grow = np.r_[grow, [k for k in kn if any(not unk[j] and motor[O[j]] and y2[k] - y2[j] > .2 for j in ix[ip[k]:ip[k + 1]]) and any(unk[j] and y2[k] - y2[j] > -.05 for j in ix[ip[k]:ip[k + 1]])]].astype(int)
+        grow = np.unique(grow); tick("  pass", it, "unknown", unk.sum(), "grow", len(grow))
         if not len(grow): break
         unk[grow] = True
     # 2. deck outliers: slope-limited lower envelope, then re-interpolate whatever it clipped
@@ -150,7 +157,7 @@ def main(dry=None):
         if n[i] > 3 and cls[i] != "steps": s = slice(I[i], I[i + 1]); q = nd.gaussian_filter1d(y3[s], 0.8, mode="nearest"); q[0], q[-1] = y3[I[i]], y3[I[i + 1] - 1]; Y[s] = q
     tick("touched ways", len(touched), "stations", ch.sum())
     # --- the holes: ground-level stations that ended up well below the DTM, under a deck or in a tunnel
-    cv = unk & ~el & (g - Y > 0.5) & ~(rail[O] & subway[O]) & (~stairs | cs)
+    cv = unk & ~el & (g - Y > 0.5) & ~(rail[O] & subway[O]) & ~stairs & ~(foot[O] & path_net) & (csm | tu | ~foot[O])
     tw = np.flatnonzero(tu & foot[O] & ~cv & (lv < 0)); mc = cv & motor[O]; dq, jq = cKDTree(P[mc]).query(P[tw], distance_upper_bound=15); ok = np.isfinite(dq)
     Y[tw[ok]] = Y[mc][jq[ok]] + 0.15; cv[tw[ok]] = True; G2 = g.copy(); G2[cv] = Y[cv]; tick("carved stations", cv.sum(), "teamway", ok.sum())   # walks beside an underpass road follow it
     polys, ss, yy = [], [], []

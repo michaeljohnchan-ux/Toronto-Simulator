@@ -1,0 +1,42 @@
+// Buildings worker: fetches tiles, builds merged geometry per tile (mid / reduced) and per 128 m cell (relief), and rasterises the city height map for reflections.
+import { Tile } from './prep.js';
+import { buildTile, buildCell, Builder } from './build.js';
+import { buffers } from './geo.js';
+import { TILE, GRID } from './consts.js';
+import * as P from './poly.js';
+let base = '', excl = []; const tiles = new Map(), terr = new Map();
+const T = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, f32: Float32Array };
+async function pack(path) {
+  const r = await fetch(base + path); if (!r.ok || (r.headers.get('content-type') || '').includes('text/html')) return null; let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)); if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = { meta: h.meta }; for (const k in h.arrays) { const [t, f, c] = h.arrays[k]; o[k] = new T[t](buf, 4 + n + f, c); } return o;
+}
+function terrain(tx, tz) { const k = tx + '_' + tz; if (!terr.has(k)) terr.set(k, pack(`data/terrain/${k}.bin`).then(p => { if (!p) return null; const n = p.meta.n, h = new Float32Array(n * n), d = p.d; for (let j = 0, i = 0; j < n; j++) { let v = 0; for (let c = 0; c < n; c++, i++) { v += d[i]; h[i] = v * 0.02 + p.meta.base; } } return { n, h, step: TILE / (n - 1) }; }).catch(() => null)); return terr.get(k); }
+const sampler = (t, tx, tz) => t ? (x, z) => { const fx = Math.max(0, Math.min(t.n - 1.001, (x - tx * TILE) / t.step)), fz = Math.max(0, Math.min(t.n - 1.001, (z - tz * TILE) / t.step)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * t.n + i, h = t.h; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + t.n] * (1 - u) + h[k + t.n + 1] * u) * v; } : null;
+function tile(tx, tz) { const k = tx + '_' + tz; if (!tiles.has(k)) { tiles.set(k, Promise.all([pack(`data/buildings/${k}.bin`), terrain(tx, tz)]).then(([d, t]) => d && d.id?.length ? new Tile(d, tx, tz, excl, sampler(t, tx, tz)) : null)); } return tiles.get(k); }
+const strip = (b) => ({ g: b.G.ni ? b.G.finish() : null, t: b.T && b.T.ni ? b.T.finish() : null, minY: b.minY, maxY: b.maxY, lamps: new Float32Array(b.lamps), reds: new Float32Array(b.reds || []), err: b.err });
+/** arrays the main thread keeps for picking / collision */
+const query = (t) => { const d = t.d; return { n: t.n, skip: t.skip.slice(), ring0: d.ring0.slice(), vert0: d.vert0.slice(), xz: d.xz.slice(), base: d.base.slice(), min: d.min.slice(), h: d.h.slice(), rh: d.rh.slice(), id: d.id.slice(), style: d.style.slice(), fl: d.fl.slice(), flags: d.flags.slice(), names: d.meta.names || {} }; };
+const qbufs = (q) => [q.skip, q.ring0, q.vert0, q.xz, q.base, q.min, q.h, q.rh, q.id, q.style, q.fl, q.flags].map(a => a.buffer);
+
+const jobs = {
+  async tile({ tx, tz, lod, q }) { const t = await tile(tx, tz); if (!t) return [null]; const b = buildTile(t, lod), o = strip(b); o.ranges = b.ranges; o.ys = b.ys; const tr = [...buffers(o.g), o.lamps.buffer, o.reds.buffer, b.ranges.buffer, b.ys.buffer]; if (q) { o.q = query(t); tr.push(...qbufs(o.q)); } return [o, tr]; },
+  async cell({ tx, tz, cell, lod }) { const t = await tile(tx, tz); if (!t || !t.cells[cell].length) return [null]; const o = strip(buildCell(t, cell, lod)); return [o, [...buffers(o.g), ...buffers(o.t), o.lamps.buffer, o.reds.buffer]]; },
+  async far({ bx, bz }) { const d = await pack(`data/buildings/far/${bx}_${bz}.bin`); if (!d || !d.id?.length) return [null]; const t = new Tile(d, bx * 4, bz * 4, excl, null, 4); const b = new Builder(t, 4), rg = new Uint32Array(32); for (let c = 0; c < 16; c++) { rg[c * 2] = b.G.ni; for (const i of t.cells[c]) { try { b.building(i); } catch (e) { b.err = String(e.stack).slice(0, 300); } } rg[c * 2 + 1] = b.G.ni - rg[c * 2]; } const o = strip(b); o.ranges = rg; return [o, [...buffers(o.g), o.lamps.buffer, o.reds.buffer, rg.buffer]]; },
+  /** height map in the street-grid frame: size n texels of m metres centred on x,z */
+  async city({ x, z, n, m }) {
+    const out = new Uint8Array(n * n * 4), a0 = Math.round((x * GRID[0] + z * GRID[1]) / m) * m - n * m / 2, b0 = Math.round((-x * GRID[1] + z * GRID[0]) / m) * m - n * m / 2, R = n * m * 0.71, x0 = Math.floor((x - R) / TILE), x1 = Math.floor((x + R) / TILE), z0 = Math.floor((z - R) / TILE), z1 = Math.floor((z + R) / TILE);
+    // terrain first (coarse 8x8 texel blocks)
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) await terrain(tx, tz);
+    const S = new Map(); const hAt = async (px, pz) => 0; const gs = {}; for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) gs[tx + '_' + tz] = sampler(await terrain(tx, tz), tx, tz);
+    for (let j = 0; j < n; j += 8) for (let i = 0; i < n; i += 8) { const a = a0 + (i + 4) * m, b = b0 + (j + 4) * m, px = a * GRID[0] - b * GRID[1], pz = a * GRID[1] + b * GRID[0], g = gs[Math.floor(px / TILE) + '_' + Math.floor(pz / TILE)], h = g ? g(px, pz) : 0, v = Math.max(0, Math.min(255, Math.sqrt(Math.max(0, h - 1) / 640) * 255)); for (let k = 0; k < 8; k++) { const r = ((j + k) * n + i) * 4; for (let q = 0; q < 8; q++) { out[r + q * 4] = 96; out[r + q * 4 + 1] = 98; out[r + q * 4 + 2] = 92; out[r + q * 4 + 3] = v; } } }
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) { const t = await tile(tx, tz); if (!t) continue; const d = t.d; for (let i = 0; i < t.n; i++) { if (d.min[i] * 0.05 > 14) continue; raster(out, n, m, a0, b0, t, i); } }
+    return [{ data: out, a0, b0, n, m }, [out.buffer]]; },
+  async excl({ list }) { excl = list; return [null]; },
+  async drop({ tx, tz }) { tiles.delete(tx + '_' + tz); return [null]; },
+};
+function raster(out, n, m, a0, b0, t, i) {
+  const p = t.ring(i).map(([x, z]) => { const X = x + t.ox, Z = z + t.oz; return [(X * GRID[0] + Z * GRID[1] - a0) / m, (-X * GRID[1] + Z * GRID[0] - b0) / m]; }); let y0 = 1e9, y1 = -1e9, x0 = 1e9, x1 = -1e9; for (const q of p) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); } if (x1 < 0 || y1 < 0 || x0 > n || y0 > n) return;
+  const d = t.d, h = (d.base[i] + d.h[i] + d.rh[i] * 0.5) * 0.05, v = Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, h) / 640) * 255))), st = d.style[i], gl = st === 1 || st === 4 || st === 2, r = gl ? d.wall[i * 3] * 0.55 : d.wall[i * 3], g = gl ? d.wall[i * 3 + 1] * 0.6 : d.wall[i * 3 + 1], b = gl ? d.wall[i * 3 + 2] * 0.65 : d.wall[i * 3 + 2];
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(n - 1, Math.floor(y1)); y++) { const c = y + 0.5, xs = []; for (let k = 0, j = p.length - 1; k < p.length; j = k++) { const A = p[k], B = p[j]; if ((A[1] > c) !== (B[1] > c)) xs.push(A[0] + (c - A[1]) / (B[1] - A[1]) * (B[0] - A[0])); } xs.sort((a, b) => a - b); for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x < Math.min(n, Math.round(xs[k + 1])); x++) { const o = (y * n + x) * 4; if (out[o + 3] <= v) { out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = v; } } }
+}
+onmessage = async ({ data }) => { if (data.init) { base = data.init; excl = data.excl || []; return; } try { const [r, tr] = await jobs[data.job](data); postMessage({ id: data.id, r }, tr || []); } catch (e) { postMessage({ id: data.id, r: null, error: String(e.stack || e) }); } };

@@ -227,18 +227,35 @@ def _one(tx, tz):
     vv = C(veg, 64); c64 = (vv > 0).mean((2, 3)); h64 = np.where(c64 > .01, (vv.sum((2, 3)) / np.maximum((vv > 0).sum((2, 3)), 1)), 0)
     return tx, tz, len(T), int((fh > 0).sum()), os.path.getsize(OUT / f"{tx}_{tz}.bin"), (np.clip(c64 * 255, 0, 255).astype(np.uint8), np.clip(h64 * 6, 0, 255).astype(np.uint8))
 
+def read_tile(tx, tz):
+    p = OUT / f"{tx}_{tz}.bin"
+    if not p.exists(): return None
+    b = gzip.decompress(p.read_bytes()); n = struct.unpack("<I", b[:4])[0]; h = json.loads(b[4:4 + n]); D = {"u8": np.uint8, "i8": np.int8, "u16": np.uint16}
+    return {"meta": h["meta"], **{k: np.frombuffer(b, D[t], c, 4 + n + o) for k, (t, o, c) in h["arrays"].items()}}
+def far():
+    """64 m canopy cover + mean height for the whole city, derived from the finished tiles."""
+    W, H = (TX1 - TX0 + 1) * 16, (TZ1 - TZ0 + 1) * 16; fc, fh = np.zeros((H, W), np.uint8), np.zeros((H, W), np.uint8); tot = np.zeros(3, int)
+    for tx in range(TX0, TX1 + 1):
+        for tz in range(TZ0, TZ1 + 1):
+            a = read_tile(tx, tz)
+            if a is None: continue
+            cell = np.repeat(np.arange(1024), a["cnt"]); k = (cell // 32 // 2) * 16 + cell % 32 // 2; r, h = a["r"] / 2, a["h"] / 2; A = np.bincount(k, np.pi * r * r, 256); V = np.bincount(k, np.pi * r * r * h, 256)
+            if a["fh"].size: f = np.cumsum(a["fh"].reshape(128, 128).astype(int), 1).reshape(16, 8, 16, 8); A += 64. * (f > 0).sum((1, 3)).ravel(); V += 64. * f.sum((1, 3)).ravel()
+            s = np.s_[(tz - TZ0) * 16:(tz - TZ0) * 16 + 16, (tx - TX0) * 16:(tx - TX0) * 16 + 16]; fc[s] = np.clip(A / 4096 * 255, 0, 255).reshape(16, 16); fh[s] = np.clip(V / np.maximum(A, 1) * 6, 0, 255).reshape(16, 16); tot += (a["meta"]["n"], a["fp"].size, os.path.getsize(OUT / f"{tx}_{tz}.bin"))
+    write_gz(OUT / "far.bin", pack_arrays({"w": W, "hgt": H, "x0": TX0 * TILE, "z0": TZ0 * TILE, "step": 64}, {"c": fc >> 3, "h": fh >> 2})); print("far", tot, os.path.getsize(OUT / "far.bin"))
+
 if __name__ == "__main__":
     os.nice(5); OUT.mkdir(parents=True, exist_ok=True); a = sys.argv[1:]
     if a == ["prep"]: prep(); sys.exit()
-    if a and a[0] not in ("core", "all"): T = [(int(a[i]), int(a[i + 1])) for i in range(0, len(a), 2)]
+    if a == ["far"]: far(); sys.exit()
+    if a and a[0] not in ("core", "all", "resume"): T = [(int(a[i]), int(a[i + 1])) for i in range(0, len(a), 2)]
     else:
         T = [(x, z) for x in range(TX0, TX1 + 1) for z in range(TZ0, TZ1 + 1)]; T.sort(key=lambda t: max(abs(t[0]), abs(t[1] + 2)))
         if a and a[0] == "core": T = [t for t in T if CORE[0] <= t[0] <= CORE[1] and CORE[2] <= t[1] <= CORE[3]]
-    t0 = time.time(); W, H = TX1 - TX0 + 1, TZ1 - TZ0 + 1; fc, fh = np.zeros((H * 16, W * 16), np.uint8), np.zeros((H * 16, W * 16), np.uint8); tot = np.zeros(3)
+        if a and a[0] == "resume": T = [t for t in T if not (OUT / f"{t[0]}_{t[1]}.bin").exists()]
+    t0 = time.time(); tot = np.zeros(3); wait_for_memory(2.0)
     with ProcessPoolExecutor(2 if len(T) > 1 else 1) as ex:
-        for i, (tx, tz, n, f, b, far) in enumerate(ex.map(one, T)):
-            tot += (n, f, b)
-            if far: s = np.s_[(tz - TZ0) * 16:(tz - TZ0) * 16 + 16, (tx - TX0) * 16:(tx - TX0) * 16 + 16]; fc[s], fh[s] = far
-            if len(T) < 12 or i % 40 == 0: print(i, tx, tz, n, f, b, "tot", tot, round(time.time() - t0), flush=True)
-    if len(T) > 1000: write_gz(OUT / "far.bin", pack_arrays({"w": W * 16, "hgt": H * 16, "x0": TX0 * TILE, "z0": TZ0 * TILE, "step": 64}, {"c": fc >> 3, "h": fh >> 2}))
-    print("done", tot, time.time() - t0)
+        for i, r in enumerate(ex.map(one, T)):
+            tot += r[2:5]
+            if len(T) < 12 or i % 40 == 0: print(i, "/", len(T), r[:5], "tot", tot, round(time.time() - t0), flush=True)
+    print("done", tot, round(time.time() - t0)); far()

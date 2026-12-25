@@ -44,7 +44,7 @@ class Player {
   startBlend(t = 0.55) { this.bp.copy(this.camera.position); this.bq.copy(this.camera.quaternion); this.blend = 0; this.blendT = t; }
   cut() { this.blend = 1; this.camYaw = this.yaw; this.camPitch = this.pitch; }
   setMode(m, opt = {}) {
-    const from = this.mode; if (m === 'bird' || m === 'heli') m = 'tour'; if (this.passive) { this.passive = false; this.fromCamera(true); }
+    if (m === 'bird' || m === 'heli') m = 'tour'; if (this.passive) { this.passive = false; this.opened = true; this.fromCamera(true); } const from = this.mode;
     if (this.cine.rail && m !== 'tour') this.stopCine();
     if (m === from && !this.glide) { if (m === 'drive' || m === 'bike') return !!this.car; if (m !== 'tour') return true; }
     if (m === 'ride') { if (opt.object || opt.isObject3D) return this.attach(opt); return this.rideNearest(); }
@@ -76,7 +76,7 @@ class Player {
   enterVehicle(v, pose) {
     let c = v; if (!(v instanceof Car) && !(v instanceof Bike)) { if (!v?.object || !v.dims) return false; const o = v.object, p = pose || { x: o.position.x, y: o.position.y, z: o.position.z, yaw: -o.rotation.y * DEG }; if (!o.parent) this.ctx.scene.add(o); c = new Car(this, v, { ...p, yaw: p.yaw * RAD }, { name: v.name || v.type }); }
     this.leave(); this.glide = null; c.unpark(); c.lookY = c.lookP = 0; c.camYaw = undefined; c.arm = undefined; this.car = c; if (!this.cars.includes(c)) this.cars.push(c); this.position.set(c.x, c.y, c.z); this.enterMode(c.isBike ? 'bike' : 'drive'); this.applyView(); this.trimCars();
-    if (!this['hint' + this.mode]) { this['hint' + this.mode] = true; if (!this.touch.on) this.toast(c.isBike ? 'W pedal   S brake   A D steer   Shift sprint   E get off' : 'W S A D drive   Space handbrake   V camera   B horn   L lights   E get out', 5200); } return true;
+    if (!this['hint' + this.mode]) { this['hint' + this.mode] = true; if (!this.touch.on) this.toast(c.isBike ? 'W pedal, S brake, A and D steer, Shift sprint, E get off' : 'W and S drive, A and D steer, Space handbrake, V camera, B horn, L lights, E get out', 5200); } return true;
   }
   trimCars() { while (this.cars.length > 4) { const i = this.cars.findIndex(c => c !== this.car); this.beams.set(this.cars[i], 0); this.cars[i].dispose(); this.cars.splice(i, 1); } }
   applyView() { if (this.car && !this.car.isBike) this.car.veh.setInterior?.(CAMS[this.cam] === 'cockpit'); }
@@ -122,7 +122,7 @@ class Player {
   }
   /** inside something solid (buildings that streamed in around us, bad teleport): nearest open spot */
   unstick() {
-    const p = this.veh || this.position, w = this.world, r = this.veh ? 1.3 : 0.45; let q = w.findFree(p.x, p.z, p.y, r, 1.7, 90, false); if (!q) q = w.findFree(p.x, p.z, p.y, 0.45, 1.7, 220, false); const x = q ? q[0] : p.x, z = q ? q[1] : p.z, y = w.floorAt(x, z, p.y, 1.2); if (this.veh) { this.car.reset({ x, y: Math.max(y, w.ground(x, z)), z, yaw: this.car.yaw }); } else { this.position.set(x, q ? y : p.y + 3, z); this.walk.enter(); } this.camera.position.distanceTo(this.position) > 12 && this.cut();
+    const p = this.veh || this.position, w = this.world, r = this.veh ? 1.3 : 0.4, h = this.veh ? 1.6 : this.walk.height; let q = w.findFree(p.x, p.z, p.y, r, h, 90, false); if (!q) q = w.findFree(p.x, p.z, p.y, 0.4, h, 220, false); const x = q ? q[0] : p.x, z = q ? q[1] : p.z, y = w.floorAt(x, z, p.y, 1.2); if (this.veh) { this.car.reset({ x, y: Math.max(y, w.ground(x, z)), z, yaw: this.car.yaw }); } else { this.position.set(x, q ? y : p.y + 3, z); this.walk.enter(); } this.camera.position.distanceTo(this.position) > 12 && this.cut();
   }
   /** follow engine.setCam() from other code */
   fromCamera(quiet) {
@@ -182,7 +182,7 @@ class Player {
     const c = this.veh; if (c) {
       this.scanTraffic(c.x, c.z, 14); c.update(dt, I); if (this.car !== c) { I.end(); return; } p.set(c.x, c.y, c.z); this.yaw = this.camYaw = c.yaw; this.setHorn(I.horn); if (!c.isBike) this.emit('engine', { on: true, rpm: c.rpm, throttle: c.thr, speed: c.speed, gear: c.rev ? -1 : c.gear + 1, skid: c.skid, surface: c.surface, type: c.name }); this.sunk = c.sink > 1 ? (this.sunk || 0) + dt : 0; if (this.sunk > 2.2) { this.sunk = 0; this.recover(true); }
       if ((this.tick & 15) === 0 && !c.sink && !c.air) { this.safe.push(c.x, c.y, c.z, c.yaw); if (this.safe.length > 160) this.safe.splice(0, 4); } }
-    else if (this.glide) this.updateGlide(dt); else if (this.mode === 'walk') { this.walk.update(dt, I); if (this.fresh > 0) { this.fresh -= dt; if (this.fresh > 0 && (this.tick & 7) === 0 && this.world.push(p.x, p.z, 0.3, p.y + 0.5, p.y + 1.7) && this.world.deep) this.unstick(); } } else if (this.mode === 'fly') this.fly.update(dt, I); else if (this.mode === 'ride') this.ride.update(dt, I);
+    else if (this.glide) this.updateGlide(dt); else if (this.mode === 'walk') { this.walk.update(dt, I); if (this.fresh > 0) { this.fresh -= dt; if (this.fresh > 0 && (this.tick & 7) === 0 && this.world.push(p.x, p.z, 0.3, p.y + 0.5, p.y + this.walk.height) && this.world.deep) this.unstick(); } } else if (this.mode === 'fly') this.fly.update(dt, I); else if (this.mode === 'ride') this.ride.update(dt, I);
     this.net(); if (dt > 0 && this.mode !== 'ride') { const k = 1 / dt; this.velocity.set((p.x - this.prev.x) * k, (p.y - this.prev.y) * k, (p.z - this.prev.z) * k); if (this.velocity.lengthSq() > 4e6) this.velocity.set(0, 0, 0); }
     if (this.avatar) { const v = this.mode === 'walk' && this.walk.arm > 0.25 && !this.glide, a = this.avatar; a.object.visible = v; if (v) { const w = this.walk; if (w.speed > 0.3) { const h = Math.atan2(w.vx, -w.vz); this.avYaw = (this.avYaw ?? h) + wrap(h - (this.avYaw ?? h)) * (1 - Math.exp(-10 * dt)); } a.object.position.set(p.x, p.y, p.z); a.object.rotation.y = -(this.avYaw ?? this.yaw); a.update?.(dt, { speed: w.speed, grounded: w.grounded, crouch: w.crouch, swim: w.swim, vy: w.vy }); } }
     this.beams.update(); if (this.mode !== 'ride') this.frameCamera(dt); I.end();
@@ -202,10 +202,12 @@ class Player {
     if (!this.outside && this.mode === 'walk') n = 0.07; e.nearOverride = n; cam.updateMatrixWorld();
   }
   cinema(dt) {
-    const I = this.input, c = this.cine; if (c.name === 'intro') { if (!this.engine.loaded || (this.waiting < 6 && this.ctx.tiles.busy > 0)) { if (this.engine.loaded) this.waiting += dt; dt *= 0.08; c.rate = 1; } else this.introT += dt; if ((I.any || I.moving) && this.introT > 0.5) { this.skipIntro(); if (!c.rail) return; } }
+    const I = this.input, c = this.cine; if (c.name === 'intro') { if (!this.engine.loaded || this.wall() || (this.waiting < 6 && this.ctx.tiles.busy > 0)) { if (this.engine.loaded) this.waiting += dt; dt *= 0.08; c.rate = 1; } else this.introT += dt; if ((I.any || I.moving) && this.introT > 0.5) { this.skipIntro(); if (!c.rail) return; } }
     else if (I.moving || I.hit('fly') || I.hit('jump') || I.hit('use')) { this.stopCine(); this.enterMode('fly'); this.blend = 1; return; }
     if (c.update(dt, this.camera)) { this.position.copy(this.camera.position); this.yaw = this.camYaw = c.yaw; this.pitch = this.camPitch = c.pitch; this.fovNow += (this.settings.fov - this.fovNow) * (1 - Math.exp(-2 * dt)); this.lens(this.camera); }
   }
+  /** the UI module's loading wall still covers the view */
+  wall() { const w = this.wallEl === undefined ? (this.wallEl = document.getElementById('wall')) : this.wallEl; return !!w && !!this.ui && !w.hidden && !w.classList.contains('out') && this.engine.frame < 1e5; }
   /** back on the road: R key, or after ending up in the lake */
   recover(wet) { const c = this.car, s = this.safe, k = Math.max(0, s.length - (wet ? 20 : 4)); if (wet && !s.length) { const q = this.world.findFree(c.x, c.z, null, 1.4, 1.6, 400); if (q) c.reset({ x: q[0], y: this.world.ground(q[0], q[1]), z: q[1], yaw: c.yaw }); } else if (s.length) { c.reset({ x: s[k], y: s[k + 1] + 0.2, z: s[k + 2], yaw: s[k + 3] }); if (this.world.push(c.x, c.z, 1, c.y + 0.4, c.y + 1.4, 1, c.key)) this.unstick(); } if (wet) { s.length = 0; this.toast('Back on dry land'); } this.cut(); }
   /** never fall through the world */

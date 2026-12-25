@@ -37,9 +37,9 @@ ROUTES = [
     rail("ST", "Stouffville", "go", "gauge", "go10", "#794500", [U, "Kennedy", "Agincourt", "Milliken", "Unionville", "@ST"], 1800, ["Unionville", "Union Station"], 280),
     rail("UP", "UP Express", "up", "gauge", "upx", "#7c6f5a", [U, "Bloor", "Weston", "Toronto Pearson Terminal 1"], 900, ["Pearson Airport", "Union Station"], 80),
     rail("VIA", "Intercity", "via", "gauge", "via", "#ffcb00", [U, "Guildwood", "Rouge Hill", "@LE"], 2700, ["Montreal", "Toronto"], 190, stops=[U, "Guildwood"]),
-    rail("FR", "Freight", "freight", "gauge", "freight", "#777777", ["@NT0", "@NT1"], 2700, ["", ""], 500, stops=[]),
+    rail("FR", "Freight", "freight", "gauge", "freight", "#777777", ["@NT0", (-500, -4221, 25), "@NT1"], 2700, ["", ""], 500, stops=[]),
 ]
 
 # streetcar routes that run their normal shape in the current schedule: taken from GTFS (501 follows the Adelaide detour because Queen has no track at the Ontario Line works)
-GTRAM = {"501": dict(guest="clrv"), "505": {}, "506": {}, "507": {}, "509": dict(guest="pcc"), "510": {}, "511": {}, "512": {}}
+GTRAM = {"501": dict(guest="clrv", prefix="507", head=420), "505": {}, "506": {}, "509": dict(guest="pcc"), "510": {}, "511": {}, "512": {}}
 ARTIC = set("7 25 29 35 36 39 41 53 60 63 85 89 96 102 119 129 165 900 902 903 905 924 925 927 929 935 937 939 941 953 960 984 985 986 989 995 996".split())

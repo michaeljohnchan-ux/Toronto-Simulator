@@ -4,9 +4,9 @@
 export const FOG = /* glsl */`
 #ifndef SKY_FOG_GLSL
 #define SKY_FOG_GLSL
-uniform vec3 uFogCol0,uFogCol1,uFogCol2,uFogSun,uFogBeta; uniform vec4 uFogA,uFogLayer; // A: 1/H haze, k ground fog, 1/H ground fog, night glow share; Layer: k, centre y, half width, -
+uniform vec3 uFogCol0,uFogCol1,uFogCol2,uFogCol3,uFogSun,uFogBeta; uniform vec4 uFogA,uFogLayer; // A: 1/H haze, k ground fog, 1/H ground fog, night glow share; Layer: k, centre y, half width, -
 // in-scattered radiance looking along dir (any elevation): horizon colour with a warm lobe around the sun azimuth
-vec3 skyFogColor(vec3 dir){ vec2 h=dir.xz/max(length(dir.xz),1e-4); float c=.5+.5*dot(h,uFogSun.xz); c*=c; float c4=c*c; c4*=c4; return max(uFogCol0+uFogCol1*c+uFogCol2*c4,vec3(0.)); }
+vec3 skyFogColor(vec3 dir){ vec2 h=dir.xz/max(length(dir.xz),1e-4); float c=.5+.5*dot(h,uFogSun.xz); float c4=c*c; c4*=c4; float c16=c4*c4; c16*=c16; return max(uFogCol0+uFogCol1*c+uFogCol2*c4+uFogCol3*c16,vec3(0.)); }
 float skyExpTau(float k,float iH,float y0,float y1,float d){ y0=max(y0,-20.); y1=max(y1,-20.); float dy=(y1-y0)*iH; float e0=exp(-y0*iH); return k*d*e0*(abs(dy)<1e-3?1.-.5*dy:(1.-exp(-dy))/dy); }
 float skyErf(float x){ float a=abs(x),t=1.+a*(.278393+a*(.230389+a*(.000972+a*.078108))); t*=t; t*=t; return sign(x)*(1.-1./t); }
 float skyFogTau(float y0,float y1,float d){ // grey fog only (no haze)
@@ -125,7 +125,7 @@ void main(){ vec2 g=uRect.xy+gl_FragCoord.xy/uRes*uRect.z; float iy=1./max(uLigh
 
 /** Final sky. Variants: ENV (cube capture: no discs, ground below), PROBE (CPU read-back), default (screen). */
 export const F_SKY = /* glsl */`precision highp float; precision highp int; ${ATMOS} ${TRANS_READ} ${SKYVIEW_READ} ${FOG} ${DOME_MAP}
-uniform sampler2D uDomeA,uDomeB,uCirrus,uMoonTex; uniform vec4 uDomeAP,uDomeBP,uDomeAM,uDomeBM; uniform vec2 uDomeRes; uniform float uDomeMix; // P: cam xyz at capture, full flag; M: wind shift since capture xz, layer mid height, valid
+uniform vec3 uCamPos; uniform sampler2D uDomeA,uDomeB,uCirrus,uMoonTex; uniform vec4 uDomeAP,uDomeBP,uDomeAM,uDomeBM; uniform vec2 uDomeRes; uniform float uDomeMix; // P: cam xyz at capture, full flag; M: wind shift since capture xz, layer mid height, valid
 uniform vec3 uCloudSun,uCloudAmb,uGround,uGlow,uGlowZ,uDiscSun,uMoonCol,uMoonDir,uSunD,uMoonX,uMoonY,uFlashCol; uniform vec4 uCir,uFlash; uniform vec3 uCirOff; uniform float uNightK,uOver,uTimeS;
 #ifdef SCREEN
 in vec3 vDir;
@@ -143,7 +143,6 @@ vec4 dome(sampler2D s,vec3 d,vec4 P,vec4 M){ if(M.w<.5) return vec4(0.); float d
   #endif
 }
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-uniform vec3 uCamPos;
 float hg(float c,float g){ return (1.-g*g)/(12.566*pow(max(1.+g*g-2.*g*c,1e-4),1.5)); }
 vec4 sky(vec3 d,float disc){
   vec3 du=normalize(vec3(d.x,max(d.y,.0015),d.z)); float camR=Rg+.08+max(uCamPos.y,0.)*.001; float csun=dot(d,uSunD);
@@ -170,7 +169,7 @@ vec4 sky(vec3 d,float disc){
     #ifdef ENV
     g=mix(fogc*.55,uGround,smoothstep(0.,.35,-d.y)); t=min(t,2500.);
     #endif
-    col=skyApplyFog(g,uCamPos+d*t,uCamPos); opa=1.; }
+    vec3 T=skyFogTransmittance(uCamPos,uCamPos+d*t); T*=T; col=mix(fogc,g,T); opa=1.; }
   else { float tau=skyFogTau(uCamPos.y,uCamPos.y+d.y*2.e5,2.e5); float hz=exp(-d.y*mix(130.,45.,uOver)); float T=exp(-tau)*(1.-hz); col=mix(fogc,col,T); opa=1.-(1.-opa)*T; }
   return vec4(col,opa*mask+1.-mask); }
 `;
