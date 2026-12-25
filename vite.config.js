@@ -6,7 +6,10 @@ const livePublic = {
   name: 'live-public',
   configureServer(s) {
     const root = path.resolve(s.config.publicDir), type = { json: 'application/json', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav', woff2: 'font/woff2' };
+    // hmr is off, so re-expand the module/landmark globs on every page load: new files show up without a restart.
+    const globs = ['src/core/engine.js', 'src/core/landmarks.js', 'src/modules/player/index.js'].map(f => path.resolve(s.config.root, f).replaceAll('\\', '/'));
     s.middlewares.use((q, r, next) => {
+      const p0 = (q.url || '').split('?')[0]; if (p0 === '/' || p0 === '/index.html') for (const f of globs) for (const m of s.moduleGraph.getModulesByFile(f) || []) s.moduleGraph.invalidateModule(m);
       let u; try { u = decodeURIComponent((q.url || '').split('?')[0]); } catch { return next(); }
       if (!/^\/(data|textures|models|audio|fonts)\//.test(u)) return next();
       const f = path.join(root, path.normalize(u)); if (!f.startsWith(root + path.sep)) return next();
