@@ -123,7 +123,9 @@ class Graph:
                         if k < best.get(nx, (1e18,))[0]: best[nx] = (k, (nx, best[de][1])); heapq.heappush(H, (k, nx))
                 if new: break
             if new: cur = new
-            else: miss += 1
+            else:
+                miss += 1
+                if '-d' in sys.argv: print('   miss', p.round(), [s.E[e]['name'] for e in C][:4], 'from', [s.E[d >> 1]['name'] for d in list(cur)[:3]])
             if miss > 6: return None
         l = min(cur.values(), key=lambda v: v[0])[1]; out = []
         while l: out.append(l[0]); l = l[1]
@@ -243,7 +245,7 @@ def main():
                 for nm, x, z, ta, td in LG["gstops"]:
                     dd = np.hypot(P[:, 0] - x, P[:, 1] - z); m = (s >= pos - 1) & (s < pos + 6000); 
                     if not m.any(): continue
-                    dd = np.where(m, dd + (s - pos) * .0012, 1e9); i = int(np.argmin(dd)); 
+                    dd = np.where(m, dd, 1e9); ok_ = np.flatnonzero(dd < max(25, dd.min() + 6)); a = ok_[0]; b = next((q for q in range(a, len(dd)) if q + 1 >= len(dd) or dd[q + 1] > max(25, dd.min() + 6)), a); i = a + int(np.argmin(dd[a:b + 1]))
                     if dd[i] > 45: continue
                     a = max(0, i - 1); b = min(len(P) - 1, i + 1); v = P[b] - P[a]; L2 = v @ v; u = np.clip((np.array([x, z]) - P[a]) @ v / max(L2, 1e-9), 0, 1); q = P[a] + v * u
                     ss = s[a] + u * (s[b] - s[a]); lat = float((np.array([x, z]) - q) @ RIGHT(v / np.sqrt(L2 + 1e-9)))

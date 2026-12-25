@@ -67,7 +67,7 @@ export function draw(g, lv, X, Y, theme, tiles) {
 export function createRaster(base, makeCanvas) {
   const src = new Map(), MAX = 90;
   const get = (p) => { let e = src.get(p); if (e) { src.delete(p); src.set(p, e); return e; }
-    e = fetch(base + p).then(async r => { if (!r.ok || (r.headers.get('content-type') || '').includes('text/html')) return null; const b = await r.arrayBuffer(), u = new Uint8Array(b, 0, Math.min(2, b.byteLength)); return decode(u[0] === 0x1f && u[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); }).catch((err) => { console.warn("map tile", p, err); src.delete(p); return null; });
+    e = fetch(base + p).then(async r => { if (!r.ok || (r.headers.get('content-type') || '').includes('text/html')) return null; const b = await r.arrayBuffer(), u = new Uint8Array(b, 0, Math.min(2, b.byteLength)); return decode(u[0] === 0x1f && u[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); }).catch(() => { src.delete(p); return null; });
     src.set(p, e); if (src.size > MAX) src.delete(src.keys().next().value); return e; };
   return async (lv, X, Y, theme) => { const tiles = await Promise.all(sources(lv, X, Y).map(get)), c = makeCanvas(PX, PX); draw(c.getContext('2d', { alpha: false }), lv, X, Y, theme, tiles); return c; };
 }

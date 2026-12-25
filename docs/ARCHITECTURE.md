@@ -81,7 +81,7 @@ Instancing and merging, not many meshes. Heavy CPU work goes in a Web Worker (`n
 
 ## Working together
 
-* The dev server is **already running** at http://127.0.0.1:5173 (no HMR; every page load gets the current files). Don't start or kill servers.
+* The dev server runs at http://127.0.0.1:5173 (no HMR; every page load gets the current files, including new public/data). If it is down (container restart), run `tools/serve.sh`; never kill it.
 * Look at your work: `node tools/shot.mjs --name <you> --only sky,ground,<yours> --cam "x,y,z,yaw,pitch" [--cam ...] [--time 21] [--weather rain] [--q high]`, then Read `.shots/<name>_0.png`. It is a software renderer shared by about 20 agents on 4 cores: use `--only`, keep to 960x540 or smaller, batch several `--cam`s in one run, and run it when you have something to judge. fps numbers there mean nothing; watch `calls` and `tris`.
 * Judge images hard against what the real place looks like. Iterate until a Torontonian would recognise it and a stranger would call it realistic. Fix what is wrong, not just what is easy.
 * Only write inside your own directories (`src/modules/<yours>`, `pipeline/build_<yours>.py`, `public/data/<yours>`, `public/models/<yours>`). Others are editing at the same time. **No git commands that change state**: the lead commits. New npm package? `flock /tmp/claude-0/s/782012760130/scratchpad/npm.lock npm i <pkg> --legacy-peer-deps`, and only if it earns its weight.

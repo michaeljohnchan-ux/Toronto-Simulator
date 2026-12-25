@@ -184,3 +184,69 @@ def fit(px, V):
 def split_uv(fv, fu, uv):
     """quads with separate uv index -> (src vertex, uv, tris)"""
     q = np.asarray(fv).reshape(-1, 4).astype(np.int64); u = np.asarray(fu).reshape(-1, 4).astype(np.int64); un, inv = np.unique(q * (1 << 20) + u, return_inverse=True); return un >> 20, np.asarray(uv).reshape(-1, 2)[un & ((1 << 20) - 1)].astype(float), q2t(inv.reshape(-1, 4))
+
+# ---------------------------------------------------------------- wardrobe
+sys.path.insert(0, str(WORK.parent / "py"))         # numba, meshoptimizer, embreex, trimesh (pip install --target)
+import numba as nb
+from scipy import ndimage as nd
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+STD = [(5399, 11998), (791, 881), (962, 5320)]      # head size reference verts (x, y, z)
+def std_scale(V): return np.array([abs(V[a, i] - V[b, i]) for i, (a, b) in enumerate(STD)])
+_ref = {}
+def refbody(sex):
+    if sex not in _ref: _ref[sex] = identity(("ref", sex, .5, (.2, .3, .5), .5, .5, .5, None, None, None, None, 0, 5, ""))
+    return _ref[sex]
+def comps(q, n):
+    G = coo_matrix((np.ones(q.size), (q.ravel(), np.roll(q, 1, 1).ravel())), (n, n)); return connected_components(G, False)[1]
+class Ray:
+    def __init__(s, P, F):
+        import trimesh; from trimesh.ray.ray_pyembree import RayMeshIntersector
+        s.m = trimesh.Trimesh(np.asarray(P, float), np.asarray(F), process=False); s.r = RayMeshIntersector(s.m)
+    def first(s, o, d):          # distance to first hit (inf = none)
+        i, r, loc = s.r.intersects_id(o, d, multiple_hits=False, return_locations=True); t = np.full(len(o), np.inf); t[r] = np.linalg.norm(loc - o[r], axis=1); return t
+def hemi(n):
+    k = np.arange(n) + .5; ph = np.pi * (1 + 5 ** .5) * k; z = np.sqrt(1 - k / n); r = np.sqrt(1 - z * z); return np.stack([r * np.cos(ph), r * np.sin(ph), z], 1)      # cosine weighted
+def frames(N):
+    a = np.where(np.abs(N[:, :1]) > .7, [[0., 1, 0]], [[1., 0, 0]]); t = np.cross(a, N); t /= np.linalg.norm(t, axis=1, keepdims=True); return t, np.cross(N, t)
+def occlusion(ray, P, N, n=40, far=.5, cone=1.):
+    t, b = frames(N); H = hemi(n); H = H[H[:, 2] > 1 - cone] if cone < 1 else H; D = (t[:, None] * H[None, :, :1] + b[:, None] * H[None, :, 1:2] + N[:, None] * H[None, :, 2:]).reshape(-1, 3)
+    return ray.first(np.repeat(P + N * 4e-4, len(H), 0), D).reshape(len(P), len(H))
+def body_faces(V=None): return q2t(FV[FV.max(1) < NBODY])
+
+class Item:
+    """refs/w/off per final (uv-split) vertex; uv in source texture space, v up; slot per vertex; F tris"""
+    def __init__(s, name, kind, sex=1): s.name, s.kind, s.sex, s.slots, s.flags = name, kind, sex, {}, 0
+def from_mh(name, kind, src, sex, cat="outfits", keep=None, slots=None, island=False):
+    """keep(ctx)->face mask; slots: list of (slot id, fn(ctx)->face mask) applied in order. ctx has comp ids sorted by size, ref positions etc."""
+    it = item(cat, src); px = pack(it["file"]); V = refbody(sex); Q = fit(px, V); q = px["faceVerts"].reshape(-1, 4).astype(np.int64); fu = px["faceUVs"].reshape(-1, 4).astype(np.int64); uv = px["uvs"].reshape(-1, 2).astype(float)
+    lab = comps(q, len(Q))[q[:, 0]]; isl = comps(fu, len(uv))[fu[:, 0]]; order = np.argsort(-np.bincount(lab)); rank = np.empty(len(order), int); rank[order] = range(len(order))
+    c = dict(comp=rank[lab], isl=isl, cen=Q[q].mean(1), uvc=uv[fu].mean(1), q=q, Q=Q, uv=uv, fu=fu); c["islc"] = np.stack([np.bincount(isl, c["uvc"][:, k]) / np.maximum(np.bincount(isl), 1) for k in (0, 1)], 1)[isl]
+    fs = np.zeros(len(q), int)
+    for sl, fn in slots or []: fs[fn(c)] = sl
+    k = keep(c) if keep else np.ones(len(q), bool); q, fu, fs = q[k], fu[k], fs[k]
+    un, inv = np.unique(q * (1 << 34) + fu * 16 + fs[:, None], return_inverse=True); src_v = (un >> 34).astype(int); ui = ((un >> 4) & ((1 << 30) - 1)).astype(int)
+    r = Item(name, kind, sex); r.refs = px["refs"].reshape(-1, 3)[src_v].astype(int); r.w = px["weights"].reshape(-1, 3)[src_v].astype(float)
+    S = np.array([(abs(V[t[0], i] - V[t[1], i]) / t[2] if t else .1) for i, t in enumerate(px["meta"]["scale"])]); r.off = px["offsets"].reshape(-1, 3)[src_v] * S / std_scale(V)
+    r.uv = uv[ui]; r.slot = (un & 15).astype(int); r.F = q2t(inv.reshape(-1, 4)); r.tex = it["material"]["diffuse"]; r.nrm = it["material"].get("normal"); Nq = normals(Q, q2t(px["faceVerts"])); r.N = Nq[src_v]; r.srcv = src_v
+    r.dbl = it["material"].get("doubleSided", False); return r
+def pos(it, V): return (V[it.refs] * it.w[..., None]).sum(1) + it.off * std_scale(V)
+def bind(name, kind, sex, P, F, uv, slot, region="body", N=None):
+    """attach free geometry (modelled around refbody(sex)) to the nearest body / helper surface"""
+    import trimesh
+    V = refbody(sex); f = {"body": body_faces(), "tights": q2t(GR["helper-tights"]), "skirt": np.concatenate([q2t(GR["helper-tights"]), q2t(GR["helper-skirt"])]), "skirtonly": q2t(GR["helper-skirt"])}[region]
+    if region == "body" and kind in ("hair", "head"): f = f[V[f].mean(1)[:, 1] > joint(V, "neck01____head")[1]]
+    m = trimesh.Trimesh(V, f, process=False); cp, _, ti = trimesh.proximity.closest_point(m, P); t = V[f[ti]]; b = trimesh.triangles.points_to_barycentric(t, cp)
+    r = Item(name, kind, sex); r.refs = f[ti].astype(int); r.w = np.clip(np.nan_to_num(b, nan=1 / 3), 0, 1); r.w /= r.w.sum(1, keepdims=True); r.off = (P - (V[r.refs] * r.w[..., None]).sum(1)) / std_scale(V)
+    r.uv, r.F, r.slot = np.asarray(uv, float), np.asarray(F), np.full(len(P), slot) if np.isscalar(slot) else slot; r.N = normals(P, r.F) if N is None else N; r.tex = r.nrm = None; r.dbl = False; return r
+def merge(name, kind, items):
+    r = Item(name, kind, items[0].sex); o = np.r_[0, np.cumsum([len(i.refs) for i in items])]
+    for k in ("refs", "w", "off", "uv", "slot", "N"): setattr(r, k, np.concatenate([getattr(i, k) for i in items]))
+    r.F = np.concatenate([i.F + a for i, a in zip(items, o)]); r.parts = [(i, a, b) for i, a, b in zip(items, o, o[1:])]; r.tex = items[0].tex; r.nrm = items[0].nrm; r.dbl = any(i.dbl for i in items); return r
+def groups():
+    g, d = None, {}
+    for l in open(os.environ.get("MH_BASE_OBJ", "/home/user/makehumancommunity/makehuman/makehuman/data/3dobjs/base.obj")):
+        if l.startswith("g "): g = l.split()[1]
+        elif l.startswith("f ") and "joint" not in g: d.setdefault(g, []).append([int(x.split("/")[0]) - 1 for x in l.split()[1:5]])
+    return {k: np.array(v) for k, v in d.items()}
+GR = groups()

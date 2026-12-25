@@ -84,7 +84,7 @@ export class Input {
     this.lookX = this.dx * k + tr * 1.9 * dt * zoom; this.lookY = -this.dy * k * inv + (this.is('lookU') - this.is('lookD')) * 1.2 * dt; this.dx = this.dy = 0;
     this.run = this.is('run') || t.run || p.run; this.jump = this.is('jump') || t.jump || p.up; this.crouch = this.is('crouch') || t.crouch || p.down;
     this.up = this.is('jump') || t.up || p.up; this.down = this.is('crouch') || this.is('down') || t.down || p.down; this.horn = this.is('horn') || t.horn || p.horn; this.zoom = this.zoomBtn || this.is('zoom') || p.zoom;
-    this.steer = clamp(r + tr + p.x + (t.steer ?? t.x), -1, 1); this.throttle = clamp(Math.max(f > 0 ? 1 : 0, p.throttle, t.throttle, t.steer == null ? t.y : 0)); this.brake = clamp(Math.max(f < 0 ? 1 : 0, p.brake, t.brake, t.steer == null ? -t.y : 0)); this.hand = this.is('jump') || t.jump || p.hand;
+    this.steer = clamp(r + tr + p.x + (t.steer ?? t.x), -1, 1); this.throttle = clamp(Math.max(f > 0 ? 1 : 0, p.throttle, t.throttle, t.steer == null || t.y > 0.6 ? t.y : 0)); this.brake = clamp(Math.max(f < 0 ? 1 : 0, p.brake, t.brake, t.steer == null || t.y < -0.8 ? -t.y : 0)); this.hand = this.is('jump') || t.jump || p.hand;
     this.moving = !!(this.mx || this.mz || this.up || this.down);
   }
   /** clear one-frame state */

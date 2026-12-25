@@ -1,7 +1,27 @@
 import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+// Vite snapshots public/ at startup and we ignore the big data folders in its watcher, so serve them straight from disk in dev.
+const livePublic = {
+  name: 'live-public',
+  configureServer(s) {
+    const root = path.resolve(s.config.publicDir), type = { json: 'application/json', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', wav: 'audio/wav', woff2: 'font/woff2' };
+    s.middlewares.use((q, r, next) => {
+      let u; try { u = decodeURIComponent((q.url || '').split('?')[0]); } catch { return next(); }
+      if (!/^\/(data|textures|models|audio|fonts)\//.test(u)) return next();
+      const f = path.join(root, path.normalize(u)); if (!f.startsWith(root + path.sep)) return next();
+      fs.stat(f, (e, st) => {
+        if (e || !st.isFile()) { r.statusCode = 404; return r.end(); }
+        r.setHeader('Content-Type', type[f.split('.').pop().toLowerCase()] || 'application/octet-stream'); r.setHeader('Content-Length', st.size); r.setHeader('Cache-Control', 'no-cache');
+        fs.createReadStream(f).on('error', () => r.destroy()).pipe(r);
+      });
+    });
+  },
+};
 export default defineConfig({
   base: './',
-  server: { port: 5173, strictPort: true, hmr: false, host: '127.0.0.1', watch: { ignored: ['**/public/data/**', '**/pipeline/**', '**/docs/**', '**/.shots/**'] } },
+  plugins: [livePublic],
+  server: { port: 5173, strictPort: true, hmr: false, host: '127.0.0.1', watch: { ignored: ['**/public/data/**', '**/public/textures/**', '**/public/models/**', '**/public/audio/**', '**/pipeline/**', '**/docs/**', '**/.shots/**'] } },
   optimizeDeps: { noDiscovery: true, include: ['three', 'postprocessing', 'n8ao', 'three-mesh-bvh', 'earcut'] },
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },

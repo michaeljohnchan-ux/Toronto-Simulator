@@ -80,9 +80,9 @@ export function spec(B) {
   }
   // storeys: ground floor height, then n-1 equal upper floors
   if (B.flags & 2 && !B.house && !S.shed) S.gf = Math.max(S.gf, 4.2); if (up) { S.gf = 0; S.lobby = 0; } S.up = up;
-  const g = B.g, Hh = H - g; if (Hh < 5 && S.gf) S.gf = 0; let fh0 = S.fh || 3.1; if (S.gf > 0 && Hh - S.gf < 2.4) S.gf = Hh < 6.6 ? Hh : S.gf;
+  S.p = B.house && H > 3 ? { 7: 0.75, 8: 0.7, 9: 0.55, 10: 0.35, 17: 0, 19: 0.2 }[st] : 0; const g = B.g + S.p, Hh = H - g; if (Hh < 5 && S.gf) S.gf = 0; let fh0 = S.fh || 3.1; if (S.gf > 0 && Hh - S.gf < 2.4) S.gf = Hh < 6.6 ? Hh : S.gf;
   const rest = Hh - S.gf; let n = rest > 1.8 ? Math.max(1, Math.round(rest / fh0)) : 0; if (B.fl > 1 && !S.shed) { const m = B.fl - (S.gf > 0 ? 1 : 0); if (m > 0 && rest / m > fh0 * 0.8 && rest / m < fh0 * 1.35) n = m; }
-  S.n = n; S.fh = n ? rest / n : Hh; if (S.kind === K.CURT || S.kind === K.CONDO) { } S.g = g;
+  S.n = n; S.fh = n ? rest / n : Hh; S.g = g;
   S.misc = S.frame + S.glass * 16; if (!S.win) S.win = wrect(S.bay, S.fh, S.w, S.h, S.sill); return B.spec = S;
 }
 export function wrect(bay, fh, w, h, sill) { const hw = Math.min(0.47, w / bay / 2), y0 = Math.min(0.55, sill / fh); return [0.5 - hw, y0, 0.5 + hw, Math.min(0.955, y0 + h / fh)]; }
