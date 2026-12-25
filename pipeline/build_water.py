@@ -3,7 +3,7 @@
   t_<tx>_<tz>.bin per tile: 2 m lake SDF (coastal tiles), elevated water mesh (rivers, ponds, pools), creek centrelines
   far.bin         one simplified city-wide mesh of elevated water for the view from the air
   index.json      which tiles exist, fountains
-Usage: python3 build_water.py [mask|tiles|far|all]"""
+Usage: python3 build_water.py [mask|tiles|boats|all]"""
 import json, sys, pickle, warnings
 from concurrent.futures import ProcessPoolExecutor
 import cv2, shapely
@@ -250,7 +250,34 @@ def tiles(o):
         if c == "fountain": g = wkb_to_local([g])[0]; p = g.centroid; fo.append([round(p.x, 1), round(p.y, 1), round(float(np.sqrt(max(g.area, 1) / np.pi)), 1), (n or {}).get("primary")])
     json.dump(dict(tiles=idx, fountains=fo), open(OUT / "index.json", "w"), separators=(",", ":")); print("tiles", len(idx), "far verts", len(V), "tris", len(I) // 3)
 
+def boats(o):
+    """moored boats where the lidar saw them: compact blobs standing on lake water that are not piers"""
+    t = overture("land_use", columns=["class", "geometry"]); m = [i for i, c in enumerate(t["class"].to_pylist()) if c == "marina"]; box = [shapely.box(*wkb_to_local([t["geometry"][i].as_py()])[0].bounds).buffer(140) for i in m]
+    box += [shapely.box(-1500, 850, -1000, 1330), shapely.box(-700, 560, 1100, 900 - 200), shapely.box(2150, 1150, 2700, 1650)]
+    t = overture("infrastructure", columns=["class", "geometry"]); pr = [wkb_to_local([g])[0] for c, g in zip(t["class"].to_pylist(), t["geometry"].to_pylist()) if c in ("pier", "quay", "breakwater")]; pr = [p if p.area > 0 else p.buffer(1.0) for p in pr]; lk = shapely.STRtree(o["LK"]); out = []; seen = set()
+    for a in shapely.get_parts(shapely.union_all(box)):
+        x0, z0, x1, z1 = [int(v) for v in a.bounds]; x0, z0, x1, z1 = max(x0, TX0 * TILE), max(z0, TZ0 * TILE), min(x1, (TX1 + 1) * TILE), min(z1, (TZ1 + 1) * TILE); D = raster("dsm", x0, z0, x1, z1); w = np.zeros(D.shape, np.uint8); clip = shapely.box(x0, z0, x1, z1)
+        for i in lk.query(clip): fill(w, polys(shapely.intersection(o["LK"][i], clip)), x0, z0, 1.0)
+        w = cv2.erode(w, np.ones((3, 3), np.uint8)); p = np.zeros(D.shape, np.uint8)
+        for q in pr:
+            if q.intersects(clip): fill(p, polys(shapely.intersection(shapely.make_valid(q), clip)), x0, z0, 1.0)
+        D = np.nan_to_num(D, nan=0); base = nd.percentile_filter(np.where(w > 0, D, 0), 20, 15); H = D - base; b = (w > 0) & (p == 0) & (H > .75) & (H < 22); lab, n = nd.label(b); obj = nd.find_objects(lab)
+        for k, s in enumerate(obj):
+            j, i = np.nonzero(lab[s] == k + 1); c = len(j)
+            if c < 9 or c > 260: continue
+            (cx, cy), (rw, rh), ang = cv2.minAreaRect(np.column_stack([i, j]).astype(np.float32)); L, W = max(rw, rh) + 1, min(rw, rh) + 1; th = np.radians(ang if rw >= rh else ang + 90); h = H[s][j, i]
+            if L < 4.5 or W < 1.6: continue
+            nb = max(1, int(round(W / 3.6))) if W > 6 else 1; na = max(1, int(round(L / 12))) if L > 19 else 1      # rafts of boats lying side by side
+            if nb > 1 and L / nb < 1.2: continue
+            for r in range(nb):
+                for q in range(na):
+                    oa, ob = ((q + .5) / na - .5) * L, ((r + .5) / nb - .5) * W; x, z = x0 + s[1].start + cx + .5 + np.cos(th) * oa - np.sin(th) * ob, z0 + s[0].start + cy + .5 + np.sin(th) * oa + np.cos(th) * ob; l = min(L / na * .95, 17)
+                    out.append((x, z, th + (np.pi if (int(x * 7) & 1) else 0), l, 1 if np.percentile(h, 97) > 5 or (int(x * 13 + z * 5) % 10 < 6 and l > 6.5) else 0))
+    A = np.array(out); write_gz(OUT / "boats.bin", pack_arrays({}, dict(x=A[:, 0].astype(np.float32), z=A[:, 1].astype(np.float32), yaw=A[:, 2].astype(np.float32), len=A[:, 3].astype(np.float32), sail=A[:, 4].astype(np.uint8)))); print("boats", len(A), "sail", int(A[:, 4].sum()), np.percentile(A[:, 3], [10, 50, 90]))
+    for n, b in dict(rcyc=(1265, 1843, 1733, 2350), island=(-73, 1831, 181, 2359), nat=(-1405, 951, -1048, 1279), outer=(4533, -462, 5280, 521), qw=(-649, 633, -356, 793)).items(): print(n, ((A[:, 0] > b[0]) & (A[:, 0] < b[2]) & (A[:, 1] > b[1]) & (A[:, 1] < b[3])).sum())
+
 if __name__ == "__main__":
     w = sys.argv[1] if len(sys.argv) > 1 else "all"; OUT.mkdir(parents=True, exist_ok=True); o = prep()
     if w in ("mask", "all"): mask(o)
     if w in ("tiles", "all"): tiles(o)
+    if w in ("boats", "all"): boats(o)

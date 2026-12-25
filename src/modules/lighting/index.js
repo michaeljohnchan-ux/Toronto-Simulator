@@ -66,7 +66,7 @@ export default async function create(ctx) {
         float lit=mix(1.,clamp(1.-(tsF.i.z-gy)/max(Ho,4.),0.,1.),sf),gl=mix(1.,mix(.3,1.,smoothstep(3.,-3.,tsF.i.z-gy)),sf); vec3 bnc=uTs[3].rgb+uTs[25].rgb*(.12+.88*lit);
         #if defined( RE_IndirectDiffuse )
           irradiance*=(1.-wG)*vis+wG*gl; irradiance+=bnc*(1.-wG)*(1.-vis);
-          if(tsNight){ vec3 lf=uTs[26].rgb*tsF.lamp.x+uTs[27].rgb*tsF.lamp.y; float far=clamp((length(tsRel)-uTs[26].w)*uTs[27].w,0.,1.),hy=max(0.,tsW.y-gy); lf*=exp(-hy*.09)*mix(.32,1.,clamp(N.y,0.,1.))*sf; irradiance+=lf*far+lf*.05; }
+          if(tsNight){ vec3 lf=uTs[26].rgb*tsF.lamp.x+uTs[27].rgb*tsF.lamp.y; float far=clamp((length(tsRel)-uTs[26].w)*uTs[27].w,0.,1.),hy=max(0.,tsW.y-gy); lf*=exp(-hy*.09)*mix(.32,1.,clamp(N.y,0.,1.))*sf; irradiance+=lf*max(far,.14); }
         #endif
         #if defined( RE_IndirectSpecular ) && defined( STANDARD )
           vec3 Rw=(vec4(reflect(-geometryViewDir,normal),0.)*viewMatrix).xyz; vec2 r2=Rw.xz*Rw.xz; float rh=r2.x+r2.y+1e-5,vd=((Rw.x>0.?tsV.x:tsV.y)*r2.x+(Rw.z>0.?tsV.z:tsV.w)*r2.y)/rh,te=sqrt(max(1./max(vd,.004)-1.,0.)),tr=Rw.y/sqrt(rh),sp=mix(1.,smoothstep(te*(.75-.5*material.roughness)-.04-.3*material.roughness,te*(1.15+.6*material.roughness)+.06+.2*material.roughness,tr),sf*step(.01,te));

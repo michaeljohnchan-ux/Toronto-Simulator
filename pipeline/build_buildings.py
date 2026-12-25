@@ -266,6 +266,8 @@ def finish(b, rec, r, g, party, year, stats):
     out = []; tot = sum(max(0.1, v["z1"] - v["z0"]) for v in vs[:1]); st0 = ST.STOREY[s]; pitch0 = ST.roof_colour(b, s, True, r, g2); flat0 = ST.roof_colour(b, s, False, r, g2)
     for k, v in enumerate(vs):
         p = F.back(v["poly"]); h, rh = v["z1"] - base, v["rh"]; mn = max(0.0, v["z0"] - base); t = v["t"] if rh > 0.45 else 0; sty, w, f = s, wall, flags; bx = v["poly"].bounds; du, dv = bx[2] - bx[0], bx[3] - bx[1]
+        if k and h - mn < 0.3: continue
+        if h - mn < 0.3: h, rh, t = mn + 2.4, 0.0, 0
         rt, rd = (0, F.th) if not t else (1, F.th) if t == 1 else (1, F.th + np.pi / 2) if t == 2 else ((3 if min(du, dv) / max(du, dv) > 0.87 else 2), F.th + (0 if du >= dv else np.pi / 2)) if t == 3 else (6, F.th + {4: -np.pi / 2, 5: np.pi / 2, 6: np.pi, 7: 0.0}[t])
         if rt and b["rshape"] in ("dome", "round", "mansard", "gambrel", "onion"): rt = {"dome": 5, "onion": 5, "round": 8, "mansard": 4, "gambrel": 7}[b["rshape"]]
         if k and mn > 0.5: f = (f | 1) & ~(2 | 32 | 64)

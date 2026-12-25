@@ -58,8 +58,8 @@ vec3 room(vec3 o,vec3 d,float dist){                       // o on the glass, d 
   vec2 q=vec2((p.x*mir/W+1.)*.5,p.y/H); float zz=clamp(-p.z/D,0.,1.);
   if(uHasIn>.5){ vec2 a,b,uv; if(t==tz){ a=vec2(0.,0.); b=vec2(.5,.5625); uv=vec2(q.x,1.-q.y); } else if(t==tx){ bool lf=p.x*mir<0.; a=lf?vec2(.5,0.):vec2(.5,.5); b=vec2(.5,.5); uv=vec2(lf?1.-zz:zz,1.-q.y); if(lf) uv.x=1.-zz; } else if(d.y<0.){ a=vec2(0.,.5625); b=vec2(.25,.4375); uv=vec2(q.x,zz); } else { a=vec2(.25,.5625); b=vec2(.25,.4375); uv=vec2(q.x,zz); }
     uv=clamp(uv,.006,.994); c=textureLod(uIn,vec3(a+uv*b,L),clamp(log2(dist*.09),0.,5.)).rgb; c*=c*1.0;
-    vec2 e=vec2(.001,0.); float t2=(-D*.42-o.z)*id.z; if(t2<t&&t2>0.){ vec3 r=o+d*t2; vec2 v=vec2((r.x*mir/W+1.)*.5,1.-r.y/2.4); if(v.y>0.){ vec4 k=textureLod(uCut,vec3(v.x,.625+v.y*.375,L),clamp(log2(dist*.12),0.,4.)); c=mix(c,k.rgb*k.rgb,smoothstep(.3,.7,k.a)); } }
-    float t1=(-.55-o.z)*id.z; if(t1<t&&t1>0.&&abs(o.x+d.x*t1-vC.z)>vC.w*.5+.1){ vec3 r=o+d*t1; vec2 v=vec2((r.x*mir/W+1.)*.5,1.-r.y/2.4); if(v.y>0.){ vec4 k=textureLod(uCut,vec3(v.x,v.y*.625,L),clamp(log2(dist*.1),0.,4.)); c=mix(c,k.rgb*k.rgb*1.1,smoothstep(.3,.7,k.a)); } }
+    vec2 e=vec2(.001,0.); float t2=(-D*.42-o.z)*id.z; if(t2<t&&t2>0.){ vec3 r=o+d*t2; vec2 v=vec2((r.x*mir/W+1.)*.5,1.-r.y/2.4); if(v.y>0.){ vec4 k=textureLod(uCut,vec3(v.x,.625+v.y*.375,L),clamp(log2(dist*.12),0.,4.)); c=mix(c,k.rgb*k.rgb/max(k.a*k.a,.04),smoothstep(.3,.7,k.a)); } }
+    float t1=(-.55-o.z)*id.z; if(t1<t&&t1>0.&&abs(o.x+d.x*t1-vC.z)>vC.w*.5+.1){ vec3 r=o+d*t1; vec2 v=vec2((r.x*mir/W+1.)*.5,1.-r.y/2.4); if(v.y>0.){ vec4 k=textureLod(uCut,vec3(v.x,v.y*.625,L),clamp(log2(dist*.1),0.,4.)); c=mix(c,k.rgb*k.rgb/max(k.a*k.a,.04)*1.1,smoothstep(.3,.7,k.a)); } }
   } else { vec3 w0=mix(vec3(.62,.5,.36),vec3(.7,.72,.72),sh(vec2(L,3.))); if(t==ty) c=d.y<0.?vec3(.22,.16,.11):vec3(.75)+3.*step(.86,fract(p.x*.8))*step(.5,fract(p.z*.6)); else { float s0=t==tz?p.x:p.z; vec2 g=vec2(s0*7.,p.y*2.8); float sf=step(.18,fract(g.y))*step(p.y,2.1); c=mix(w0,vec3(sh(floor(g)+vE.y),sh(floor(g)+5.+vE.y),sh(floor(g)+9.))*.6+.08,sf*.85); c*=.5+.5*p.y/H; } c*=.55; }
   return c*mix(1.12,.8,zz);
 }

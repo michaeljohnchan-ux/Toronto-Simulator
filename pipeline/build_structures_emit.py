@@ -33,7 +33,7 @@ class Tiles(dict):
 
 
 def main():
-    S = pickle.load(open(RAW / "structures_stage1.pkl", "rb")); g_ = S; runs, I, P, Y, E, O = g_["runs"], g_["I"], g_["P"], g_["Y"], g_["E"], g_["O"]; kind, base, Tn, N_, ext, edge, ye, gmin, keep, W, joint, ends, sg, holes, dest = (g_[k] for k in ("kind", "base", "Tn", "N", "ext", "edge", "ye", "gmin", "keep", "W", "joint", "ends", "sg", "holes", "dest"))
+    S = pickle.load(open(RAW / "structures_stage1.pkl", "rb")); S.update({k: np.nan_to_num(S[k]) for k in ("Y", "ye", "g", "gmin", "ext", "Tn", "N")}); g_ = S; runs, I, P, Y, E, O = g_["runs"], g_["I"], g_["P"], g_["Y"], g_["E"], g_["O"]; kind, base, Tn, N_, ext, edge, ye, gmin, keep, W, joint, ends, sg, holes, dest = (g_[k] for k in ("kind", "base", "Tn", "N", "ext", "edge", "ye", "gmin", "keep", "W", "joint", "ends", "sg", "holes", "dest"))
     gc_ = g_["g"]; nr = len(runs); T = Tiles(); names = defaultdict(dict); tick("stage 1", nr)
     ang = np.arctan2(Tn[:, 1], Tn[:, 0])
     # ------------------------------------------------------------ strips
@@ -275,13 +275,14 @@ def main():
             m = np.concatenate([np.arange(I[i], I[i + 1]) for i in ii if c.intersects(shapely.LineString(P[I[i]:I[i + 1]]))]); m = m[E[m]]; q = P[m]
             if len(q) < 4: continue
             u = np.linalg.svd(q - q.mean(0), full_matrices=False)[2][0]; v = np.array([-u[1], u[0]]); t = (q - q.mean(0)) @ u; L, Rr = t.min(), t.max()
-            if Rr - L < 14: continue
+            if Rr - L < 14 or kd == 15 and Rr - L > 130: continue
             pl, pr = P[m] - N_[m] * ext[m, :1], P[m] + N_[m] * ext[m, 1:]; al = np.r_[(pl - q.mean(0)) @ v, (pr - q.mean(0)) @ v]; tt = np.r_[t, t]; o = np.argsort(tt); tt, al = tt[o], al[o]; st = np.arange(L, Rr + .1, 4.0); rec = []
             for x in st:
                 w = np.abs(tt - x) < 9
                 if not w.any(): continue
                 lo, hi = al[w].min(), al[w].max(); k = np.argsort(np.abs(t - x))[:3]; cc = q.mean(0) + u * x + v * (lo + hi) / 2; rec.append((cc[0], cc[1], float(np.mean(Y[m][k])), (hi - lo) / 2))
             rec = np.array(rec)
+            if kd in (11, 14, 15, 19): rec[:, 3] = np.minimum(rec[:, 3], 2.4)
             for z in range(3): rec[1:-1] = (rec[:-2] + 2 * rec[1:-1] + rec[2:]) / 4
             gg = sample(rec[:, :2], lambda *b: np.nan_to_num(raster("dtm", *b))); sp["k"].append(kd); sp["n"].append(len(rec)); sp["x"] += list(rec[:, 0]); sp["z"] += list(rec[:, 1]); sp["y"] += list(rec[:, 2]); sp["w"] += list(rec[:, 3]); sp["g"] += list(gg)
             print("  special", [a for a, b in KIND.items() if b == kd][0], "len", int(Rr - L), "half width %.1f" % rec[:, 3].mean(), "at", rec[len(rec) // 2, :2].astype(int), "y %.1f" % rec[:, 2].mean(), "min ground %.1f" % gg.min())

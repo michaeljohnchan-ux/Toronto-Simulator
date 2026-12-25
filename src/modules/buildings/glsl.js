@@ -20,6 +20,7 @@ const vec3 bDoorC[9] = vec3[](${[0x76201e, 0x223a2e, 0x1c2a4a, 0x181819, 0x8e623
 // ---- surface state (written by bSurface / bFacade)
 vec3 gAlb, gN, gEmit, gRefl; float gRough, gMetal, gAo, gGlass, gF0, gShade, gLodW;
 // ---- inputs
+vec3 bGT, bGR, bFC, bLamp = vec3(1., .86, .66); float bGF, bRat = -1., bHw = .032;
 vec3 bP, bNg, bT, bB, bV; vec2 bUv, bC, bCS, bFw, bPx; vec4 bWr; int bK, bLy, bFl; float bSd; vec3 bTint; int bFrI, bGlI;
 
 float bh(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return float(x) * 2.3283064e-10; }
@@ -41,8 +42,8 @@ void bWall(int ly, vec2 uv, vec3 tint, float k) {
   vec3 r = c.rgb * bLay[ly].xyz; r = mix(vec3(dot(r, vec3(.333))), r, .55); if (ly < 3) { float l = dot(tint, vec3(.3, .55, .15)); tint = mix(vec3(l), tint, .66) * vec3(1., .985, .93); } gAlb = tint * clamp(r, 0., 2.6); gRough = c.a; gMetal = n.a * step(9.5, float(ly)) * step(float(ly), 11.5) * .55; gAo = mix(1., n.b, .9); bNt = vec3((n.xy * 2. - 1.) * k, 1.);
 }
 float bLit(vec2 room, float ratio) { return step(1. - ratio, bh3(room, bSd + 11.)); }
-float bHomeRatio() { float h = bOpt.w; return h < 5. ? .07 : h < 8. ? .28 : h < 17. ? .16 : h < 22.6 ? .36 : h < 23.6 ? .25 : .13; }
-float bOfficeRatio() { float h = bOpt.w; return h < 5. ? .1 : h < 7.5 ? .3 : h < 18.5 ? .8 : h < 20. ? .5 : h < 23. ? .3 : .17; }
+float bHomeRatio() { float h = bOpt.w; return h < 5. ? .07 : h < 8. ? .28 : h < 17. ? .16 : h < 22.6 ? .32 : h < 23.6 ? .25 : .13; }
+float bOfficeRatio() { float h = bOpt.w; if (bRat >= 0.) return bRat * (h < 5. ? .3 : h < 7.5 ? .8 : h < 18.5 ? 1.6 : h < 23. ? 1. : .5); return h < 5. ? .1 : h < 7.5 ? .3 : h < 18.5 ? .8 : h < 20. ? .5 : h < 23. ? .3 : .17; }
 vec3 bWarm(float r) { return r < .55 ? vec3(1., .69, .38) : r < .8 ? vec3(1., .8, .56) : r < .93 ? vec3(1., .93, .82) : vec3(.72, .84, 1.); }
 
 /** interior mapping. p = point on glass in the room (m), d = view ray (x right, y up, z inwards), sz = room size, id = room id. returns reflective albedo in rgb, light level in a (applied by caller) */
@@ -84,15 +85,15 @@ vec4 bTrace(vec3 ro, vec3 rd, float yg) {
 `;
 
 export const SURFACE = /* glsl */`
-float mode2(int K) { return K == K_SHOP || K == K_LOBBY ? .5 : .26; }
+float mode2(int K) { return K == K_SHOP || K == K_LOBBY ? .22 : .24; }
 /** glass seen from outside at tangent-space point q (metres inside a pane rect ws), tint index and interior mode. px = metres per pixel */
 void bGlassAt(vec2 q, vec2 ws, vec2 pane, vec3 vt, float px, vec3 room, vec3 rp, float rid, int mode, float lit, vec3 lampC, float blind, vec3 blindC, float lod) {
-  vec3 tr = bGlassT[bGlI]; float h1 = bh3(pane, bSd + 3.), h2 = bh3(pane, bSd + 17.); vec2 tilt = (vec2(h1, h2) - .5) * (mode == 1 ? .03 : .034) + (q / max(ws, vec2(.1)) - .5) * vec2(.006, .009); tilt += (vec2(bnoise(q * 1.1 + pane * 7.), bnoise(q * 1.1 + pane * 7. + 31.)) - .5) * .016; tilt *= 1. - .4 * lod; bNt = vec3(tilt, 1.);
+  vec3 tr = bGT; float h1 = bh3(pane, bSd + 3.), h2 = bh3(pane, bSd + 17.); vec2 tilt = (vec2(h1, h2) - .5) * (mode == 1 ? .03 : .034) + (q / max(ws, vec2(.1)) - .5) * vec2(.006, .009); tilt += (vec2(bnoise(q * 1.1 + pane * 7.), bnoise(q * 1.1 + pane * 7. + 31.)) - .5) * .016; tilt *= 1. - .4 * lod; bNt = vec3(tilt, 1.);
   vec3 c; float lv; vec3 em = vec3(0.); float day = .4;
-  if (blind > .5) { c = blindC; lv = .55; em = blindC * lampC * .34 * lit; }
+  if (blind > .5) { c = blindC; lv = .55; day *= mix(.62, .3, uNight); em = blindC * lampC * .34 * lit; }
   else if (bOpt.x > .5 && lod < .98) { vec3 d = normalize(vec3(vt.xy, max(-vt.z, .12))); vec4 r = bRoom(rp, d, room, rid, mode, lit, px); vec3 avg = mode == 2 ? vec3(.4, .36, .32) : vec3(.36, .34, .31); c = mix(r.rgb, avg, lod); lv = mix(r.a, .5, lod) ; em = mix(c, vec3(.5), .45) * lampC * lit * mix(min(r.a, 5.), .8, lod) * .62; day *= clamp(lv, .1, .9); }
   else { c = vec3(.3, .28, .25); lv = .3; day = .1; em = c * lampC * lit * .7; }
-  gAlb = c * tr * day; gEmit += em * mix(tr, vec3(.85), .7); gRough = .05; gMetal = 0.; gGlass = 1.; gF0 = bGlassF[bGlI]; gRefl = bGlassR[bGlI]; gAo = 1.;
+  gAlb = c * tr * day; gEmit += em * mix(tr, vec3(.85), .7); gRough = .05; gMetal = 0.; gGlass = 1.; gF0 = bGF; gRefl = bGR; gAo = 1.;
 }
 void bFrame(vec3 col, float m) { gAlb = mix(gAlb, col, m); gRough = mix(gRough, .42, m); gGlass *= 1. - m; gEmit *= 1. - m; gMetal *= 1. - m; bNt = mix(bNt, vec3(0, 0, 1), m); }
 void bWallWeather(float ground) {   // large-scale tone, water streaks, ground splash
@@ -102,12 +103,12 @@ void bWallWeather(float ground) {   // large-scale tone, water streaks, ground s
 /** analytic average of a facade whose cells are too small to draw: same energy as the detailed branch, no noise */
 float gFar;
 void bFarWall(float lod) {
-  vec2 c = bC, cs = bCS, fw = max(bFw, vec2(1e-4)); vec4 r = bWr; int K = bK; bool home = (bFl & F_HOME) != 0; bool curt = K == K_CURT || K == K_CONDO || K == K_LOBBY || K == K_BALC || K == K_OPEN; vec3 frame = bFrameC[bFrI];
+  vec2 c = bC, cs = bCS, fw = max(bFw, vec2(1e-4)); vec4 r = bWr; int K = bK; bool home = (bFl & F_HOME) != 0; bool curt = K == K_CURT || K == K_CONDO || K == K_LOBBY || K == K_BALC || K == K_OPEN; vec3 frame = bFC;
   bWall(bLy, bUv, bTint, 1.); bWallWeather(1.); vec3 wA = gAlb; float wR = gRough; bNt = mix(bNt, vec3(0, 0, 1), lod);
-  float my = bcov(c.y, fw.y, r.y, r.w), mx = curt ? 1. - min(.35, 2. * .034 / cs.x) : bcov(c.x, fw.x, r.x, r.z); float dens = (bFl & F_SPARSE) != 0 ? .48 : 1.; vec3 tr = bGlassT[bGlI]; float f0 = bGlassF[bGlI], gl = mx * my * dens; vec3 dark = tr * vec3(.085, .085, .08), al = dark;
+  float my = bcov(c.y, fw.y, r.y, r.w), mx = curt ? 1. - min(.35, 2. * (K == K_CURT ? bHw : .034) / cs.x) : bcov(c.x, fw.x, r.x, r.z); float dens = (bFl & F_SPARSE) != 0 ? .48 : 1.; vec3 tr = bGT; float f0 = bGF, gl = mx * my * dens; vec3 dark = tr * vec3(.085, .085, .08), al = dark;
   // residual cell-to-cell variation at the scale of a few pixels keeps towers from going flat
   vec2 g = exp2(max(vec2(0.), ceil(log2(max(fw * 1.5, vec2(1e-3)))))), id = floor(c / g); float nn = max(1., g.x * g.y), hv = bh3(id, bSd + g.x + g.y * 3.);
-  if (home) al = mix(dark, vec3(.2, .19, .175), .2 + .25 * (hv - .5) / sqrt(nn)); else al = mix(dark, vec3(.17, .17, .165), .1 + .2 * (hv - .5) / sqrt(nn));
+  if (home) al = mix(dark, vec3(.17, .165, .155), .12 + .18 * (hv - .5) / sqrt(nn)); else al = mix(dark, vec3(.15, .15, .145), .06 + .12 * (hv - .5) / sqrt(nn));
   vec3 rest = wA;
   if (K == K_CURT) { if ((bFl & F_GLASSSPAN) != 0) { rest = tr * .16 + bTint * .05; gl = mx; al = mix(rest, al, my); } rest = mix(frame, rest, .6); if ((bFl & F_GLASSSPAN) == 0) rest = wA; al = mix(frame, al, mx); gl *= mix(1., 1., mx); }
   else if (K == K_CONDO) { vec2 og = vec2(g.x, 0.); float op = g.x < 1.5 ? step(.8, bh2(vec2(floor(c.x), bSd + 40.))) : .2; al = mix(al, frame * .9, op); gl = my * mx * (1. - op); al = mix(frame, al, mx); rest = bTint * .82; }
@@ -115,14 +116,14 @@ void bFarWall(float lod) {
   else if (K == K_LOUVRE) { gl = 0.; rest = bTint * .5; } else if (K == K_PARK || K == K_OPEN) { al = vec3(.03); f0 = 0.; } else if (K == K_SHOP) { al = vec3(.09); rest = bTint * .8; }
   else if (K == K_LANCET || K == K_LEADED) { al = vec3(.03); f0 = .05; }
   float mask = K == K_CURT && (bFl & F_GLASSSPAN) != 0 ? 1. : K == K_LOUVRE ? 0. : curt ? my : gl; if (!curt && dens == 1. && (bFl & F_SILL) != 0) { float sb = bcov(c.y, fw.y, max(0., r.y - .04), r.y) + .5 * bcov(c.y, fw.y, r.w, min(1., r.w + .05)); rest = mix(rest, mix(vec3(.5, .47, .4), bTint, .12), sb * mx * .8); }
-  gAlb = mix(rest, al, mask); gRough = mix(wR, .09, smoothstep(.08, .4, mask)); gGlass = min(1., mask * (f0 > 0. ? 1. : 0.)); gF0 = f0; gRefl = bGlassR[bGlI]; gMetal = 0.; gAo = K == K_BALC ? .82 : 1.; gShade = 1.;
+  gAlb = mix(rest, al, mask); gRough = mix(wR, .09, smoothstep(.08, .4, mask)); gGlass = min(1., mask * (f0 > 0. ? 1. : 0.)); gF0 = f0; gRefl = bGR; gMetal = 0.; gAo = K == K_BALC ? .82 : 1.; gShade = 1.;
   // night: expected light, plus noise that shrinks as cells merge
-  float ratio = K == K_SHOP ? .9 : K == K_LOBBY ? 1. : home ? bHomeRatio() : bOfficeRatio(), sig = sqrt(ratio * (1. - ratio) / nn); float lit = nn < 1.5 ? step(1. - ratio, bh3(floor(c), bSd + 31.)) : clamp(ratio + (hv - .5) * 3.4 * sig, 0., 1.); vec3 lamp = home ? mix(vec3(1., .77, .52), bWarm(bh3(id, bSd + 9.)), 1. / sqrt(nn)) : mix(vec3(1., .9, .74), vec3(.86, .94, 1.), step(.62, bh1(bSd * 3.))); float e = K == K_PARK ? .1 : K == K_LOUVRE || K == K_OPEN || K == K_LANCET ? 0. : mode2(K); gEmit = lamp * lit * e * mask * (K == K_CURT ? my : 1.) * mix(tr, vec3(.85), .7) * (nn < 1.5 ? .4 + .9 * bh3(floor(c), bSd + 47.) : .85); gN = vec3(0.); bNt = normalize(bNt + vec3((vec2(hv, bh3(id, bSd + 77.)) - .5) * .04 / sqrt(nn) * gGlass, 0.));
+  vec2 wid = curt && home ? floor(vec2(c.x * .5, c.y)) : floor(c); float ratio = K == K_SHOP ? .9 : K == K_LOBBY ? 1. : home ? bHomeRatio() : bOfficeRatio(), sig = sqrt(ratio * (1. - ratio) / nn); float lit = nn < 1.5 ? step(1. - ratio, bh3(wid, bSd + 31.)) : clamp(ratio + (hv - .5) * 3.4 * sig, 0., 1.); vec3 lamp = home ? mix(vec3(1., .77, .52), bWarm(bh3(id, bSd + 9.)), 1. / sqrt(nn)) : mix(bLamp, vec3(.86, .94, 1.), .2); float e = K == K_PARK ? .05 : K == K_LOUVRE || K == K_OPEN || K == K_LANCET ? 0. : mode2(K); gEmit = lamp * lit * e * mask * (curt && K != K_LOBBY ? bcov(c.y, fw.y, r.y + .07, r.w - .1) / max(my, .05) * (K == K_CURT ? my : 1.) * (home ? bcov(c.x / 2., fw.x / 2., .06, .94) : 1.) : 1.) * mix(tr, vec3(.85), .7) * (nn < 1.5 ? .4 + .9 * pow(bh3(wid, bSd + 47.), 2.) * 1.3 : .75); gN = vec3(0.); bNt = normalize(bNt + vec3((vec2(hv, bh3(id, bSd + 77.)) - .5) * .04 / sqrt(nn) * gGlass, 0.));
 }
 
 /** everything on a vertical wall */
 void bFacade() {
-  vec3 vt = vec3(dot(bV, bT), dot(bV, bB), dot(bV, bNg)); vec2 c = bC, cs = bCS, fw = max(bFw, vec2(1e-4)); vec2 id = floor(c), f = c - id; vec4 r = bWr; int K = bK; float px = max(max(bPx.x, bPx.y), 1e-4); bool home = (bFl & F_HOME) != 0; vec3 frame = bFrameC[bFrI];
+  vec3 vt = vec3(dot(bV, bT), dot(bV, bB), dot(bV, bNg)); vec2 c = bC, cs = bCS, fw = max(bFw, vec2(1e-4)); vec2 id = floor(c), f = c - id; vec4 r = bWr; int K = bK; float px = max(max(bPx.x, bPx.y), 1e-4); bool home = (bFl & F_HOME) != 0; vec3 frame = bFC;
   float lod = smoothstep(.22, .75, max(fw.x, fw.y)); gLodW = lod; float px2 = max(fw.x * cs.x, fw.y * cs.y);
   // ------- base wall
   if (K == K_SIDING) { bWall(bLy, bUv.yx * vec2(1., .5), bTint, .25); gAlb = mix(gAlb, bTint, .6); float p = .115, e = fract(bUv.y / p), w = clamp(bPx.y / p, 1e-3, 1.); float ln = bcov(bUv.y / p, w, 0., .12); gAlb *= 1. - .55 * ln; bNt.y += (1. - smoothstep(.15, .6, w)) * .22 * (e - .3); gRough = .55; gMetal = 0.; bWallWeather(1.); bNt = normalize(bNt); return; }
@@ -141,13 +142,13 @@ void bFacade() {
   gAlb = wA; gRough = wR; gMetal = wM; gAo = wO; bNt = wN;
   if (win < .004 && !curt) { bNt = normalize(bNt); return; }
   // ------- curtain-wall style cells: spandrel zone
-  float hwm = K == K_CURT ? .032 : K == K_CONDO || K == K_BALC ? .03 : .04, pxl = max(px, .002); bool vision = win > .5;
+  float hwm = K == K_CURT ? bHw : K == K_CONDO || K == K_BALC ? .03 : .04, pxl = max(px, .002); bool vision = win > .5;
   if (curt && K != K_BALC && K != K_OPEN) {
     float mull = min(f.x, 1. - f.x) * cs.x, ml = bcov(c.x + .5, fw.x, .5 - hwm / cs.x, .5 + hwm / cs.x);
     if (K == K_CONDO) { // slab edge + occasional opaque panels, operable sashes
       float col = bh2(vec2(id.x, bSd + 40.)); float op = step(.8, col); float slab = 1. - my; vec3 sl = bTint * .82 * (.9 + .2 * bnoise(bUv * .7)); if (!vision) { gAlb = sl; gRough = .8; gMetal = 0.; float dr = fract(bUv.y / cs.y) ; bNt = vec3(0, 0, 1); gAlb *= 1. - .25 * bnoise(vec2(bUv.x * 3., bUv.y * .05)); return; }
       if (op > .5) { gAlb = mix(frame, bTint, step(.93, col)) * .9; gRough = .4; gMetal = .1; bNt = vec3((bh3(id, 9.) - .5) * .01, 0., 1.); gAlb = mix(gAlb, frame * .8, ml); gAlb = mix(gAlb, sl, (1. - my)); return; } }
-    else if (!vision && win < .5) { if ((bFl & F_GLASSSPAN) != 0) { vec3 g = bGlassT[bGlI]; gAlb = g * .16 + bTint * .05; gRough = .07; gMetal = 0.; gGlass = 1.; gF0 = bGlassF[bGlI] * .9; gRefl = bGlassR[bGlI]; gAo = 1.; vec2 tl = (vec2(bh3(id, bSd), bh3(id, bSd + 1.)) - .5) * .03; bNt = vec3(tl, 1.); bFrame(frame * .9, max(ml, bline((f.y - r.y) * cs.y, .035, pxl) * (1. - lod))); }
+    else if (!vision && win < .5) { if ((bFl & F_GLASSSPAN) != 0) { vec3 g = bGT; gAlb = g * .16 + bTint * .05; gRough = .07; gMetal = 0.; gGlass = 1.; gF0 = bGF * .9; gRefl = bGR; gAo = 1.; vec2 tl = (vec2(bh3(id, bSd), bh3(id, bSd + 1.)) - .5) * .03; bNt = vec3(tl, 1.); bFrame(frame * .9, max(ml, bline((f.y - r.y) * cs.y, .035, pxl) * (1. - lod))); }
       else if (K == K_CURT) { float j = bcov(c.x + .5, fw.x, .5 - .008 / cs.x, .5 + .008 / cs.x); gAlb *= 1. - .5 * j; } bNt = normalize(bNt); return; } }
   // ------- parallax recess
   float dp = depth * (1. - smoothstep(depth * .5, depth * 2.5, px2)); vec2 k = vt.xy / max(-vt.z, .07); vec2 q = p + k * dp; vec3 sn = vec3(dot(uSunDir, bT), dot(uSunDir, bB), dot(uSunDir, bNg)); float hd = dp; vec3 rn = vec3(0, 0, 1); bool rev = false;
@@ -157,7 +158,7 @@ void bFacade() {
     if (rev) { gAlb = bTint * .8; gRough = .85; gAo = .55; bNt = vec3(0, 0, 1); gN = normalize(bT * rn.x + bB * rn.y + bNg * .02); if (K == K_BALC && rn.y < 0.) gAlb = vec3(.55); gAlb = mix(wA, gAlb, win); return; }
     if (K == K_BALC) { float gd = 1.05; vec3 slabc = vec3(.58, .57, .55); vec2 pc = vec2(fract(q.x / 1.9) * 1.9, q.y); vec3 rp = vec3(pc.x, q.y, 0.); float rid = bh3(vec2(floor((c.x + .5) / 3.), id.y), bSd) * 9973., lit = step(1. - bHomeRatio(), bh1(rid + 5.)); float bl = step(.6, bh1(rid + 17.)); bGlassAt(pc, vec2(1.9, 2.4), vec2(floor(q.x / 1.9) + id.x, id.y), vt, px, vec3(5., 2.6, 4.), rp + vec3(1.5, 0., 0.), rid, 0, lit, bWarm(bh1(rid + 9.)), bl, vec3(.6, .58, .54), lod); bFrame(frame, bline(min(pc.x, 1.9 - pc.x), .035, px)); gAo = .5; gShade *= .9; if (win < .5) { gAlb = slabc; gGlass = 0.; gEmit = vec3(0.); gRough = .8; bNt = vec3(0, 0, 1); gAo = 1.; gShade = 1.; } else if (p.y < gd) { bool gl = bh1(bSd + 77.) < .7; if (gl) { gAlb = mix(gAlb, vec3(.2, .24, .24), .35); gGlass = .6; gEmit *= .75; } else { float bar = mix(bcov(bUv.x / .11, clamp(px / .11, .01, 1.), 0., .18), .25, 0.); gAlb = mix(gAlb, vec3(.05), max(bar, bline(p.y - gd, .03, px))); gGlass *= 1. - bar; } } bNt = normalize(bNt); return; }
     // open decks: dark interior with ceiling lights
-    vec3 d = normalize(vec3(vt.xy, max(-vt.z, .1))); vec4 rm = bRoom(vec3(q, 0.), d, vec3(cs.x * 3., cs.y - .3, 16.), bh2(vec2(id.y, bSd)) * 900., 1, K == K_PARK ? 1. : 0., px); vec3 ic = vec3(.32) * rm.rgb; gAlb = mix(wA, ic * .35 * rm.a, win); gEmit = K == K_PARK ? ic * vec3(1., .95, .85) * min(rm.a, 4.) * .25 * win : vec3(0.); gRough = .9; gMetal = 0.; if (K == K_OPEN && p.y < 1.1) { float ln = bline(p.y - 1.05, .02, px) + bline(p.y - .55, .02, px); gAlb = mix(gAlb, vec3(.6, .3, .05), min(1., ln)); } bNt = vec3(0, 0, 1); return; }
+    vec3 d = normalize(vec3(vt.xy, max(-vt.z, .1))); vec4 rm = bRoom(vec3(q, 0.), d, vec3(cs.x * 3., cs.y - .3, 16.), bh2(vec2(id.y, bSd)) * 900., 1, K == K_PARK ? 1. : 0., px); vec3 ic = vec3(.32) * rm.rgb; gAlb = mix(wA, ic * .35 * rm.a, win); gEmit = K == K_PARK ? ic * vec3(1., .95, .85) * min(rm.a, 4.) * .1 * win : vec3(0.); gRough = .9; gMetal = 0.; if (K == K_OPEN && p.y < 1.1) { float ln = bline(p.y - 1.05, .02, px) + bline(p.y - .55, .02, px); gAlb = mix(gAlb, vec3(.6, .3, .05), min(1., ln)); } bNt = vec3(0, 0, 1); return; }
   if (rev) { vec3 rc = K == K_SHOP || K == K_LOBBY || K == K_CURT ? frame : (rn.y > .5 ? stone : bLy <= 3 ? wA * .9 : wA); gAlb = mix(wA, rc, win); gRough = .7; gMetal = 0.; gAo = mix(1., .5, win); bNt = vec3(0, 0, 1); gN = normalize(bT * rn.x + bB * rn.y + bNg * .05); return; }
   // ------- things standing in the opening
   vec2 e2 = min(q, ws - q); float edge = min(e2.x, e2.y);
@@ -168,10 +169,10 @@ void bFacade() {
   int mode = home ? 0 : 1; float cells = K == K_CURT ? 4. : K == K_CONDO ? 2. : K == K_LOBBY ? 6. : 1.; vec2 rcell = vec2(floor((c.x + floor(bSd * .1)) / cells), id.y); float rid = bh3(rcell, bSd) * 9973.; float rx = (c.x + floor(bSd * .1)) / cells; vec3 room = vec3(cells * cs.x, K == K_SHOP || K == K_LOBBY ? cs.y : min(cs.y, 3.4) - .25, home ? 4.2 : K == K_LOBBY ? 14. : K == K_SHOP ? 9. : 7.5), rp = vec3(fract(rx) * room.x + (q.x - p.x), clamp((f.y) * cs.y + (q.y - p.y), .02, room.y - .02), 0.);
   if (cells == 1.) rp.x = clamp(f.x * cs.x + (q.x - p.x), .02, room.x - .02);
   float lit, blind = 0.; vec3 lamp, blindC = vec3(.62, .6, .55); float hb = bh1(rid + 23.), nite = uNight;
-  if (K == K_SHOP) { mode = 2; lit = mix(1., step(.12, bh1(rid + 5.)) * (bOpt.w > 23.3 || bOpt.w < 6. ? .45 : 1.), nite) * 1.5; lamp = mix(vec3(1., .86, .66), vec3(.95, .97, 1.), step(.55, hb)); }
-  else if (K == K_LOBBY) { mode = 1; lit = 1.7; lamp = vec3(1., .82, .58); }
-  else if (home) { float unit = bh3(rcell, bSd + 31.); lit = step(1. - bHomeRatio(), unit) * (.35 + .9 * bh1(rid + 6.)); lamp = bWarm(bh1(rid + 9.)); if (bh1(rid + 41.) > .975) lamp = vec3(.3, .42, .9); float dr = K == K_CONDO ? .5 : .58; if (hb < dr * .45) { float h = .25 + bh1(rid + 3.) * .75; blind = bstep(ws.y * (1. - h), q.y, px); blindC = mix(vec3(.74, .72, .66), vec3(.45, .4, .34), step(.8, h)); blindC *= .9 + .1 * mix(sin(q.y * 125.), 0., smoothstep(.008, .03, px)); } else if (hb < dr) { float o = ws.x * (.12 + .2 * bh1(rid + 3.)); blind = max(bstep(q.x, o, px), bstep(ws.x - o, q.x, px)); blindC = mix(vec3(.7, .66, .6), vec3(.35, .22, .2) + .3 * bh1(rid + 8.), step(.6, bh1(rid + 4.))) * (.82 + .18 * sin(q.x * 38.) * (1. - smoothstep(.02, .08, px))); } }
-  else { float fl = bh2(vec2(id.y, bSd + 13.)), ro = bh1(rid + 6.), R = bOfficeRatio(); lit = step(1. - R, mix(ro, fl, .55)) * (.75 + .4 * fl); lamp = mix(vec3(1., .9, .74), vec3(.86, .94, 1.), step(.62, bh1(bSd * 3. + floor(fl * 5.)))); if (hb < .5) { float h = floor(bh3(id, bSd + 8.) * 4.) / 4. * step(.35, bh1(rid + 2.)); blind = bstep(ws.y * (1. - h), q.y, px) * step(.01, h); blindC = vec3(.66, .65, .62); } }
+  if (K == K_SHOP) { mode = 2; lit = mix(1., step(.12, bh1(rid + 5.)) * (bOpt.w > 23.3 || bOpt.w < 6. ? .45 : 1.), nite) * .62; lamp = mix(vec3(1., .86, .66), vec3(.95, .97, 1.), step(.55, hb)); }
+  else if (K == K_LOBBY) { mode = 1; lit = .7; lamp = vec3(1., .82, .58); }
+  else if (home) { float unit = bh3(rcell, bSd + 31.); lit = step(1. - bHomeRatio(), unit) * (.3 + 1.3 * pow(bh1(rid + 6.), 2.)); lamp = bWarm(bh1(rid + 9.)); if (bh1(rid + 41.) > .975) lamp = vec3(.3, .42, .9); float dr = K == K_CONDO ? .5 : .58; if (hb < dr * .45) { float h = .25 + bh1(rid + 3.) * .75; blind = bstep(ws.y * (1. - h), q.y, px); blindC = mix(vec3(.74, .72, .66), vec3(.45, .4, .34), step(.8, h)); blindC *= .9 + .1 * mix(sin(q.y * 125.), 0., smoothstep(.008, .03, px)); } else if (hb < dr) { float o = ws.x * (.12 + .2 * bh1(rid + 3.)); blind = max(bstep(q.x, o, px), bstep(ws.x - o, q.x, px)); blindC = mix(vec3(.7, .66, .6), vec3(.35, .22, .2) + .3 * bh1(rid + 8.), step(.6, bh1(rid + 4.))) * (.82 + .18 * sin(q.x * 38.) * (1. - smoothstep(.02, .08, px))); } }
+  else { float fl = bh2(vec2(id.y, bSd + 13.)), ro = bh1(rid + 6.), R = bOfficeRatio(); lit = step(1. - R, mix(ro, fl, .55)) * (.45 + .5 * fl); lamp = mix(bLamp, vec3(.86, .94, 1.), step(.72, bh1(bSd * 3. + floor(fl * 5.)))); if (hb < .5) { float h = floor(bh3(id, bSd + 8.) * 4.) / 4. * step(.35, bh1(rid + 2.)); blind = bstep(ws.y * (1. - h), q.y, px) * step(.01, h); blindC = vec3(.66, .65, .62); } }
   vec2 pane = id; float fwid = .055, ln = 0.; vec2 pq = q, pw = ws;
   if (K == K_SASH || K == K_SIX) { float mid = ws.y * .5; pane.y = id.y * 2. + step(mid, q.y); pw.y = mid; pq.y = mod(q.y, mid); ln = bline(q.y - mid, .028, px); if (K == K_SIX) { vec2 g = vec2(ws.x / 3., mid / 2.); vec2 m = abs(fract(q / g + .5) - .5) * g; ln = max(ln, max(bline(m.x, .011, px), bline(m.y, .011, px))); } }
   else if (K == K_CASE) { float n = max(1., floor(ws.x / .85 + .5)), w = ws.x / n; pane.x = id.x * 8. + floor(q.x / w); pw.x = w; pq.x = mod(q.x, w); ln = bline(min(pq.x, w - pq.x), .035, px); if (bh1(bSd + 19.) > .5 && ws.y > 1.3) { ln = max(ln, bline(q.y - ws.y * .3, .03, px)); } }
@@ -181,10 +182,11 @@ void bFacade() {
   else if (K == K_CONDO) { fwid = hwm; float op = step(.55, bh2(vec2(id.x, bSd + 60.))); ln = op * max(bline(q.y - .95, .035, px), 0.); pane.y += step(.95, q.y) * op * .5; }
   else if (K == K_FACTORY) { vec2 g = vec2(ws.x / max(2., floor(ws.x / .42 + .5)), ws.y / max(2., floor(ws.y / .5 + .5))); vec2 m = abs(fract(q / g + .5) - .5) * g; float w = px / g.x; ln = mix(max(bline(m.x, .014, px), bline(m.y, .014, px)), .09, smoothstep(.4, 1., w)); pane = id * 16. + floor(q / g); pq = mod(q, g); pw = g; if (bh3(pane, bSd) > .93) { blind = 1.; blindC = vec3(.28, .33, .3); } }
   else if (K == K_LEADED) { float w = ws.x / 3.; float m = abs(fract(q.x / w + .5) - .5) * w; float st = max(bline(m, .07, px) * step(.1, q.x) * step(.1, ws.x - q.x), bline(q.y - ws.y * .66, .06, px)); vec2 d = vec2(q.x + q.y, q.x - q.y) / .19; vec2 g = abs(fract(d + .5) - .5) * .13; ln = mix(max(bline(g.x, .006, px), bline(g.y, .006, px)), .08, smoothstep(.03, .1, px)); pane = floor(d); bFrame(vec3(0), 0.); if (st > .5) { gAlb = stone; gRough = .85; gGlass = 0.; bNt = vec3(0, 0, 1); gAo = .8; return; } }
-  else if (K == K_LANCET) { vec2 d = q / vec2(.3, .42); pane = floor(d); vec2 g = abs(fract(d + .5) - .5) * .3; ln = mix(max(bline(g.x, .01, px), bline(g.y, .01, px)), .1, smoothstep(.05, .15, px)); float a = bh3(pane, bSd), b = bh3(pane + 7., bSd); blind = 1.; blindC = mix(vec3(.05), mix(vec3(.12, .02, .02), mix(vec3(.02, .04, .13), vec3(.11, .08, .02), step(.6, b)), step(.35, a)), .8); lit = .5 * step(.5, bh1(bSd + 3.)); lamp = vec3(8., 6., 4.); fwid = .09; ln = max(ln, bline(q.x - ws.x * .5, .06, px)); }
+  else if (K == K_LANCET) { vec2 d = q / vec2(.3, .42); pane = floor(d); vec2 g = abs(fract(d + .5) - .5) * .3; ln = mix(max(bline(g.x, .01, px), bline(g.y, .01, px)), .1, smoothstep(.05, .15, px)); float a = bh3(pane, bSd), b = bh3(pane + 7., bSd); blind = 1.; blindC = mix(vec3(.05), mix(vec3(.12, .02, .02), mix(vec3(.02, .04, .13), vec3(.11, .08, .02), step(.6, b)), step(.35, a)), .8); lit = .2 * step(.5, bh1(bSd + 3.)); lamp = vec3(8., 6., 4.); fwid = .09; ln = max(ln, bline(q.x - ws.x * .5, .06, px)); }
   if (K == K_SHOP) { // bulkhead is below the rect; transom, door, posters
     float bw = ws.x, dw = 1.05, dx = bh1(bSd + 3.) < .5 ? bw * .5 - dw * .5 : (bh1(bSd + 4.) < .5 ? .15 : bw - dw - .15); bool door = q.x > dx && q.x < dx + dw; float trn = ws.y - .55; ln = max(ln, bline(q.y - trn, .035, px)); ln = max(ln, max(bline(q.x - dx, .045, px), bline(q.x - dx - dw, .045, px))); float seg = dx > bw - dx - dw ? dx : bw - dx - dw; if (!door && q.y < trn) { float n = max(1., floor(seg / 1.9 + .5)); ln = max(ln, bline(abs(fract(q.x / (seg / n)) - .5) * seg / n - seg / n * .5, .025, px) * step(dw, seg)); } if (door && q.y < trn) { ln = max(ln, bline(abs(q.x - dx - dw * .5) - dw * .5 + .09, .05, px)); ln = max(ln, bstep(q.y, .18, px)); ln = max(ln, bbox(q - vec2(dx, 0.), vec2(.12, .85), vec2(.17, 1.25), px)); } pane = vec2(id.x * 4. + (door ? 1. : q.x > dx ? 2. : 0.), step(trn, q.y)); rp.y = q.y + .35; }
   bGlassAt(pq, pw, pane, vt, px, room, rp, rid, mode, lit, lamp, blind, blindC, lod);
+  if (curt && K != K_LOBBY) { float rw = cells * cs.x, a = fract(rx) * rw; gEmit *= bstep(home ? .16 : .05, a, px) * bstep(a, rw - (home ? .16 : .05), px) * bstep(.12, q.y, px) * bstep(q.y, ws.y - .28, px); }
   if (K == K_FACTORY) { gAlb *= .7 + .6 * bh3(pane, bSd + 2.); gRough = .05 + .3 * step(.8, bh3(pane, bSd + 4.)); }
   float fe = curt ? bcov(c.x + .5, fw.x, .5 - hwm / cs.x, .5 + hwm / cs.x) : bline(edge, fwid, px); if (curt) fe = max(fe, max(bline(p.y, .03, px), bline(ws.y - p.y, .03, px)) * (1. - lod)); float fm = max(fe, ln * (1. - .5 * lod)); if (K != K_CURT || lod < .99) bFrame(frame * (K == K_SHOP ? 1. : .9 + .15 * bh3(id, bSd)), clamp(fm, 0., 1.));
   if (!curt && depth > .06) { float ao = min(min(q.x, ws.x - q.x), ws.y - q.y); gAo = min(gAo, .55 + .45 * smoothstep(0., .22, ao)); } if ((bFl & F_UNDER) != 0) { gAo *= .55; }
@@ -218,18 +220,18 @@ void bSurface() {
     if (far > .999) bFarWall(1.);
     else { bFacade(); if (far > .001) { if (dot(gN, gN) < .1) gN = normalize(bT * bNt.x + bB * bNt.y + bNg * bNt.z); vec3 a0 = gAlb, e0 = gEmit, n0 = gN; float r0 = gRough, m0 = gMetal, o0 = gAo, g0 = gGlass, f0 = gF0, s0 = gShade; gEmit = vec3(0.); gGlass = 0.; bFarWall(far); vec3 fN = normalize(bT * bNt.x + bB * bNt.y + bNg * bNt.z); gAlb = mix(a0, gAlb, far); gEmit = mix(e0, gEmit, far); gRough = mix(r0, gRough, far); gMetal = mix(m0, gMetal, far); gAo = mix(o0, gAo, far); float gg = mix(g0, gGlass, far); gF0 = gg > 1e-3 ? mix(g0 * f0, gGlass * gF0, far) / gg : gF0; gGlass = gg; gShade = mix(s0, gShade, far); gN = normalize(mix(n0, fN, far)); } } } else bOther();
   if (dot(gN, gN) < .1) gN = normalize(bT * bNt.x + bB * bNt.y + bNg * bNt.z);
-  gEmit *= bOpt.z * mix(.012, 1., smoothstep(0., .75, uNight));
+  gEmit *= (bK == K_REDLAMP || bK == K_LAMP ? 1. : 2.7) * bOpt.z * mix(.012, 1., smoothstep(0., .75, uNight));
 }
 `;
 
 /** injects the surface into a MeshStandardMaterial program. setup = GLSL that fills the b* inputs */
-export function patchFragment(s, pars, setup) {
+export function patchFragment(s, pars, setup, after = '') {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${PARS.replaceAll('L_METAL', '10')}\n${pars}\n${SURFACE.replaceAll('L_METAL', '10')}`)
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
 void bRE_Direct(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in PhysicalMaterial m, inout ReflectedLight rl) { IncidentLight l = dl; l.color *= mix(gShade, 1., uNight); RE_Direct_Physical(l, gp, gn, gv, gc, m, rl); }
 #undef RE_Direct
 #define RE_Direct bRE_Direct`)
-    .replace('#include <map_fragment>', `#include <map_fragment>\n${setup}\nbSurface(); diffuseColor.rgb = gAlb;`)
+    .replace('#include <map_fragment>', `#include <map_fragment>\n${setup}\nbSurface(); ${after} diffuseColor.rgb = gAlb;`)
     .replace('#include <roughnessmap_fragment>', '#define roughness gRough\n#include <roughnessmap_fragment>\n#undef roughness')
     .replace('#include <metalnessmap_fragment>', '#define metalness gMetal\n#include <metalnessmap_fragment>\n#undef metalness')
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gN, 0.)).xyz);')

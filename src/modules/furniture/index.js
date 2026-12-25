@@ -12,7 +12,7 @@ export default async function create(ctx) {
   const T = Object.fromEntries(types.types.map((n, i) => [n, i])), SG = new Map(((await ctx.loadJSON('data/furniture/signals.json'))?.signals || []).map(s => [s.id, s]));
   const W = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), wait = new Map(); let rid = 0, inflight = 0; W.onmessage = ({ data }) => { inflight--; const f = wait.get(data.id); wait.delete(data.id); f?.(data.r); }; W.onerror = (e) => console.error('furniture worker', e.message); W.postMessage({ cmd: 'init', types: types.types });
   const ask = (m) => new Promise(r => { m.id = ++rid; inflight++; wait.set(m.id, r); W.postMessage(m); });
-  const live = new Map(); let sigDirty = false;
+  const live = new Map(); let sigDirty = false, haloDirty = false;
 
   // ---- geometry upload
   const geom = (g, wire, size) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.p, 3)); if (wire) { b.setAttribute('aT', new THREE.BufferAttribute(g.t, 4, true)); b.setAttribute('aW', new THREE.BufferAttribute(g.a, 4, true)); b.setAttribute('normal', new THREE.BufferAttribute(g.t, 4, true)); } else { b.setAttribute('normal', new THREE.BufferAttribute(g.n, 4, true)); b.setAttribute('aC', new THREE.BufferAttribute(g.c, 4, true)); b.setAttribute('aP', new THREE.BufferAttribute(g.a, 4, true)); b.setAttribute('aU', new THREE.BufferAttribute(g.u, 2)); }
@@ -49,14 +49,14 @@ export default async function create(ctx) {
   }
   const N0 = (h, q, x0, z0, size) => ({ h, q, x0, z0, size, st: 0, o: null, ch: null });
   const freeNode = (n) => { n.dead = true; kill(n.o); n.o = null; n.ch?.forEach(freeNode); n.ch = null; };
-  function unload(h) { if (!h.k) return; live.delete(h.k); h.nodes.forEach(freeNode); h.wires.forEach(w => { w.dead = true; kill(w.m); }); W.postMessage({ cmd: 'drop', k: h.k }); ctx.services.get('lighting')?.removeKey?.(h.lk); ctx.collision.removeKey(h.lk); sigDirty = true; }
+  function unload(h) { if (!h.k) return; live.delete(h.k); h.nodes.forEach(freeNode); h.wires.forEach(w => { w.dead = true; kill(w.m); }); W.postMessage({ cmd: 'drop', k: h.k }); ctx.services.get('lighting')?.removeKey?.(h.lk); ctx.collision.removeKey(h.lk); sigDirty = haloDirty = true; }
 
   // ---- lights for the lighting service (night downlights at the real heads)
   const LH = { lamp_cobra: [8.0, 2.3], lamp_cobra2: [10.8, 2.5], lamp_acorn: [3.8, 0, 1], lamp_twin: [4.1, 0, 1], lamp_led: [9.9, 2.6], lamp_quay: [9.0, 2.2], lamp_lot: [7.5, 0.7], lamp_path: [3.8, 0, 1], lamp_highmast: [29, 0], lamp_field: [17, 0.4], hydro_pole: [7.5, 2.3], sig_pole: [9.2, 2.6], tram_pole: [8.6, 2.4] }, LT = []; for (const n in LH) LT[T[n]] = [n, ...LH[n]];
   function lamps(h, p, n, ax, ay, az, ar) {
     const a = []; for (let i = 0; i < n; i++) { const e = LT[p.t[i]]; if (!e || ay[i] < -900) continue; const v = p.v[i], nm = e[0]; if ((nm === 'hydro_pole' || nm === 'sig_pole' || nm === 'tram_pole') && !(v & 1)) continue; const led = nm === 'hydro_pole' ? v & 4 : nm === 'sig_pole' || nm === 'tram_pole' ? v & 2 : nm === 'lamp_led' || nm === 'lamp_quay' || nm === 'lamp_highmast' || nm === 'lamp_field' || v & 1;
       const y = nm === 'lamp_cobra' && v & 2 ? 9.7 : e[1], I = nm === 'lamp_highmast' ? 1400 : nm === 'lamp_field' ? 500 : e[3] ? 30 : 150, R = nm === 'lamp_highmast' ? 85 : nm === 'lamp_field' ? 50 : e[3] ? 15 : 28; a.push(ax[i] + h.ox + Math.sin(ar[i]) * e[2], ay[i] + y - 0.15, az[i] + h.oz + Math.cos(ar[i]) * e[2], I, I * (led ? 0.8 : 0.52), I * (led ? 0.58 : 0.2), R, e[3] ? 0 : 2); }
-    if (a.length) ctx.services.when('lighting').then(s => { if (live.has(h.k)) s.addLights?.(h.lk, new Float32Array(a)); });
+    h.halo = a; haloDirty = true; if (a.length) ctx.services.when('lighting').then(s => { if (live.has(h.k)) s.addLights?.(h.lk, new Float32Array(a)); });
   }
   const SOL = { shelter: 0, cabinet: [0.65, 0.35, 1.3], news_corral: [1.2, 0.3, 1.25], foodtruck: [3.3, 1.1, 2.9], hotdog: [1, 0.45, 1.2], mailbox: [0.3, 0.27, 1.2], community_mail: [0.9, 0.3, 1.6], bin_astral: [0.52, 0.32, 1.35], poster_col: [0.36, 0.36, 2.2], info_totem: [0.4, 0.1, 2.4], planter: [0.6, 0.45, 0.65], tower: [0.6, 0.6, 30], crane: [3, 3, 40], picnic: [0.95, 0.8, 0.78], bikeshare: 1, vending: [0.46, 0.4, 1.85], paystation: [0.18, 0.15, 1.6], hydrant: [0.15, 0.15, 0.8] }; for (const k of ['lamp_cobra', 'lamp_acorn', 'lamp_twin', 'lamp_led', 'lamp_quay', 'lamp_lot', 'hydro_pole', 'sig_pole', 'tram_pole', 'plain_pole']) SOL[k] = [0.15, 0.15, 8];
   const ST = []; for (const n in SOL) ST[T[n]] = SOL[n];
@@ -77,6 +77,17 @@ export default async function create(ctx) {
     for (const { e, a, b } of act) { const S = e.S, r = road?.signalState?.(e.id), ph = r && r.phase !== undefined ? r : phaseAt(S, t); for (let i = a; i < b; i++) { const k = K[i * 3], A = S.arms[K[i * 3 + 2]]; if (!A) continue; let v = 0; if (k < 2.5) { let s = r && r[K[i * 3 + 2]] !== undefined ? r[K[i * 3 + 2]] : A.p === ph.phase ? ph.state : 'r'; if (typeof s === 'number') s = 'ryg'[s]; v = s === 'ryg'[k] ? 1 : 0; } else { const walk = A.p !== ph.phase && ph.state === 'g', f = Math.min(20, Math.max(8, Math.round(A.w * 2 / 1.1))), fl = walk && ph.left <= f; v = k < 3.5 ? (walk && !fl ? 1 : fl ? (blink ? 2 : 0) : 2) : fl ? Math.max(1, Math.ceil(ph.left)) : 0; } iS.array[i] = v; } } iS.needsUpdate = true;
   }
 
+  // ---- halos: lamp heads seen from any side, out to where the lighting module's city-wide lamp sprites fade in (450-800 m)
+  let halo = null; const hu = { uFade: { value: 0 }, uH: { value: 540 } };
+  function rebuildHalo() {
+    haloDirty = false; const P = [], C = []; for (const h of live.values()) if (h.halo) for (let i = 0; i < h.halo.length; i += 8) { const a = h.halo; P.push(a[i], a[i + 1], a[i + 2], a[i + 7]); const m = a[i + 3], b = m > 400 ? 3.5 : m < 60 ? 0.75 : 1; C.push(b, b * a[i + 4] / m, b * a[i + 5] / m); }
+    if (!halo) { const L = ctx.services.get('lighting'), fog = L?.glslFog?.includes('tsFogT') ? L.glslFog : 'float tsFogT(vec3 a,vec3 b){ return exp(-distance(a,b)*.0002); }'; halo = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ name: 'lampHalo', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...(L?.uniforms || {}), ...hu },
+      vertexShader: `attribute vec4 aL; attribute vec3 aH; varying vec3 vC; uniform float uFade,uH; ${fog}
+        void main(){ vec3 p=aL.xyz; vec3 t=cameraPosition-p; float d=length(t); p+=t/d*.4; vec4 mv=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; float px=uH*projectionMatrix[1][1]*.5/max(d,1.); float s=clamp(1.9*px,3.,uH*.16); float up=aL.w>.5?mix(1.,.4,smoothstep(-.05,.45,t.y/d)):1.; vC=aH*uFade*up*(1.-smoothstep(450.,800.,d))*mix(.55,1.5,smoothstep(12.,140.,d))*tsFogT(cameraPosition,p); gl_PointSize=s; if(vC.r<.003) gl_Position=vec4(2.,2.,2.,1.); }`,
+      fragmentShader: 'varying vec3 vC; void main(){ float r=length(gl_PointCoord*2.-1.); if(r>1.) discard; float a=1.-r; gl_FragColor=vec4(vC*(.35*a*a+4.*exp(-r*r*70.)),0.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); halo.name = 'lampHalo'; halo.frustumCulled = false; halo.renderOrder = 1099; group.add(halo); }
+    halo.geometry.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P.length / 4 * 3), 3)); g.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(P), 4)); g.setAttribute('aH', new THREE.BufferAttribute(new Float32Array(C), 3)); halo.geometry = g;
+  }
+
   // ---- level of detail
   const jobs = []; const dist = (h, n, x, z) => { const a = h.ox + n.x0, b = h.oz + n.z0; return Math.hypot(Math.max(a - x, 0, x - a - n.size), Math.max(b - z, 0, z - b - n.size)); };
   function request(n, d) { if (n.st) return; jobs.push([d, n]); }
@@ -93,7 +104,7 @@ export default async function create(ctx) {
   ctx.tiles.layer({ name: 'furniture', lods: [{ radius: 900, load }, { radius: 4500, load }], unload });
   const lp = new THREE.Vector3(1e9, 0, 0); let fr = 0, ls = 0; const api = { busy: true, stats: () => ({ live: live.size, act: act.length, lens: lg.instanceCount, inflight }), update(dt) {
     fr++; const p = camera.position; M.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / ctx.renderer.domElement.height;
-    if (pend.length) pend.shift()();
+    if (pend.length) pend.shift()(); hu.uFade.value = THREE.MathUtils.smoothstep(env.night, 0.3, 0.6); hu.uH.value = ctx.renderer.domElement.height; if (haloDirty && env.night > 0.25) rebuildHalo(); if (halo) halo.visible = env.night > 0.3;
     if (fr % 5 === 1) { const sc = Math.max(0.7, ctx.quality.viewScale), up = Math.max(0, p.y - ctx.heightAt(p.x, p.z) - 12); jobs.length = 0; for (const h of live.values()) { for (const n of h.nodes) visit(n, p.x, p.z, sc * Math.max(0.05, 1 - up / 260)); for (const w of h.wires) { const d = dist(h, w, p.x, p.z), R = w.big ? 3500 * sc : Math.max(0, 420 * sc - up); if (d < R && !w.st && inflight < 6) { w.st = 1; ask({ cmd: 'wires', k: h.k, x0: w.x0, z0: w.z0, size: w.size, big: w.big }).then(r => { if (!w.dead) { w.m = wmesh(r, h.ox + w.x0, h.oz + w.z0, w.size); w.st = 2; } }); } if (w.m) w.m.visible = d < R; if (w.st === 2 && w.m && !w.big && d > R * 2.5 + 200) { kill(w.m); w.m = null; w.st = 0; } } }
       jobs.sort((a, b) => a[0] - b[0]); for (const j of jobs) { if (inflight >= 6) break; start(j[1]); } api.busy = jobs.length > 0 || inflight > 0 || pend.length > 0; if (sigDirty || Math.hypot(p.x - lp.x, p.z - lp.z) > 90) { lp.copy(p); rebuildLens(); } }
     if ((ls += dt) > 0.2) { ls = 0; lensState(); }

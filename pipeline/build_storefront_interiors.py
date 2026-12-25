@@ -24,7 +24,8 @@ def mat(c, rough=.6, metal=0, em=0, tex=None):
     if tex:
         N, L = m.node_tree.nodes, m.node_tree.links; co = N.new("ShaderNodeTexCoord"); r = N.new("ShaderNodeValToRGB"); d = tuple(v * .55 for v in c)
         if tex == "wood": mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 9, 9); t = N.new("ShaderNodeTexNoise"); t.inputs["Scale"].default_value = 2.5; L.new(co.outputs["Object"], mp.inputs[0]); L.new(mp.outputs[0], t.inputs["Vector"]); f = t.outputs[0]
-        else: t = N.new("ShaderNodeTexBrick"); t.inputs["Scale"].default_value = 1; t.inputs["Brick Width"].default_value = .24 if tex == "brick" else .6; t.inputs["Row Height"].default_value = .08 if tex == "brick" else .6; t.inputs["Mortar Size"].default_value = .008; t.inputs["Color1"].default_value = (*c, 1); t.inputs["Color2"].default_value = (*[v * .75 for v in c], 1); t.inputs["Mortar"].default_value = (*[v * .5 + .05 for v in c], 1); mp = N.new("ShaderNodeMapping"); L.new(co.outputs["Object"], mp.inputs[0]); mp.inputs["Rotation"].default_value = (0, 0, 0) if tex == "tile" else (math.pi / 2, 0, 0); L.new(mp.outputs[0], t.inputs["Vector"]); L.new(t.outputs["Color"], b.inputs["Base Color"]); f = None
+        else: t = N.new("ShaderNodeTexBrick"); t.inputs["Scale"].default_value = 1; t.inputs["Brick Width"].default_value = .24 if tex == "brick" else .6; t.inputs["Row Height"].default_value = .08 if tex == "brick" else .6; t.inputs["Mortar Size"].default_value = .008; t.inputs["Color1"].default_value = (*c, 1); t.inputs["Color2"].default_value = (*[v * .75 for v in c], 1); t.inputs["Mortar"].default_value = (*[v * .5 + .05 for v in c], 1); mp = N.new("ShaderNodeMapping"); L.new(co.outputs["Object"], mp.inputs[0]); L.new(mp.outputs[0], t.inputs["Vector"])
+        if tex == "brick": sp = N.new("ShaderNodeSeparateXYZ"); ad = N.new("ShaderNodeMath"); cb = N.new("ShaderNodeCombineXYZ"); L.new(co.outputs["Object"], sp.inputs[0]); L.new(sp.outputs[0], ad.inputs[0]); L.new(sp.outputs[1], ad.inputs[1]); L.new(ad.outputs[0], cb.inputs[0]); L.new(sp.outputs[2], cb.inputs[1]); L.new(cb.outputs[0], mp.inputs[0]); L.new(t.outputs["Color"], b.inputs["Base Color"]); f = None
         if f: r.color_ramp.elements[0].color = (*d, 1); r.color_ramp.elements[1].color = (*c, 1); r.color_ramp.elements[0].position = .35; r.color_ramp.elements[1].position = .65; L.new(f, r.inputs[0]); L.new(r.outputs[0], b.inputs["Base Color"])
     MAT[k] = m; return m
 LAYER = "shell"; OBJ = []
@@ -109,7 +110,6 @@ def go(k):
     X = W / 2
     if k == 'restaurant':
         shelf(-.8, D - .25, 3, .35, 2.4, 0, 5, DARK, "bottle", True, 1.1); counter(-.8, D - 1.1, 3.2); [art(s, y, 1.4, .7, .9) for s in (1, 2) for y in (1.6, 3.4, 5.2)]; [box(-X + .28, y, 0, .5, 1.7, .45, mat((.28, .05, .04), .5)) for y in (1.6, 3.5, 5.4)]; [box(-X + .07, y, .45, .12, 1.7, .55, mat((.28, .05, .04), .5)) for y in (1.6, 3.5, 5.4)]; [pendant(x, y) for x in (-1.6, 0, 1.6) for y in (1.8, 4, 6.2)]
-        LAYER = "mid"; B.done(); B = Mesh(); [table(x, 3.3 + R.uniform(-.2, .2)) for x in (-1.9, 0, 1.9)]; LAYER = "shell"; B2 = B; B = Mesh()
     elif k == 'cafe':
         counter(.2, D - 1.6, 4, .7, 1.05, PALE, (.75, .73, .7)); box(-1, D - 1.6, 1.05, .8, .5, .42, mat(STL, .2, 1)); box(.4, D - 1.6, 1.05, 1.1, .5, .35, mat((.7, .62, .5), .2, 0, .3)); shelf(-.6, D - .2, 3, .3, 2.3, 0, 4, PALE, "pot", True, 1.2); [box(x, D - .06, 2.35, 1.2, .04, .7, mat((.03, .035, .035), .8)) for x in (-1.6, -.2)]; [box(x + R.uniform(-.1, .1), D - .09, 2.45 + i * .085, R.uniform(.5, 1), .01, .02, mat(WHT, .8)) for x in (-1.6, -.2) for i in range(6)]; [art(2, y, 1.35, .6, .8) for y in (1.5, 2.6, 3.7, 4.8)]; shelf(-X + .16, 3.6, 2.4, .28, 2.2, 1, 5, PALE, "box"); [pendant(x, D - 1.7, 1.95, WHT) for x in (-1.2, .2, 1.6)]; [pendant(x, 2.8, 2.2, WHT) for x in (-1.5, 1.5)]; plant(-X + .4, 6.2, 0, 1.3)
     elif k == 'bar':
@@ -131,10 +131,10 @@ def go(k):
     elif k == 'gallery': tracks((1, .93, .85)); [art(s, y, 1.05, w, h) for s in (1, 2) for y, w, h in ((1.3, 1., 1.3), (3, 1.5, 1.1), (4.9, .9, 1.3), (6.6, 1.3, .9))]; art(0, -.8, .9, 2.2, 1.5)
     elif k == 'gym':
         [box(x, D / 2, H - .12, .06, D - 1, .04, mat((.85, .93, 1), .5, 0, 16)) for x in (-1.8, 0, 1.8)]; box(-X + .02, 4, .2, .03, 7, 2.1, mat((.6, .64, .66), .04, 1)); [(box(X - .8, y, 0, 1.5, .7, .18, mat(BLK, .4)), box(X - .25, y, .15, .1, .7, 1.1, mat((.1, .1, .11), .3, .5)), box(X - .3, y, 1.25, .06, .5, .3, mat((.3, .5, .8), .3, 0, 1.2))) for y in (1.4, 2.7, 4, 5.3)]; shelf(-.8, D - .3, 3.4, .5, 1., 0, 3, BLK, "pot"); box(0, D - .03, 1.7, 4, .03, .16, mat((.9, .25, .05), .5, 0, 4))
-    if k != 'restaurant': LAYER = "shell"; B.done(); B = Mesh()
-    else: LAYER = "shell"; B.done(); B = B2
+    B.done(); B = Mesh()
     LAYER = "mid"                                                                # middle of the room (depth about 3.3 m)
-    if k in ('cafe', 'fastfood'): [table(x, 3.3, PALE if k == 'cafe' else WHT, 2) for x in (-1.9, 0, 1.9)]
+    if k == 'restaurant': [table(x, 3.3 + R.uniform(-.2, .2)) for x in (-1.9, 0, 1.9)]
+    elif k in ('cafe', 'fastfood'): [table(x, 3.3, PALE if k == 'cafe' else WHT, 2) for x in (-1.9, 0, 1.9)]
     elif k == 'bar': [table(x, 3.3, DARK, 2, 1.05, .6) for x in (-1.9, 0, 1.9)]
     elif k in ('grocery', 'pharmacy'): [shelf(x, 3.3, 1.5, .5, 1.5, 0, 5, STL if k == 'grocery' else WHT, "box") for x in (-1.1, 1.0)]
     elif k == 'clothing': rail(-1.5, 3.3, 1.5); box(.7, 3.3, .75, 1.3, .7, .05, mat(PALE, .4, 0, 0, "wood")); [box(.7 + a, 3.3, 0, .05, .6, .75, mat(BLK, .4)) for a in (-.55, .55)]; [box(.25 + i * .31, 3.25, .8 + j * .035, .26, .32, .03, goods()) for i in range(4) for j in range(4)]; mannequin(2.2, 3.3)
@@ -157,7 +157,8 @@ def go(k):
     elif k == 'gym': [box(x, .6, 0, 1.6, .7, .22, mat(BLK, .4)) for x in (-1.8, 1.6)]; [box(x - .7, .6, .2, .1, .7, 1.2, mat(STL, .3, .8)) for x in (-1.8, 1.6)]
     B.done()
     w = bpy.data.worlds.new("w"); S.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (.75, .85, 1, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .5     # daylight through the open front
-    r = S.render; r.engine = "CYCLES"; r.film_transparent = True; r.threads_mode = "FIXED"; r.threads = 2; r.use_persistent_data = True; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_mode = "RGBA"; S.cycles.samples = 40; S.cycles.use_denoising = True; S.cycles.max_bounces = 5; S.cycles.device = "CPU"; S.view_settings.view_transform = "Raw" if "Raw" in [i.identifier for i in S.view_settings.bl_rna.properties["view_transform"].enum_items] else S.view_settings.view_transform
+    r = S.render; r.engine = "CYCLES"; r.film_transparent = True; r.threads_mode = "FIXED"; r.threads = 2; r.use_persistent_data = True; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_mode = "RGBA"; S.cycles.samples = 28; S.cycles.use_denoising = True; S.cycles.max_bounces = 5; S.cycles.device = "CPU"; S.view_settings.view_transform = "Raw" if "Raw" in [i.identifier for i in S.view_settings.bl_rna.properties["view_transform"].enum_items] else S.view_settings.view_transform
+    warm = k in ('restaurant', 'cafe', 'bar', 'clothing', 'gift'); [(lambda l, o: (setattr(l, "shape", "RECTANGLE"), setattr(l, "size", 4.), setattr(l, "size_y", 2.2), setattr(l, "energy", 60 if k == 'bar' else 130), setattr(l, "color", (1, .8, .6) if warm else (1, .96, .9)), setattr(o, "location", (0, yy, H - .15)), setattr(o, "visible_camera", False), S.collection.objects.link(o)))(l := bpy.data.lights.new("a", "AREA"), bpy.data.objects.new("a", l)) for yy in (1.6, 4.3, 6.8)]
     cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.clip_start = .01; co = bpy.data.objects.new("c", cam); S.collection.objects.link(co); S.camera = co
     V = {"back": ((0, D - 2.3, H / 2), (90, 0, 0), W, H, 512, "shell"), "left": ((0, D / 2, H / 2), (90, 0, 90), D, H, 512, "shell"), "right": ((0, D / 2, H / 2), (90, 0, -90), D, H, 512, "shell"), "floor": ((0, D / 2, .35), (0, 0, 0), W, D, 256, "shell"), "ceil": ((0, D / 2, 2.7), (180, 0, 0), W, D, 256, "shell"), "mid": ((0, 1.6, 1.2), (90, 0, 0), W, 2.4, 768, "mid"), "disp": ((0, -.6, 1.2), (90, 0, 0), W, 2.4, 1024, "disp")}
     from PIL import Image

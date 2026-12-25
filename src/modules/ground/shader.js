@@ -20,7 +20,7 @@ export function patch(mat, uni) {
     Object.assign(s.uniforms, uni);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nin uint aMat; in vec2 aST; flat out uint vMat; out vec2 vST; out vec3 vGW; out vec3 vGN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat=aMat; vST=aST; vGW=(modelMatrix*vec4(position,1.)).xyz; vGN=normal;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n{ uint c=aMat&255u; if(c==31u||c==32u) gl_Position.z-=(c==31u?6e-5:3e-5)*gl_Position.w; }');
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{ uint c=aMat&255u; bool dr=c==5u&&(aMat&8192u)!=0u; if(c==31u||c==10u||dr) gl_Position.z-=(c==31u?6e-5:dr?5e-5:4e-5)*gl_Position.w; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 flat in uint vMat; in vec2 vST; in vec3 vGW; in vec3 vGN;
 uniform highp sampler2DArray gA; uniform highp sampler2DArray gN; uniform sampler2D gW; uniform highp sampler2D gP; uniform sampler2D gFar; uniform vec4 gFarT; uniform vec4 gSeason; uniform float gNear;
@@ -31,5 +31,5 @@ ${MarkShader}`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=G.m;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(G.n,0.)).xyz);');
   };
-  mat.customProgramCacheKey = () => 'ground7';
+  mat.customProgramCacheKey = () => 'ground8';
 }

@@ -77,13 +77,18 @@ export class World {
           if ((p[i][1] > z) !== (az > z) && x < (ax - p[i][0]) * (z - p[i][1]) / (az - p[i][1]) + p[i][0]) c = !c;
           const L = ux * ux + uz * uz, t = L > 0 ? clamp(((x - ax) * ux + (z - az) * uz) / L) : 0, qx = ax + ux * t, qz = az + uz * t, d = (x - qx) ** 2 + (z - qz) ** 2; if (d < m) { m = d; mx = qx; mz = qz; ex = uz; ez = -ux; }
         }
-        const d = Math.sqrt(m), pen = c ? d + r : r - d; if (pen <= D) continue;
+        const d = Math.sqrt(m), pen = c ? d + r : r - d; if (pen <= D || this.passage(s, c || d < 1e-4 ? x : mx + (mx - x) / d * 0.8, c || d < 1e-4 ? z : mz + (mz - z) / d * 0.8, y0)) continue;
         D = pen; ref = s; if (d > 1e-5) { const k2 = (c ? -1 : 1) / d; bx = (x - mx) * k2; bz = (z - mz) * k2; } else { const l = Math.hypot(ex, ez) || 1; bx = ex / l; bz = ez / l; } if (c && d > r * 0.5) this.deep = true;
       }
       if (!ref) { this.clear = true; break; }
       hit = true; x += bx * (D + 1e-3); z += bz * (D + 1e-3); this.hitRef = ref; if (D > this.depth) this.depth = D; this.nx = bx; this.nz = bz; this.clear = false; this.contacts?.(bx, bz, D, ref);
     }
     this.px = x; this.pz = z; return hit;
+  }
+  /** A building volume that a street runs through (bridge over a road, covered lane): the carriageway and its sidewalks stay open. */
+  passage(s, x, z, y) {
+    if (typeof s.key !== 'string' || !s.key.startsWith('b:')) return false; const R = this.ctx.services.get('roads'); if (!R?.nearest) return false; const c = s._pc || (s._pc = { x: 1e9, z: 0, r: null });
+    if (Math.abs(c.x - x) > 0.4 || Math.abs(c.z - z) > 0.4) { c.x = x; c.z = z; c.r = R.nearest(x, z, { maxDist: 14, y }); } const r = c.r; return !!r && r.dist < r.width / 2 + 3 && Math.abs(r.y - y) < 2.2 && inside(r.x, r.z, s.poly);
   }
   /** lowest solid underside above y0 and below y1 over the circle centre, or Infinity */
   ceiling(x, z, y0, y1) { const c = this.ctx.collision; let m = Infinity; for (const s of c.at(c.grid, x, z)) if (s.y0 >= y0 && s.y0 < y1 && s.y0 < m && inside(x, z, s.poly)) m = s.y0; return m; }

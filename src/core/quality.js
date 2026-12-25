@@ -10,5 +10,6 @@ export const makeQuality = (name) => ({ name: P[name] ? name : 'high', ...(P[nam
 export function detectQuality(gl) {
   const mob = matchMedia('(pointer: coarse)').matches, ext = gl.getExtension('WEBGL_debug_renderer_info'), g = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
   if (/swiftshader|llvmpipe|software/i.test(g)) return 'low'; if (mob) return /Apple GPU|Adreno \(TM\) [78]/.test(g) ? 'medium' : 'low';
-  if (/RTX|RX [679]\d{3}|Apple M\d (Pro|Max|Ultra)|Apple M[3-9]/i.test(g)) return 'high'; if (/Intel|UHD|Iris/i.test(g)) return 'low'; return 'medium';
+  if (/Arc\W.*A\d{3}/i.test(g)) return 'medium'; if (/GeForce (MX|GT )|Radeon\W*(\(TM\))? (Graphics|Vega|R[57])|Mali|Adreno/i.test(g)) return 'low'; // entry-level and integrated
+  if (/RTX|RX [679]\d{3}|Arc\W.*B\d{3}|Apple M\d (Pro|Max|Ultra)|Apple M[3-9]/i.test(g)) return 'high'; if (/Intel|UHD|Iris/i.test(g)) return 'low'; return 'medium';
 }

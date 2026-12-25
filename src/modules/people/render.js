@@ -37,7 +37,7 @@ export function makeMaterials(ctx, tex, bones) {
 export async function textureArray(ctx, base, n, w, h, srgb, scale = 1) {
   const url = (k) => ctx.url(`models/people/${base}${k}.webp`), W = w * scale, H = h * scale, t = new THREE.DataArrayTexture(null, W, H, n); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.flipY = false; t.needsUpdate = true;
   const maps = await Promise.all(Array.from({ length: n }, async (_, k) => createImageBitmap(await (await fetch(url(k))).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: W, resizeHeight: H, resizeQuality: 'high' })));
-  ctx.renderer.initTexture(t); maps.forEach((im, k) => { const s = new THREE.Texture(im); s.flipY = false; s.generateMipmaps = false; s.colorSpace = t.colorSpace; s.minFilter = THREE.LinearFilter; t.generateMipmaps = k === n - 1; ctx.renderer.copyTextureToTexture(s, t, null, new THREE.Vector3(0, 0, k)); s.dispose(); im.close(); });
+  t.source.dataReady = false; ctx.renderer.initTexture(t); maps.forEach((im, k) => { const s = new THREE.Texture(im); s.flipY = false; s.generateMipmaps = false; s.colorSpace = t.colorSpace; s.minFilter = THREE.LinearFilter; t.generateMipmaps = k === n - 1; ctx.renderer.copyTextureToTexture(s, t, null, new THREE.Vector3(0, 0, k)); s.dispose(); im.close(); });
   t.generateMipmaps = true; return t;
 }
 export class Crowd {

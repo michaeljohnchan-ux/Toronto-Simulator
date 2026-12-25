@@ -10,7 +10,7 @@ vBP = (modelMatrix * vec4(position, 1.)).xyz; vBU = vec4(uv, aCell / 64.); vBN =
 const FPARS = /* glsl */`
 varying vec3 vBP; varying vec4 vBU; flat varying vec3 vBN; flat varying vec2 vBS; flat varying vec4 vBW, vBK, vBC;`;
 const FSET = /* glsl */`
-bP = vBP; bNg = normalize(vBN); bUv = vBU.xy; bC = vBU.zw; bCS = max(vBS, vec2(.05)); bFw = max(fwidth(vBU.zw), vec2(1e-4)); bPx = max(fwidth(vBU.xy), vec2(1e-4)); bWr = vBW; bK = int(vBK.x + .5); bLy = int(vBK.y + .5); bSd = floor(vBK.z + .5); bFl = int(vBK.w + .5); bTint = vBC.rgb; { int m = int(vBC.a * 255. + .5); bFrI = min(m & 15, 11); bGlI = min(m >> 4, 9); }`;
+bP = vBP; bNg = normalize(vBN); bUv = vBU.xy; bC = vBU.zw; bCS = max(vBS, vec2(.05)); bFw = max(fwidth(vBU.zw), vec2(1e-4)); bPx = max(fwidth(vBU.xy), vec2(1e-4)); bWr = vBW; bK = int(vBK.x + .5); bLy = int(vBK.y + .5); bSd = floor(vBK.z + .5); bFl = int(vBK.w + .5); bTint = vBC.rgb; { int m = int(vBC.a * 255. + .5); bFrI = min(m & 15, 11); bGlI = min(m >> 4, 9); } bGT = bGlassT[bGlI]; bGR = bGlassR[bGlI]; bGF = bGlassF[bGlI]; bFC = bFrameC[bFrI];`;
 
 export function tileMaterial(ctx) {
   const S = sharedUniforms(ctx), m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 }); m.name = 'buildings';

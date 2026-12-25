@@ -105,8 +105,7 @@ export function bakeClips(B, combos) {
       if (f === 0) C.q0 = wq.map(q => q.slice());
     }
   }
-  const tex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat, THREE.HalfFloatType); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true; tex.onUpdate = () => { tex.image.data = null; tex.onUpdate = null; };
-  return { tex, W, H, clip };
+  return { data: D, W, H, clip };
 }
 /** props are modelled in the posed world frame of a clip's first frame and carried back to the rest pose of the bone that holds them */
 export function makeProps(B, bake, id, clipName, kind, tint = 2) {

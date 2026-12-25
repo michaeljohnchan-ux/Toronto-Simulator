@@ -48,7 +48,7 @@ export default async function create(ctx) {
   const lightDir = V(0, 1, 0), sunDirV = env.sunDir;
   const U = { ...pub, uMie: { value: atm.mie }, uTrans: { value: atm.trans.texture }, uSkyView: { value: atm.view.texture }, uLightDir: { value: lightDir }, uDomeA: { value: null }, uDomeB: { value: null }, uCirrus: { value: tex.cirrus }, uMoonTex: { value: tex.moon },
     uDomeAP: { value: V4() }, uDomeBP: { value: V4() }, uDomeAM: { value: V4() }, uDomeBM: { value: V4() }, uDomeRes: { value: new THREE.Vector2(dome.w, dome.h) }, uDomeMix: { value: 1 }, uCloudSun: { value: V() }, uCloudAmb: { value: V() }, uGround: { value: V() }, uGlow: { value: V() }, uGlowZ: { value: V() }, uDiscSun: { value: V() },
-    uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uCir: { value: V4() }, uFlash: { value: V4() }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uDuskK: { value: 0 }, uCamPos: { value: camera.position } };
+    uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uCir: { value: V4() }, uFlash: { value: new THREE.Vector4(0, 0, 1, 0) }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uDuskK: { value: 0 }, uCamPos: { value: camera.position } };
 
   // ---- screen pass: far-plane triangle, after all opaque geometry ----
   const VS = 'out vec3 vDir; uniform mat4 uInvP; uniform mat3 uCamM; void main(){ vec4 p=uInvP*vec4(position.xy,1.,1.); vDir=uCamM*(p.xyz/p.w); \n#ifdef USE_REVERSED_DEPTH_BUFFER\ngl_Position=vec4(position.xy,0.,1.);\n#else\ngl_Position=vec4(position.xy,1.,1.);\n#endif\n }';
@@ -181,7 +181,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     sky: service, debug: { S, U, atm, get dome() { return dome; }, wm, refreshAll },
     update(dt) {
       wm.update(dt);
-      if (flashSeq.length) { flashSeq.t += dt; let f = 0; for (const [t, s] of flashSeq) if (flashSeq.t >= t) f += s * Math.exp(-(flashSeq.t - t) * 16); if (flashSeq.t > 1.2) { flashSeq = []; f = 0; } flash = f; U.uFlash.value.w = f; } else flash = 0;
+      if (flashSeq.length) { flashSeq.t += dt; let f = 0; for (const [t, s] of flashSeq) if (flashSeq.t >= t) f += s * Math.exp(-(flashSeq.t - t) * 16); if (flashSeq.t > 1.2) { flashSeq = []; f = 0; } flash = f; } else flash = 0; U.uFlash.value.w = flash;
       if (dirty === 'all' || lastPos.distanceToSquared(camera.position) > 3000 * 3000) refreshAll();
       lastPos.copy(camera.position); const lut = compute(dt); blit.begin();
       dome.update(dt, camera.position, lightDir); bindDome(); const moved = lastSun.distanceToSquared(sunDirV) > 1e-7 || Math.abs(lum(S.deck) - lastDeck) > lastDeck * 0.01;

@@ -14,15 +14,16 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const Q = 32, W = 1024 * Q, CELL = (lod ? 64 : 8) * Q, p = pack, T = terrain, wx = tx * 1024, wz = tz * 1024;
   const H = (x, z) => { let fx = x / T.step, fz = z / T.step; const m = T.n - 1.0001; fx = fx < 0 ? 0 : fx > m ? m : fx; fz = fz < 0 ? 0 : fz > m ? m : fz; const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * T.n + i, h = T.h; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + T.n] * (1 - u) + h[k + T.n + 1] * u) * v; };
   // --- decode
+  const F = Q / p.meta.q, SA_ = p.meta.sa, SB_ = p.meta.sb;   // see encode(): zigzag deltas in the street-aligned frame
   const NA = p.an.length, N = p.xl.length, X = new Int32Array(N), Z = new Int32Array(N), st = new Uint32Array(NA + 1), NL = p.lc.length;
-  for (let i = 0, x = 0, z = 0; i < N; i++) { x = (x + (p.xl[i] | p.xh[i] << 8)) & 65535; z = (z + (p.zl[i] | p.zh[i] << 8)) & 65535; X[i] = x; Z[i] = z; }
+  for (let i = 0, x = 0, z = 0; i < N; i++) { const a = p.xl[i] | p.xh[i] << 8, b = p.zl[i] | p.zh[i] << 8; let u = (a >> 1) ^ -(a & 1), v = (b >> 1) ^ -(b & 1); u -= Math.floor(v * SA_ + .5); v -= Math.floor(u * SB_ + .5); u -= Math.floor(v * SA_ + .5); x += u; z += v; X[i] = x * F; Z[i] = z * F; }
   for (let i = 0; i < NA; i++) st[i + 1] = st[i] + p.an[i];
   const key = (i) => X[i] * 65536 + Z[i], cls = (l) => l === 65535 ? 63 : p.lc[l];
   // vertex state bits: 1 road level, 2 raised, 4 drivable cut, 8 hard edge at water, 16 water, 32 soft land
-  const S = new Map(); for (let a = 0; a < NA; a++) for (const l of [p.al[a], p.ar[a]]) { if (l === 65535) continue; const c = p.lc[l]; let b = LOW[c] || (c === BIKE && p.lv[l] === 1) ? 1 : HIGH[c] ? 2 : c === BED ? 16 : 32; if (DRV[c]) b |= 4; if (HARD[c]) b |= 8; for (let i = st[a]; i < st[a + 1]; i++) { const k = key(i); S.set(k, (S.get(k) | 0) | b); } }
+  const S = new Map(); for (let a = 0; a < NA; a++) for (const l of [p.al[a], p.ar[a]]) { if (l === 65535) continue; const c = p.lc[l]; let b = LOW[c] || (c === BIKE && p.lv[l] === 1) ? 1 : HIGH[c] ? 2 : c === BED ? 16 : 32; if (DRV[c]) b |= 4; if (HARD[c]) b |= 8; if ((c === ROAD || c === JUNCTION) && p.lv[l]) b |= 64; for (let i = st[a]; i < st[a + 1]; i++) { const k = key(i); S.set(k, (S.get(k) | 0) | b); } }
   const kind = new Uint8Array(NL); for (let l = 0; l < NL; l++) { const c = p.lc[l]; kind[l] = c === BED ? 3 : LOW[c] || (c === BIKE && p.lv[l] === 1) ? 0 : HIGH[c] ? 1 : 2; }
   const inner = (l) => lod ? (kind[l] === 3 ? -2 : .08) : kind[l] === 1 ? .15 : kind[l] === 3 ? -2 : 0;
-  const off = (l, b) => { const k = kind[l]; if (k === 3) return p.lv[l] ? -1.4 : (b & 8) ? -2.2 : -.75; if (lod) return .08; if (k === 0) return 0; if (k === 1) return (b & 1) && (b & 4) ? .02 : .15; return (b & 1) ? .015 : (b & 2) ? .15 : 0; };
+  const off = (l, b) => { const k = kind[l]; if (k === 3) return p.lv[l] ? -1.4 : (b & 8) ? -2.2 : -.75; if (lod) return .08; if (k === 0) return 0; if (k === 1) return (b & 1) && (b & 4) ? .02 : .15; return (b & 1) ? ((b & 68) ? .015 : .15) : (b & 2) ? .15 : 0; };
   // --- output
   let cap = 60000, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 4), sta = new Float32Array(cap * 2), mat = new Uint32Array(cap); let tri = new Uint32Array(300000), tc = new Uint16Array(100000), nt = 0;
   const need = () => { if (nv + 8 < cap) return; cap *= 2; const g = (A, n, C) => { const b = new C(cap * n); b.set(A); return b; }; pos = g(pos, 3, Float32Array); nrm = g(nrm, 4, Int8Array); sta = g(sta, 2, Float32Array); mat = g(mat, 1, Uint32Array); };
@@ -31,8 +32,8 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const cellOf = (x, z) => Math.min(127, Math.max(0, x >> 3)) + 128 * Math.min(127, Math.max(0, z >> 3));
   const yAt = (l, x, z, o) => { const h = H(x, z); if (kind[l] !== 3) return h + o; const y = h + o; return h < 1.3 ? Math.min(y, o < -1.9 ? -1.8 : -.9) : y; };
   // --- reference lines
-  const RN = p.rn ? p.rn.length : 0, rs = [], rX = p.rx ? new Float64Array(p.rx.length) : null, rZ = rX && new Float64Array(rX.length), rL = rX && new Float64Array(rX.length), r0 = new Uint32Array(RN + 1);
-  if (RN) { let x = 0, z = 0; const sx = (v) => ((v + 32768) & 65535) - 32768; for (let i = 0; i < rX.length; i++) { x = sx(x + p.rx[i]); z = sx(z + p.rz[i]); rX[i] = x / 16; rZ[i] = z / 16; } for (let r = 0; r < RN; r++) { r0[r + 1] = r0[r] + p.rn[r]; let L = p.rs[r] / 16; for (let i = r0[r]; i < r0[r + 1]; i++) { if (i > r0[r]) L += Math.hypot(rX[i] - rX[i - 1], rZ[i] - rZ[i - 1]); rL[i] = L; } } }
+  const RN = p.rn ? p.rn.length : 0, rs = [], rX = p.rx ? new Float64Array(p.rx.length >> 1) : null, rZ = rX && new Float64Array(rX.length), rL = rX && new Float64Array(rX.length), r0 = new Uint32Array(RN + 1);
+  if (RN) { let x = 0, z = 0; const sx = (v) => ((v + 32768) & 65535) - 32768; for (let i = 0; i < rX.length; i++) { const n = rX.length; x = sx(x + (p.rx[i] | p.rx[i + n] << 8)); z = sx(z + (p.rz[i] | p.rz[i + n] << 8)); rX[i] = x / 16; rZ[i] = z / 16; } for (let r = 0; r < RN; r++) { r0[r + 1] = r0[r] + p.rn[r]; let L = p.rs[r] / 16; for (let i = r0[r]; i < r0[r + 1]; i++) { if (i > r0[r]) L += Math.hypot(rX[i] - rX[i - 1], rZ[i] - rZ[i - 1]); rL[i] = L; } } }
   const out2 = [0, 0];
   const proj = (r, x, z) => {     // arc length s and signed offset t (right of travel +), ends extended
     if (r < 0) { const a = x + wx, b = z + wz; out2[0] = a * SA - b * CA; out2[1] = a * CA + b * SA; return; }
@@ -114,9 +115,20 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
     const h = sz / 2, io = inner(lab), [a, b] = split(loops, 0, x0 + h, io); if (a.length) { const [c, d] = split(a, 1, z0 + h, io); rec(c, x0, z0, h); rec(d, x0, z0 + h, h); } if (b.length) { const [c, d] = split(b, 1, z0 + h, io); rec(c, x0 + h, z0, h); rec(d, x0 + h, z0 + h, h); }
   }
   for (lab = 0; lab < NL; lab++) { vm = new Map(); ref = p.lr[lab]; M = p.lc[lab] | (p.lv[lab] & 63) << 8 | (ref >= 0 ? refBase + ref + 1 : 0) << 14; rec(loopsOf[lab], 0, 0, W); loopsOf[lab] = null; }
+  function curb(a, up, sd) {
+    const i0 = st[a], i1 = st[a + 1] - 1, closed = key(i0) === key(i1), m = CURB; let run = 0, pa = -1, pb = -1; const nrmAt = (i) => { const j = Math.min(i, i1 - 1), dx = X[j + 1] - X[j], dz = Z[j + 1] - Z[j], l = Math.hypot(dx, dz) || 1; return [dz / l * sd, -dx / l * sd]; };
+    for (let i = i0; i <= i1; i++) {
+      const n1 = i === i0 ? (closed ? nrmAt(i1 - 1) : nrmAt(i0)) : nrmAt(i - 1), n2 = i === i1 ? (closed ? nrmAt(i0) : nrmAt(i1 - 1)) : nrmAt(i); let nx = n1[0] + n2[0], nz = n1[1] + n2[1]; const q = Math.max(.6, (nx * nx + nz * nz) / 2); nx /= q; nz /= q; const o = off(up, S.get(key(i))), put = (x, z, o_) => { const w = .17, xi = Math.min(1024, Math.max(0, x + nx * w)), zi = Math.min(1024, Math.max(0, z + nz * w)); const va = vert(x, H(x, z) + o_ + .002, z, 0, 1, 0, run, 0, m), vb = vert(xi, H(xi, zi) + o_ + .002, zi, 0, 1, 0, run, w, m); if (pa >= 0) { const c = cellOf(x, z); sd < 0 ? (face(pa, vb, va, c), face(pa, pb, vb, c)) : (face(pa, va, vb, c), face(pa, vb, pb, c)); } pa = va; pb = vb; };
+      if (i > i0) { const x0 = X[i - 1] / Q, z0 = Z[i - 1] / Q, x1 = X[i] / Q, z1 = Z[i] / Q, L = Math.hypot(x1 - x0, z1 - z0), k = Math.ceil(L / 4), oa = off(up, S.get(key(i - 1))), sx = nx, sz = nz, r0_ = run; nx = n1[0]; nz = n1[1]; for (let j = 1; j < k; j++) { run = r0_ + L * j / k; put(x0 + (x1 - x0) * j / k, z0 + (z1 - z0) * j / k, oa + (o - oa) * j / k); } nx = sx; nz = sz; run = r0_ + L; }
+      put(X[i] / Q, Z[i] / Q, o);
+    }
+  }
   // --- vertical faces: curbs, sea walls, skirts
   for (let a = 0; a < NA; a++) {
-    const L = p.al[a], R = p.ar[a], bL = L === 65535, bR = R === 65535; if (!bL && !bR && kind[L] === kind[R] && kind[L] !== 1) continue; if (lod && !bL && !bR && kind[L] !== 3 && kind[R] !== 3) continue; let run = 0;
+    const L = p.al[a], R = p.ar[a], bL = L === 65535, bR = R === 65535; if (!bL && !bR && kind[L] === kind[R] && kind[L] !== 1) continue;
+    // curb: a 17 cm cast strip laid on the raised side of every kerbed road edge
+    if (!lod && !bL && !bR && (kind[L] === 0) !== (kind[R] === 0)) { const lo = kind[L] === 0 ? L : R, up = lo === L ? R : L; if (kind[up] !== 3 && !DRV[p.lc[up]] && !((p.lc[lo] === ROAD || p.lc[lo] === JUNCTION) && p.lv[lo])) curb(a, up, up === R ? 1 : -1); }
+    if (lod && !bL && !bR && kind[L] !== 3 && kind[R] !== 3) continue; let run = 0;
     for (let i = st[a]; i < st[a + 1] - 1; i++) {
       const A = [X[i], Z[i], off(bL ? R : L, S.get(key(i))), 0], B = [X[i + 1], Z[i + 1], off(bL ? R : L, S.get(key(i + 1))), 0], A2 = [X[i], Z[i], bR || bL ? 0 : off(R, S.get(key(i))), 0], B2 = [X[i + 1], Z[i + 1], bR || bL ? 0 : off(R, S.get(key(i + 1))), 0];
       if (!bL && !bR && Math.abs(A[2] - A2[2]) < .004 && Math.abs(B[2] - B2[2]) < .004) { run += Math.hypot(B[0] - A[0], B[1] - A[1]) / Q; continue; }
@@ -146,6 +158,15 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
       for (const g of [-.7475, .7475]) strip(g + .09, g - .09, .006, .006, RAIL | (g < 0 ? 0 : 3) << 8, 0);
     }
     const n = new Uint32Array(nt * 3); n.set(idx); for (let q = extra0 * 3; q < nt * 3; q++) n[q] = tri[q]; idx = n;
+  }
+  // --- suburban driveways: strips laid on the finished surface, with a small ramp over the curb
+  if (!lod && p.dx) {
+    const e0 = nt; let cx = 0, cz = 0; for (let d = 0; d < p.dx.length; d++) {
+      { const a = p.dx[d] | p.dxh[d] << 8, b = p.dz[d] | p.dzh[d] << 8; cx += (a >> 1) ^ -(a & 1); cz += (b >> 1) ^ -(b & 1); } const x = cx / 8, z = cz / 8, ex = p.dex[d] / 4, ez = p.dez[d] / 4, L = Math.hypot(ex, ez); if (L < .4) continue; const k = p.dk[d], ux = ex / L, uz = ez / L, w = [1.25, 1.45, 2.6][k >> 2 & 3], m = DRIVEWAY | (k & 3 | 32) << 8, n = Math.max(1, Math.ceil(L / 1.6)), nc = w > 2 ? 2 : 1; if (exBB.some(b => b[0] < (x + ex) * Q && b[2] > x * Q && b[1] < z * Q && b[3] > z * Q)) continue;
+      let prev = null; const row = (s, sy, dy) => { const r = []; for (let c = 0; c <= nc; c++) { const t = (c / nc * 2 - 1) * w, px = x + ux * s - uz * t, pz = z + uz * s + ux * t, qx = x + ux * sy - uz * t, qz = z + uz * sy + ux * t; r.push(vert(px, yq(Math.min(1023.9, Math.max(.1, qx)), Math.min(1023.9, Math.max(.1, qz))) + dy, pz, 0, 1, 0, s, t, m)); } if (prev) { const cc = cellOf(x, z); for (let c = 0; c < nc; c++) { face(prev[c], prev[c + 1], r[c + 1], cc); face(prev[c], r[c + 1], r[c], cc); } } prev = r; };
+      if (k & 16) { row(-.6, -.6, .006); row(-.02, .3, .02); } for (let j = 0; j <= n; j++) row(L * j / n + (j ? 0 : k & 16 ? .25 : 0), L * j / n + (j ? 0 : .25), .018);
+    }
+    const n = new Uint32Array(nt * 3); n.set(idx); for (let q = e0 * 3; q < nt * 3; q++) n[q] = tri[q]; idx = n;
   }
   let y0 = 1e9, y1 = -1e9; for (let i = 1; i < nv * 3; i += 3) { if (pos[i] < y0) y0 = pos[i]; if (pos[i] > y1) y1 = pos[i]; }
   let prm = null; if (RN) { prm = new Float32Array(RN * 16); for (let r = 0; r < RN; r++) for (let k = 0; k < 16; k++) prm[r * 16 + k] = p.rp[k * RN + r] / 32; }
