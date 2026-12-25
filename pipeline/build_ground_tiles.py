@@ -76,7 +76,10 @@ def tile(tx, tz, stats=None):
     Ug = u(eg[~bridge & ~lane], J, fbg); Ucurb = u(eg[~bridge & ~lane & ~hwy], J, fbg[~fbh] if len(fb) else []); Uall = shapely.union_all([Ug, u(eg[bridge])])
     refS = {id(s): st.ref(s["line"], s["p"], 0) for s in S}; O = P.get("O", []); L = [LineString(o[0]) for o in O]; oi = [i for i in range(len(O)) if near(L[i])]
     # medians, concrete boulevards downtown
-    H = P.get("H", []); add([g for g, w in H if w < 1.3 or core], "MEDIAN"); add([g for g, w in H if not (w < 1.3 or core)], "GRASS", var=1)
+    H = P.get("H", []); BA = np.array(P.get("B", []), object)
+    if H and len(BA): BT = STRtree(BA); H = [(g, w) for g, w in H if w < 3 or (w < 16 and len(BT.query(g, predicate="intersects")) == 0)]
+    else: H = [(g, w) for g, w in H if w < 16]
+    add([g for g, w in H if w < 1.3 or core], "MEDIAN"); add([g for g, w in H if not (w < 1.3 or core)], "GRASS", var=1)
     if core: add([ribbon(s["line"], s["p"][0] + 3.4) for s in S if s["ty"] >= 2 and s["ty"] < 4], "PAVE")
     # mapped land use, big areas first
     U = sorted([a for a in P.get("U", []) if near(a[3]) and a[2].get("level", "0") in ("0", "")], key=lambda a: -a[3].area); N = [a for a in P.get("N", []) if near(a[3])]; parks = [g for s, c, t, g in U if s in ("park",) or c in ("cemetery", "golf_course", "recreation_ground", "grave_yard", "nature_reserve")]

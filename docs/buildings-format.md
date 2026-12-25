@@ -33,4 +33,7 @@ styles: 0 generic, 1 glass office tower, 2 modernist black steel/glass, 3 concre
 * `rt = 4` mansard: steep slope over about the outer 1.2 m, then flat at `h+rh`. `rt = 1` with `rd` across a party wall simply continues into the neighbour, so rows keep one roof.
 * Volumes of one building share the same `id` and are consecutive: the ground volume first, stacked ones after it (flag 1, `min` = roof of what they stand on). Flag 4 volumes are rooftop mechanical penthouses / lift overruns.
 * `front` of a stacked volume is copied from the ground volume. Where the building fronts a lane or nothing at all it is the longest side.
+* `far` blocks: `xz` = (local − block corner + 256 m) × 65536/4608 (7 cm steps), so a whole 4096 m block fits; everything else as above.
+* Style 22 with flag 32 = the roof of an open front porch (posts, no walls). Style 17 with flag 64 = garage.
+* Buildings the City's 2026 massing has and Overture lacks (many lane garages, new towers) have ids hashed from `gcc:<id>` / `cp:<x>:<z>`.
 * Party walls (flag 128): the walls shared with a neighbour are the edges that coincide (≤ 0.35 m) with an edge of another volume in this or a neighbouring tile; they carry no windows.

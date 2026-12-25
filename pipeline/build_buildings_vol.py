@@ -52,7 +52,7 @@ def vol(poly, z0, z1, rh=0.0, t=0, kind=""):
 def fit(F, m, poly, allow=255, cap=1.5, rboost=False, trees=True):
     """roof model of the region m (bool grid) with the box of poly. -> dict"""
     j, i = np.nonzero(m); n = len(j)
-    if n > 420: k = np.linspace(0, n - 1, 420).astype(int); j, i = j[k], i[k]
+    if n > 260: k = np.linspace(0, n - 1, 260).astype(int); j, i = j[k], i[k]
     h = F.H[j, i].astype(float); ok = ~np.isnan(h); j, i, h = j[ok], i[ok], h[ok]
     if len(h) < 4: return None
     u0, v0, u1, v1 = poly.bounds; a, b = (u1 - u0) / 2, (v1 - v0) / 2; w = 1 / (1 + (F.V[j, i] / 0.8) ** 2) if trees else np.ones(len(h)); w = np.nan_to_num(w.astype(float), nan=0.1) + 0.02
@@ -71,7 +71,7 @@ def regular(F, m, parent, segs, crisp):
     def ring(r):
         raw = Polygon(r); q, c, f = dejog(r, tol if len(r) >= 6 else 0.0); q = c_to_ring(snap_lines(c, f, segs, 0.9 if crisp else 1.7), f) if len(segs) else q
         best = None; lim = raw.length * (0.45 if crisp else 0.8)
-        for g, bias in ((Polygon(q), 0.0), (raw.simplify(0.62 * max(1, 2 * s)), 0.05), (raw.simplify(1.1 * max(1, 2 * s)), 0.03)):      # rectilinear fit, or free polygon for round / diagonal plans
+        for g, bias in ((Polygon(q), 0.0), (raw.simplify(0.62 * max(1, 2 * s)), 0.05 if crisp else 0.16), (raw.simplify(1.1 * max(1, 2 * s)), 0.03 if crisp else 0.12)):      # rectilinear fit, or free polygon for round / diagonal plans
             if g.is_empty or not g.is_valid or g.area < 0.5 * raw.area: continue
             d = g.symmetric_difference(raw).area; c = d / raw.length + 0.022 * len(g.exterior.coords) + bias + (0.5 if d > lim else 0)
             if best is None or c < best[0]: best = (c, g)
@@ -164,18 +164,7 @@ def small(F, m, poly, base, z0, house=True, depth=0, touch=0):
     r = fit(F, e, poly, allow)
     if r is None: return None
     if depth < 2:
-        best = None; W = 1 / (1 + (np.nan_to_num(F.V, nan=2) / 0.8) ** 2)
-        for ax in (0, 1):
-            cc = F.uu if ax == 0 else F.vv; idx = np.flatnonzero(e.any(axis=ax)); 
-            if len(idx) * F.s < 5: continue
-            med = np.array([np.nanmedian(F.H[e[:, q], q] if ax == 0 else F.H[q, e[q]]) for q in idx]); cnt = np.array([(e[:, q] if ax == 0 else e[q]).sum() for q in idx], float)
-            med = np.nan_to_num(med, nan=base)
-            k0 = max(2, int(2.0 / F.s))
-            for q in range(k0, len(idx) - k0 + 1):
-                a, b = np.median(med[:q]), np.median(med[q:])
-                if abs(a - b) < 1.9: continue
-                er = (np.minimum(abs(med[:q] - a), 3) * cnt[:q]).sum() + (np.minimum(abs(med[q:] - b), 3) * cnt[q:]).sum(); er /= cnt.sum()
-                if best is None or er < best[0]: best = (er, ax, (cc[idx[q - 1]] + cc[idx[q]]) / 2 if q < len(idx) else cc[idx[-1]], a, b)
+        er, ax, q, a, b = best_step(F.H, e, base, F.s); best = (er, ax, float((F.uu if ax == 0 else F.vv)[q] - F.s / 2), a, b) if er < 1e8 else None
         if best and r["sc"] > 0.22:
             er, ax, c, a, b = best; V = np.concatenate(rings_of(poly))[:, ax]; k = np.argmin(abs(V - c)); lo, hi = poly.bounds[ax], poly.bounds[ax + 2]
             if abs(V[k] - c) < 1.4 and lo + 1.2 < V[k] < hi - 1.2: c = float(V[k])

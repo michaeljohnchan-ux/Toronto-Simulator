@@ -139,6 +139,14 @@ export class Tower {
   }
   /** entrance canopy projecting from an edge */
   canopy(e, s0, s1, y, d = 3, c = 0x3a3c3e, h = 0.35) { this.solid(c, 'metal_panel').ebox(e, s0, s1, y, y + h, 0, d, 0, 'kb'); if (!this.far) { this.G.mat(K.LAMP, 10, 3, 0, [255, 230, 190]); const G = this.G; const n = Math.max(1, Math.round((s1 - s0) / 3)); this.solid(c); G.quad(...[[s0, 0], [s1, 0], [s1, d], [s0, d]].map(([s, q]) => [e.ax + e.dx * s - e.dz * q, y, e.az + e.dz * s + e.dx * q])); G.mat(K.LAMP, 10, 3, 0, [255, 230, 190]); for (let i = 0; i < n; i++) { const s = s0 + (i + 0.5) * (s1 - s0) / n; G.quad(...[[s - 0.15, d * 0.4], [s + 0.15, d * 0.4], [s + 0.15, d * 0.4 + 0.3], [s - 0.15, d * 0.4 + 0.3]].map(([a, q]) => [e.ax + e.dx * a - e.dz * q, y - 0.01, e.az + e.dz * a + e.dx * q])); } } return this; }
+  /** diamond-faceted curtain wall between plan points a -> b: lattice points alternate in and out by amp */
+  facets(style, a, b, y0, y1, { du = 7.5, dy = 19, amp = 0.5, phase = 0 } = {}) {
+    const e = this.edge(a, b), nx = Math.max(2, Math.round(e.L / du)), ny = Math.max(2, Math.round((y1 - y0) / dy)), G = this._st(style), w = e.L / nx, h = (y1 - y0) / ny, c0 = this.uc % 300, cu = w / style.bay; this.uc += Math.ceil(cu * nx); G.csize(style.bay, style.fh);
+    const P = (i, j) => { const o = i === 0 || i === nx ? 0 : ((i + j + phase) % 2 ? amp : -amp), s = i * w; return [e.ax + e.dx * s - e.dz * o, y0 + j * h, e.az + e.dz * s + e.dx * o, c0 + i * cu, (y0 + j * h) / style.fh, s]; };
+    const T3 = (p, q, r) => { G.room(3, 3); const U = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], V = [r[0] - p[0], r[1] - p[1], r[2] - p[2]], N = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], m = Math.hypot(...N) || 1; G.tri(...[p, q, r].map(k => G.v(k[0], k[1], k[2], N[0] / m, N[1] / m, N[2] / m, k[5], k[1], k[3], k[4]))); };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1); if ((i + j + phase) % 2) { T3(A, B, D); T3(B, C, D); } else { T3(A, B, C); T3(A, C, D); } }
+    return this;
+  }
   tris() { return [this.G.ni / 3, this.A.ni / 3]; }
 }
 
@@ -154,5 +162,5 @@ function mesh(g, mat, rot, cast) {
 export function tower(d) {
   const rot = d.rot ?? GRID_ROT, a = rot * D2R, c = Math.cos(a), s = Math.sin(a), W = (r) => r.map(([u, v]) => [d.x + u * c - v * s, d.z + u * s + v * c]), rings = typeof d.foot[0][0] === 'number' ? [d.foot] : d.foot, g = d.g ?? 5;
   const build = (lod) => (lib, ctx) => { const T = new Tower(lod, d.seed ?? (d.id.length * 31 + d.id.charCodeAt(0)) % 97); d.make(T, lib, ctx); const G = new THREE.Group(), M = mats(ctx); G.name = d.id; if (T.G.ni) G.add(mesh(T.G, M.op, rot, true)); if (T.A.ni && !lod) { const m = mesh(T.A, M.gd, rot, false); m.renderOrder = 2; G.add(m); } if (d.extra) { const h = new THREE.Group(); h.rotation.y = -a; G.add(h); d.extra(lib, ctx, h, lod > 0); } if (ctx.params?.has('lmdebug')) console.warn(`${d.id} lod${lod} opaque ${T.tris()[0]} guard ${T.tris()[1]}`); return G; };
-  return { id: d.id, name: d.name, x: d.x, z: d.z, near: d.near ?? 480, far: 40000, hide: { building: rings.map(W), tree: rings.map(W), sign: rings.map(W), ...(d.hide || {}) }, info: d.info, solids: (d.solid || rings.map(r => [r, 20])).map(([r, h, h0]) => ({ poly: W(r), y0: h0 != null ? g + h0 : -5, y1: g + h })), floors: d.floors?.map(([r, y]) => ({ poly: W(r), y: g + y })), build: build(0), buildFar: build(1), W };
+  return { id: d.id, name: d.name, x: d.x, z: d.z, near: d.near ?? 480, far: 40000, hide: { building: rings.map(W), tree: rings.map(W), sign: rings.map(W), ...(d.hide || {}) }, info: d.info, solids: (d.solid || rings.map(r => [r, 20])).map(([r, h, h0]) => ({ poly: W(r), y0: h0 != null ? g + h0 : -5, y1: g + h })), floors: d.floors?.map(([r, y]) => ({ poly: W(r), y: g + y })), build: build(0), buildFar: build(1), W, _make: d.make };
 }

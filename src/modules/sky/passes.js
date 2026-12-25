@@ -53,7 +53,7 @@ export class CloudDome {
     const s = this.sh = q ? 512 : 256; this.span = q ? 18000 : 20000; this.shSlots = [0, 1].map(() => ({ t: rt(s, s, { type: THREE.UnsignedByteType }), x: 0, z: 0, off: new THREE.Vector2(), dir: new THREE.Vector2() }));
     this.shMat = raw(G.F_CSHADOW, { uRes: { value: new THREE.Vector2(s, s) }, uRect: { value: new THREE.Vector4() }, uLightDir: { value: new THREE.Vector3(0, 1, 0) }, ...frozen(tex) }); this.row = 0; this.shRow = 0; this.count = 0; this.boost = 0;
   }
-  freeze(mat, lightDir) { const u = mat.uniforms, l = this.live; u.uLightDir.value.copy(lightDir); for (const k of ['uCl', 'uCl2', 'uCl3', 'uMix', 'uWindOff']) u[k].value.copy(l[k]); }
+  freeze(mat, lightDir) { const u = mat.uniforms, l = this.live; u.uLightDir.value.copy(lightDir); for (const k of ['uCl', 'uCl2', 'uCl3', 'uMix', 'uWindOff']) u[k].value.copy(l[k].value); }
   beginDome(cam, dir) {
     const s = this.slots[2], u = this.mat.uniforms, l = this.live; this.freeze(this.mat, dir); const full = cam.y > l.uCl.value.x - 250 ? 1 : 0; u.uCam.value.copy(cam); u.uFull.value = full; u.uSeed.value = this.count++ % 16;
     s.P.set(cam.x, cam.y, cam.z, full); s.off.set(l.uWindOff.value.x, l.uWindOff.value.y); s.mid = l.uCl.value.x + l.uCl.value.y * 0.25; s.valid = 1; s.dir = (s.dir || new THREE.Vector3()).copy(dir); this.row = 0;

@@ -20,11 +20,12 @@ export class Network {
     for (const s of d?.signals || []) { this.sig.set(s.id, s); const k = ck(Math.floor(s.x / CELL), Math.floor(s.z / CELL)); if (!this.sigGrid.has(k)) this.sigGrid.set(k, []); this.sigGrid.get(k).push(s); }
   }
   async load(tx, tz, signal) {
-    const [d] = await Promise.all([this.ctx.loadPack(`data/traffic/${tx}_${tz}.bin`, signal), this.ctx.terrain.load(tx, tz)]); if (!d) return null;
-    const T = { tx, tz, edges: [], e0: d.meta.e0 }, x0 = tx * TILE, z0 = tz * TILE, X = undelta(d.px, 0.05, d.px.length), Z = undelta(d.pz, 0.05, d.pz.length), Y = undelta(d.py, 0.02, d.py.length); let o = 0;
+    const [d, pk] = await Promise.all([this.ctx.loadPack(`data/traffic/${tx}_${tz}.bin`, signal), this.ctx.loadPack(`data/traffic/p${tx}_${tz}.bin`, signal), this.ctx.terrain.load(tx, tz)]); if (!d) return null;
+    const T = { tx, tz, edges: [], e0: d.meta.e0, parked: pk }, x0 = tx * TILE, z0 = tz * TILE, X = undelta(d.px, 0.05, d.px.length), Z = undelta(d.pz, 0.05, d.pz.length), Y = undelta(d.py, 0.02, d.py.length); let o = 0;
     for (let i = 0; i < d.ep.length; i++) {
       const n = d.ep[i], p = new Float64Array(n * 3); for (let k = 0; k < n; k++) { p[k * 3] = x0 + X[o + k]; p[k * 3 + 1] = z0 + Z[o + k]; p[k * 3 + 2] = Y[o + k]; } o += n;
-      const e = new Path(p); Object.assign(e, { gid: d.meta.e0 + i, a: d.nid[d.ea[i]], b: d.nid[d.eb[i]], cls: d.ec[i], lf: d.el[i] >> 4, lb: d.el[i] & 15, fl: d.ef[i], spd: d.es[i] / 3.6, name: d.meta.names[d.en[i]], hw: d.ew[i] * 0.05, sh: d.eh[i] * 0.05, trim: [d.et[i * 2] * 0.2, d.et[i * 2 + 1] * 0.2], ctl: [d.ek[i] & 15, d.ek[i] >> 4], stops: null, lanes: null, T, dead: false, seen: 0 });
+      const e = new Path(p); Object.assign(e, { gid: d.meta.e0 + i, a: d.nid[d.ea[i]], b: d.nid[d.eb[i]], cls: d.ec[i], lf: d.el[i] >> 4, lb: d.el[i] & 15, fl: d.ef[i], spd: d.es[i] / 3.6, name: d.meta.names[d.en[i]], hw: d.ew[i] * 0.05, sh: d.eh[i] * 0.05, trim: [d.et[i * 2] * 0.2, d.et[i * 2 + 1] * 0.2], ctl: [d.ek[i] & 15, d.ek[i] >> 4], pk: pk?.pk[i] || 0, n0: d.el[i] >> 4, stops: null, lanes: null, T, dead: false, seen: 0 });
+      if (e.pk && e.cls >= 2 && e.cls <= 3) { if (e.pk & 1 && e.lf > 1) e.lf--; if (e.lb ? e.pk & 2 && e.lb > 1 : e.pk & 2 && e.lf > 1) e.lb ? e.lb-- : e.lf--; }      // curb lane taken by parking
       T.edges.push(e); for (const [id, end] of [[e.a, 0], [e.b, 1]]) { let N = this.nodes.get(id); if (!N) this.nodes.set(id, N = { id, l: [], x: 0, z: 0, conns: new Map(), clr: false }); N.l.push([e, end]); N.x = p[end ? n * 3 - 3 : 0]; N.z = p[end ? n * 3 - 2 : 1]; this.reset(N); }
       const seen = new Set(); for (let k = 0; k < n - 1; k++) { const ax = p[k * 3], az = p[k * 3 + 1], bx = p[k * 3 + 3], bz = p[k * 3 + 4], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 40); for (let q = 0; q <= m; q++) seen.add(ck(Math.floor((ax + (bx - ax) * q / m) / CELL), Math.floor((az + (bz - az) * q / m) / CELL))); } e.cells = seen; for (const c of seen) { if (!this.grid.has(c)) this.grid.set(c, []); this.grid.get(c).push(e); }
     }
@@ -41,7 +42,7 @@ export class Network {
   lane(e, dir, i) {
     if (!e.lanes) { e.lanes = [[], []]; for (let d = 0; d < 2; d++) { const n = d ? e.lb : e.lf; for (let k = 0; k < n; k++) e.lanes[d].push(this._mk(e, d, k, n)); } } return e.lanes[dir][i];
   }
-  offset(e, dir, i) { const w = LW[e.cls], n = dir ? e.lb : e.lf; let o; if (!e.lb) o = (i - (n - 1) / 2) * w; else { o = (i + 0.5) * w; if (e.cls >= 5) o = Math.min(o, e.hw * 0.5); } if (e.cls >= 5 && !e.lb && e.hw > 3) o -= 0.8; return dir ? o - e.sh : o + e.sh; }     // metres right of travel, from the mapped centreline
+  offset(e, dir, i) { const w = LW[e.cls], n = dir ? e.lb : e.lf; let o; if (!e.lb) { o = (i - (n - 1) / 2) * w; if (e.n0 > n && e.pk < 3) o += (e.pk & 1 ? -1 : 1) * w / 2; if (e.cls >= 4 && e.hw > 2.9 && e.pk && e.pk < 3) o += e.pk & 1 ? -0.9 : 0.9; } else { o = (i + 0.5) * w; if (e.cls >= 4 && e.pk) o = clamp(e.hw - 3.25, 0.6, o); else if (e.cls >= 5) o = Math.min(o, e.hw * 0.5); } return dir ? o - e.sh : o + e.sh; }     // metres right of travel, from the mapped centreline
   _mk(e, d, k, n) {
     const P = e.p, N = e.n, off = this.offset(e, d, k), t0 = e.trim[d], t1 = e.trim[1 - d], L = e.L, q = [], a = [0, 0, 0, 0, 0], sg = d ? -1 : 1, S0 = d ? L - t0 : t0, S1 = d ? t1 : L - t1;
     const push = (x, z, y, nx, nz) => q.push(x + nx * off, z + nz * off, y), end = (s) => { e.h = 0; e.at(s, a); push(a[0], a[1], a[2], -a[4] * sg, a[3] * sg); };
@@ -81,7 +82,7 @@ export class Network {
   light(sig, ph) { const q = this.phase(sig); return q.phase === ph ? q.state : 'r'; }
   signalState(id) { const s = this.sig.get(id); if (!s) return null; const q = this.phase(s), out = s.arms.map(a => a.p === q.phase ? q.state : 'r'); out.phase = q.phase; out.state = q.state; out.left = q.left; return out; }
   /** pedestrians crossing the leg of arm k: 'w' walk, 'f' flashing (finish crossing), 'd' don't walk */
-  walkState(id, arm) { const s = this.sig.get(id); if (!s) return null; const q = this.phase(s), a = s.arms[arm], ped = Math.max(7, (a?.w || 6) * 2 / 1.1 - 4), ok = a && q.phase !== a.p; return { state: !ok || q.state === 'r' ? 'd' : q.state === 'g' && q.left > ped ? 'w' : 'f', left: ok ? q.left : 0 }; }
+  walkState(id, arm) { const s = this.sig.get(id); if (!s) return null; const q = this.phase(s), a = s.arms[arm], ped = Math.min(20, Math.max(8, Math.round((a?.w || 6) * 2 / 1.1))), ok = a && q.phase !== a.p; return { state: !ok || q.state !== 'g' ? 'd' : q.left > ped ? 'w' : 'f', left: ok ? q.left : 0 }; }
   signalsNear(x, z, r) { const out = [], a = Math.floor((x - r) / CELL), b = Math.floor((x + r) / CELL), c = Math.floor((z - r) / CELL), d = Math.floor((z + r) / CELL); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const s of this.sigGrid.get(ck(i, j)) || []) if (Math.hypot(s.x - x, s.z - z) <= r) out.push(s); return out; }
 
   // ---- queries
@@ -101,8 +102,9 @@ export class Network {
       const st = new Int32Array(n + 1), one = (i) => d.cls[i] & 128; for (let i = 0; i < m; i++) { st[a[i] + 1]++; if (!one(i)) st[b[i] + 1]++; } for (let i = 0; i < n; i++) st[i + 1] += st[i]; const adj = new Int32Array(st[n]), at = st.slice(); for (let i = 0; i < m; i++) { adj[at[a[i]]++] = i * 2; if (!one(i)) adj[at[b[i]]++] = i * 2 + 1; }
       return { ...d, a, b, st, adj, n, m }; })();
   }
-  /** driving route between two {x,z}: {points:[[x,z,y]...], length m, duration s, steps:[{name, dist, turn, x, z}]} or null */
+  /** driving route between two {x,z} or [x,z]: {points:[[x,y,z]...], length m, duration s, steps:[{name, dist, turn, x, z}]} or null */
   async route(from, to) {
+    const xz = (p) => Array.isArray(p) ? { x: p[0], z: p[p.length - 1] } : p; from = xz(from); to = xz(to);
     const g = await this.graph(); if (!g) return null; const near = (p) => { let b = -1, bd = 1e18; for (let i = 0; i < g.m; i++) { if ((g.cls[i] & 127) === 8) continue; const mx = (g.nx[g.a[i]] + g.nx[g.b[i]]) / 2 - p.x, mz = (g.nz[g.a[i]] + g.nz[g.b[i]]) / 2 - p.z, d = Math.min((g.nx[g.a[i]] - p.x) ** 2 + (g.nz[g.a[i]] - p.z) ** 2, (g.nx[g.b[i]] - p.x) ** 2 + (g.nz[g.b[i]] - p.z) ** 2, mx * mx + mz * mz); if (d < bd) { bd = d; b = i; } } return b; };
     const ea = near(from), eb = near(to); if (ea < 0 || eb < 0) return null; const src = [g.a[ea], g.b[ea]], dst = g.b[eb], dst2 = g.cls[eb] & 128 ? dst : g.a[eb], D = new Float32Array(g.n).fill(1e9), via = new Int32Array(g.n).fill(-1), H = new Heap(), tx = g.nx[dst], tz = g.nz[dst], hh = (i) => Math.hypot(g.nx[i] - tx, g.nz[i] - tz) / 27.8;
     for (const s of src) if (s === g.b[ea] || !(g.cls[ea] & 128)) { D[s] = Math.hypot(g.nx[s] - from.x, g.nz[s] - from.z) / 10; H.push(D[s] + hh(s), s); } let goal = -1;
@@ -110,8 +112,8 @@ export class Network {
     if (goal < 0) return null; const seq = []; for (let v = goal; via[v] >= 0;) { const q = via[v]; seq.push(q); v = q & 1 ? g.b[q >> 1] : g.a[q >> 1]; if (seq.length > 20000) break; } seq.reverse();
     const T = g.meta.tiles, tileOf = (i) => { let a = 0, b = T.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (T[m][2] <= i) a = m; else b = m - 1; } return T[a]; }, packs = new Map(), need = new Map(); for (const q of seq) { const t = tileOf(q >> 1); need.set(t[0] + '_' + t[1], t); }
     await Promise.all([...need].map(async ([k]) => packs.set(k, await this.ctx.loadPack(`data/traffic/${k}.bin`)))); for (const [k, d] of packs) if (d && !d.off) { const [tx, tz] = k.split('_').map(Number); d.off = new Uint32Array(d.ep.length + 1); for (let i = 0; i < d.ep.length; i++) d.off[i + 1] = d.off[i] + d.ep[i]; d.X = undelta(d.px, 0.05, d.px.length); d.Z = undelta(d.pz, 0.05, d.pz.length); d.Y = undelta(d.py, 0.02, d.py.length); d.x0 = tx * TILE; d.z0 = tz * TILE; }
-    const pts = [], steps = []; let len = 0, last = null, ph = null; for (const q of seq) { const i = q >> 1, t = tileOf(i), d = packs.get(t[0] + '_' + t[1]); if (!d) continue; const j = i - t[2], a = d.off[j], b = d.off[j + 1], P = []; for (let k = a; k < b; k++) P.push([d.x0 + d.X[k], d.z0 + d.Z[k], d.Y[k]]); if (q & 1) P.reverse(); const nm = d.meta.names[d.en[j]] || last?.name || '', h0 = Math.atan2(P[1][0] - P[0][0], -(P[1][1] - P[0][1]));
-      if (!last || nm !== last.name) { const dh = ph == null ? 0 : Math.atan2(Math.sin(h0 - ph), Math.cos(h0 - ph)); steps.push(last = { name: nm, dist: 0, turn: ph == null ? 'start' : dh > 0.5 ? 'right' : dh < -0.5 ? 'left' : 'straight', x: P[0][0], z: P[0][1] }); } last.dist += g.len[i] * 0.1; len += g.len[i] * 0.1; const m = P.length; ph = Math.atan2(P[m - 1][0] - P[m - 2][0], -(P[m - 1][1] - P[m - 2][1])); for (const p of P) { const l = pts[pts.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.3) pts.push(p); } }
+    const pts = [], steps = []; let len = 0, last = null, ph = null; for (const q of seq) { const i = q >> 1, t = tileOf(i), d = packs.get(t[0] + '_' + t[1]); if (!d) continue; const j = i - t[2], a = d.off[j], b = d.off[j + 1], P = []; for (let k = a; k < b; k++) P.push([d.x0 + d.X[k], d.Y[k], d.z0 + d.Z[k]]); if (q & 1) P.reverse(); const nm = d.meta.names[d.en[j]] || last?.name || '', h0 = Math.atan2(P[1][0] - P[0][0], -(P[1][2] - P[0][2]));
+      if (!last || nm !== last.name) { const dh = ph == null ? 0 : Math.atan2(Math.sin(h0 - ph), Math.cos(h0 - ph)); steps.push(last = { name: nm, dist: 0, turn: ph == null ? 'start' : dh > 0.5 ? 'right' : dh < -0.5 ? 'left' : 'straight', x: P[0][0], z: P[0][2] }); } last.dist += g.len[i] * 0.1; len += g.len[i] * 0.1; const m = P.length; ph = Math.atan2(P[m - 1][0] - P[m - 2][0], -(P[m - 1][2] - P[m - 2][2])); for (const p of P) { const l = pts[pts.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[2] - p[2]) > 0.3) pts.push(p); } }
     return { points: pts, length: len, duration: D[goal], steps };
   }
 }

@@ -97,7 +97,11 @@ def shape_building(b, R, gcc, stats):
             t = max(v["z1"] + v["rh"] for v in vs) - G50 if vs else 0; ro = float(np.median(F.V[er])); lim = (gh * 1.35 + 1.8 if gh else 5.2 if A < 60 else 99)
             if t > lim and (ro > 0.75 or A < 60) or (A < 60 and t > 9 and not gh):                                                       # hidden under a tree crown
                 h = min(gh or osm or (3.0 if A < 70 else 6.5), 4.2 if A < 60 else 30); pit = A > 60 and h > 4.5; vs = [vol(F.P, base, G50 + h * (0.78 if pit else 1), h * 0.26 if pit else 0, 3 if pit else 0, "flat")]; stats["tree"] += 1
-            else: vs = [v for v in vs if len(vs) == 1 or v["z1"] + v["rh"] - G50 < (gh or 40) * 1.5 + 3] or vs
+            elif len(vs) > 1:
+                m0 = max(vs, key=lambda v: v["poly"].area)                                                                                   # a small piece standing well above the main roof is a tree
+                for v in vs:
+                    if v is not m0 and v["poly"].area < 0.55 * m0["poly"].area and v["z1"] + 0.5 * v["rh"] > m0["z1"] + m0["rh"] + 1.2: v.update(z1=m0["z1"] - 0.3, rh=0.0, t=0, kind="flat"); stats["treepart"] += 1
+            if t <= lim: vs = [v for v in vs if len(vs) == 1 or v["z1"] + v["rh"] - G50 < (gh or 40) * 1.5 + 3] or vs
         else:
             out = []; stack(F, mk, F.P, base, out, amin=max(14.0, 0.004 * A), cap=10 if A < 1500 else 22); vs = out; src = "lidar"
     vs = [v for v in vs if v["z1"] > v["z0"] + 0.3]
@@ -155,10 +159,16 @@ def heritage():
 
 
 _G = None
+def valid(k):
+    L = _G.get(k, [])
+    if L and k not in _G.setdefault("ok", set()): _G["ok"].add(k); g = shapely.make_valid(np.array([q[1] for q in L], dtype=object)); _G[k] = L = [(q[0], p, q[2], q[3]) for q, p in zip(L, g)]
+    return L
+
+
 def gcc_index(tx, tz):
     global _G
     if _G is None: _G = pickle.load(open(BLD / "gcc.pkl", "rb"))
-    L = [q for z in range(tz - 1, tz + 2) for x in range(tx - 1, tx + 2) for q in _G.get((x, z), []) if q[1].distance(shapely.Point(tx * TILE + 512, tz * TILE + 512)) < 760] ; t = shapely.STRtree([q[1] for q in L]) if L else None
+    L = [q for z in range(tz - 1, tz + 2) for x in range(tx - 1, tx + 2) for q in valid((x, z)) if q[1].distance(shapely.Point(tx * TILE + 512, tz * TILE + 512)) < 760] ; t = shapely.STRtree([q[1] for q in L]) if L else None
     f = lambda P: [(k, L[k]) for k in t.query(P, predicate="intersects")] if t is not None else []; f.items = L; return f
 
 
@@ -215,7 +225,7 @@ def build(tx, tz, qa=None):
         try:
             r = shape_building(b, R, gcc, stats)
             if r: rec[i] = r
-        except Exception: stats["fail"] += 1; print("FAIL", tx, tz, b["id"], traceback.format_exc()[-400:], flush=True)
+        except Exception: stats["fail"] += 1; print("FAIL", tx, tz, b["id"], traceback.format_exc()[-700:], flush=True)
     harmonise(rec, adj); hv, hy = heritage(); vols = []; order = sorted(rec, key=lambda i: morton(B[i]["cen"], tx, tz))
     hyr = {}
     if hv is not None:

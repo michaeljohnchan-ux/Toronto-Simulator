@@ -24,6 +24,7 @@ const MODES = {
   seam: `cid=vec2(floor(q.x/uB.x),floor(q.y/uB.y+oh(vec2(floor(q.x/uB.x),3.)))); cf=vec2(mod(q.x,uB.x),50.); csz=vec2(uB.x,100.);`,
   slate: `float rw=floor(q.y/uB.y); float ox=mod(rw,2.)*.5*uB.x; cid=vec2(floor((q.x+ox)/uB.x),rw); cf=vec2(mod(q.x+ox,uB.x),q.y-rw*uB.y); csz=uB.xy;`,
   check: `cid=floor(q/uB.xy); cf=q-cid*uB.xy; csz=uB.xy;`,
+  tex: `cid=vec2(0.); cf=vec2(9.); csz=vec2(18.);`,          // photoscan with its own courses, tinted
   plain: `cid=vec2(0.); cf=vec2(9.); csz=vec2(18.);`,
 };
 /** Procedural masonry / roofing over a pbr set, metric UVs. o: {mode, pbr, scale, tint, tint2, bw, bh, joint (m), jointCol, vary, macro, streak, bump, rough, metal, normal,
@@ -48,7 +49,7 @@ vec3 tx=texture2D(map,vMapUv).rgb; float tl=dot(tx,vec3(.33))/max(.05,dot(textur
 vec2 fw=fwidth(q)+1e-6; float px=max(fw.x,fw.y); vec2 ed=min(cf,csz-cf); float jw=uB.z*.5;
 vec2 jc=clamp((vec2(jw)+px*.5-ed)/px,0.,1.)*min(vec2(1.),2.*jw/vec2(px)); oJ=max(jc.x,jc.y);
 float cr=oh(cid+.5), fd=clamp(csz.y/px*.5-.5,0.,1.); vec3 bc=mix(uTint,uTint2,mix(.5,cr,fd)); bc*=1.+uB.w*(oh(cid*1.7+9.)-.5)*2.*fd;
-bc*=mix(1.,tl,uM.w); ${o.mode === 'slate' ? 'bc*=mix(1.,.72+.28*smoothstep(0.,.05,csz.y-cf.y),fd);' : ''}
+${o.mode === 'tex' ? 'bc=tx*mix(uTint,uTint2,on(vec2(vOp.x+vOp.z*.73,vOp.y)*.07));' : 'bc*=mix(1.,tl,uM.w);'} ${o.mode === 'slate' ? 'bc*=mix(1.,.72+.28*smoothstep(0.,.05,csz.y-cf.y),fd);' : ''}
 vec2 mp=vec2(vOp.x+vOp.z*.73,vOp.y); float mc=ofb(mp*.13+vOp.zx*.05); bc*=1.+uM.x*(mc-.5)*2.;
 float up=smoothstep(.6,.2,abs(vOn.y)); float st=ofb(vec2(mp.x*.9,vOp.y*.06)); bc*=1.-uM.y*up*smoothstep(.45,.8,st); bc*=1.-.22*up*uM.y*8.*smoothstep(1.4,.0,vOp.y)*.5;
 ${o.mode === 'check' ? 'bc=mix(uTint,uTint2,mix(.5,mod(cid.x+cid.y,2.),fd))*(1.+uB.w*(cr-.5)*fd)*mix(1.,tl,uM.w);' : ''}
@@ -67,10 +68,11 @@ ${o.glow ? `totalEmissiveRadiance+=diffuseColor.rgb*${(+o.glow).toFixed(3)};` : 
 }
 /** Named finishes used across Old Town so that neighbouring landmarks share materials. */
 export const S = {
-  limestone: { mode: 'ashlar', pbr: 'limestone', tint: 0xcfc4ae, tint2: 0xc3b69e, bw: 1.25, bh: 0.62, joint: 0.007, jointCol: 0x8f8673, vary: 0.05, macro: 0.14, streak: 0.16 },
-  limestoneTrim: { mode: 'plain', pbr: 'limestone', tint: 0xccc1aa, macro: 0.14, streak: 0.1 },
-  brickRed: { mode: 'brick', pbr: 'brick_red', texAmt: 0.25, tint: 0x8c4533, tint2: 0x74382b, bw: 0.225, bh: 0.075, joint: 0.011, jointCol: 0x9a8c7c, vary: 0.13, macro: 0.2, streak: 0.18, bump: 0.8 },
-  brickBuff: { mode: 'brick', pbr: 'brick_buff', texAmt: 0.25, tint: 0xb89f6c, tint2: 0xa88c5a, bw: 0.225, bh: 0.075, joint: 0.011, jointCol: 0x9c927c, vary: 0.1, macro: 0.24, streak: 0.25, bump: 0.8 },
+  limestone: { mode: 'tex', pbr: 'limestone', tint: 0xfff2dc, tint2: 0xefe0c6, normal: 0.8, macro: 0.13, streak: 0.16 },
+  limestoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xbfb49d, tint2: 0xb3a78f, macro: 0.13, streak: 0.1, texAmt: 0.35, normal: 0.4 },
+  sandstoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xa58a68, macro: 0.2, streak: 0.2, texAmt: 0.4, normal: 0.4 },
+  brickRed: { mode: 'tex', pbr: 'brick_red', scale: 2, tint: 0xe0c8bc, tint2: 0xc4aca2, normal: 1, macro: 0.2, streak: 0.2 },
+  brickBuff: { mode: 'tex', pbr: 'brick_buff', scale: 2, tint: 0xf4e4cc, tint2: 0xd8c4a8, normal: 1, macro: 0.24, streak: 0.25 },
   copper: { mode: 'seam', pbr: 'roof_copper', tint: 0x6fa592, tint2: 0x5f9584, bw: 0.55, bh: 2.4, joint: 0.03, vary: 0.05, macro: 0.2, streak: 0.12, bump: 0.7, rough: 0.72, metal: 0.05, texAmt: 0.35 },
   lead: { mode: 'plain', pbr: 'roof_tar', tint: 0x6d7072, macro: 0.2, streak: 0, texAmt: 0.5, rough: 0.8 },
   gravel: { mode: 'plain', pbr: 'roof_gravel', tint: 0x8b8880, macro: 0.25, streak: 0, texAmt: 0.9, rough: 0.95 },
@@ -81,7 +83,7 @@ export const S = {
 /** kinds: 0 room, 1 shop/lobby (always lit), 2 leaded church glass, 3 skylight / frosted, 4 panelled door (no glass), 5 seen from INSIDE (daylight behind), 6 louvre, 7 dark (unlit) */
 export function winMat(ctx, { lit = 0.35, warm = 0xffd3a0 } = {}) {
   const key = 'win' + lit + warm; if (cache.has(key)) return cache.get(key);
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); m.defines = { USE_UV: '' }; m.name = 'ot-win';
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); m.defines = { USE_UV: '' }; m.name = 'ot-win'; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
   const U = { uLit: { value: lit }, uWarm: { value: new THREE.Color(warm) }, uNight: ctx.env.uniforms.uNight, uSkyC: ctx.env.uniforms.uSkyColor, uHorC: ctx.env.uniforms.uHorizonColor };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
@@ -109,7 +111,8 @@ else if(kd==3.){ dc=vec3(.42,.47,.46); em=vec3(.9,.85,.7)*uNight*.35*uLit; rg=.3
 else if(kd==4.){ vec2 b=smoothstep(vec2(.05),vec2(.09),md); float pn=b.x*b.y; dc=vC*(.75+.25*pn)*(.9+.2*on(vec2(p.x*24.,p.y*1.6+rn*9.))); fr=0.; rg=.5; oGl=0.; float ga=min(p.x,w-p.x); dc*=.6+.4*smoothstep(0.,.05,e); if(sash>0.)dc*=1.-.6*ln(abs(p.x-w*.5),.008,px); oT=vec2((lc.x<.09&&lc.x>.05)?-.35:(g.x-lc.x<.09&&g.x-lc.x>.05)?.35:0.,(lc.y<.09&&lc.y>.05)?-.35:(g.y-lc.y<.09&&g.y-lc.y>.05)?.35:0.); }
 else if(kd==5.){ float up=p.y/h; em=mix(uHorC,uSkyC,up)*(1.-uNight)*(1.5+.5*up)*(.85+.15*oh(cell+rn))+vec3(.10,.085,.07)*uNight*(1.1-up); dc=vec3(.02); rg=.2; oGl=.3; }
 else if(kd==6.){ float lv=fract(p.y/.14); dc=vC*(.25+.75*lv); fr*=1.; rg=.7; oGl=0.; oT=vec2(0.,.5); }
-diffuseColor.rgb=mix(dc,vC,fr); oGl*=1.-fr; oE=em*(1.-fr); if(kd==5.)oE+=vC*fr*.06; float oRg=mix(rg,.55,fr);`)
+if(vP.w<0.){float sh=clamp((.24-(h-p.y))/px+.5,0.,1.)+.6*clamp((.09-p.x)/px+.5,0.,1.);fr*=1.-.0*sh;dc*=1.-.7*min(1.,sh);oGl*=1.-.8*min(1.,sh);}
+diffuseColor.rgb=mix(dc,vC*(vP.w<0.&&h-p.y<.24?.45:1.),fr); oGl*=1.-fr; oE=em*(1.-fr); if(kd==5.)oE+=vC*fr*.06; float oRg=mix(rg,.55,fr);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=oRg;')
       .replace('#include <normal_fragment_maps>', `{vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 a0=dFdx(vUv),a1=dFdy(vUv);vec3 Tn=normalize(q0*a1.y-q1*a0.y+1e-7),Bn=normalize(-q0*a1.x+q1*a0.x+1e-7);float sg=sign(a0.x*a1.y-a1.x*a0.y);normal=normalize(normal+(Tn*oT.x+Bn*oT.y)*sg*(1.-fr));}`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=oE;')
@@ -186,6 +189,8 @@ export class Kit extends MeshBuilder {
   opening(k, o, z = 0) { const d = o.depth ?? 0.3; this.reveal(o.rk || k, o, z, z - d); if (o.glass !== false) this.win(o.c - o.w / 2, o.y, o.w, o.h, z - d, o); return this; }
   /** wall with all its windows */
   wall(k, x0, y0, x1, y1, holes, z = 0) { this.panel(k, x0, y0, x1, y1, holes, z); for (const o of holes) this.opening(k, o, z); return this; }
+  /** cheap wall for upper floors: one quad plus flat windows with a painted head shadow. ys = sill heights, n windows per row (or xs array) */
+  flatWall(k, x0, y0, x1, y1, n, ys, w, h, st = {}, z = 0) { this.rect(k, x0, y0, x1, y1, z); const X = Array.isArray(n) ? n : Array.from({ length: n }, (_, i) => x0 + (i + 0.5) * (x1 - x0) / n); for (const y of ys) for (const x of X) this.win(x - w / 2, y, w, h, z + 0.02, { cols: 2, rows: 2, sash: 0.5, arch: -1, ...st }); return this; }
   /** box in facade frame: centre x, bottom y, back at z0 front at z1 */
   slab(k, c, y, w, h, z0, z1) { return this.box(k, c, y, (z0 + z1) / 2, w, h, z1 - z0); }
   /** raised architrave of width t around an opening, projecting p */

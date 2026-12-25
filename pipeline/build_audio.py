@@ -240,7 +240,7 @@ def bubble(rng, f, d, a=1.0, rise=.12):
     n = N(d * 1.4); t = T(n); return a * np.sin(TAU * f * (t + rise * t * t / d)) * np.exp(-4.5 * t / d) * (1 - np.exp(-t * f * 2))
 
 
-@loop(80)
+@loop(64)
 def waves_wall():
     """Harbour water lapping and slapping a concrete wall: slaps, gurgles, trickle-back."""
     rng = R("waves_wall"); D = 22; n = N(D)

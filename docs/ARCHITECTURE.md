@@ -89,3 +89,12 @@ Instancing and merging, not many meshes. Heavy CPU work goes in a Web Worker (`n
 * Machine etiquette: 4 cores and 15 GB are shared. At most 2 worker processes and 3 GB in total per agent, stream tile by tile, keep each command under about a minute, or run it in the background and carry on.
 * Third-party assets: only CC0 / CC-BY / ODbL / MIT / OGL style licences. Record every one in `docs/credits/<module>.json` as `[{"what","source","url","licence","author"}]`. No real company's logo artwork: names set in type are fine.
 * Everything ships as static files with relative URLs and must work offline from the server: no runtime calls to other hosts.
+
+## Finishing (added by the lead)
+
+Usage comes in 5-hour windows shared by all agents, and both earlier runs were cut off with nothing finished. So:
+
+1. **Land v1 first.** Within your first few steps, get a complete, plain version of your module on screen for the core tiles, and verify it with one screenshot. Then improve it in small steps that each leave it working.
+2. **Then stop.** When v1 plus the most visible improvements are in, finish with a short report (what works, checks you ran and their results, what is missing). The lead will come back with specific critique. Don't polish open-endedly.
+3. Spend little on orientation: your own context is intact, so continue from it. Write large files in one go, and print short outputs.
+4. New modules and landmark files now appear on the next page load; no `touch` is needed.

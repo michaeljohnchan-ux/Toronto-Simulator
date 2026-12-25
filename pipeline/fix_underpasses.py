@@ -85,14 +85,14 @@ def main(dry=None):
     ci = C["ci"].astype(int); o = np.argsort(ci, kind="stable"); f = np.r_[True, np.diff(ci[o]) > 0]; head = s[o][np.maximum.accumulate(np.where(f, np.arange(len(o)), 0))]; ca, cb = head[~f], s[o][~f]
     E0, E1 = np.r_[A, ca].astype(int), np.r_[A + 1, cb].astype(int); D = np.maximum(np.hypot(*(P[E0] - P[E1]).T), 0.5)
     G = sp.csr_matrix((np.r_[D, D], (np.r_[E0, E1], np.r_[E1, E0])), shape=(N, N)); G.sum_duplicates(); ip, ix, dd = G.indptr, G.indices, G.data
-    rows = np.repeat(np.arange(N), np.diff(ip)); tick("graph", N, len(ca))
+    rows = np.repeat(np.arange(N), np.diff(ip)); tick("graph", N, len(ca)); wt = np.where(foot[O[rows]] != foot[O[ix]], 1e-3, 1) / dd     # a crosswalk must not hold a road up
 
     def solve(y, unk):
         """harmonic interpolation of the unknown stations from their known neighbours -> (y, stations with no anchor)"""
         u = np.flatnonzero(unk); out = y.copy()
         if not len(u): return out, u
-        m = np.full(N, -1); m[u] = np.arange(len(u)); s = unk[rows]; r, cc, ww = m[rows[s]], ix[s], 1 / dd[s]; kn = ~unk[cc]
-        rhs = np.bincount(r[kn], ww[kn] * y[cc[kn]], len(u)); diag = np.bincount(r, ww, len(u)) + 1e-9
+        m = np.full(N, -1); m[u] = np.arange(len(u)); s = unk[rows]; r, cc, ww = m[rows[s]], ix[s], wt[s]; kn = ~unk[cc]
+        rhs = np.bincount(r[kn], ww[kn] * y[cc[kn]], len(u)); diag = np.bincount(r, ww, len(u)) + 1e-12
         L = sp.csr_matrix((-ww[~kn], (r[~kn], m[cc[~kn]])), shape=(len(u),) * 2)
         lab = connected_components(L, directed=False)[1]; has = np.bincount(lab, np.bincount(r[kn], minlength=len(u)) > 0) > 0
         sol = spl.spsolve((L + sp.diags(diag)).tocsc(), rhs); ok = has[lab]; out[u[ok]] = sol[ok]; return out, u[~ok]
@@ -126,6 +126,23 @@ def main(dry=None):
         if L < lim and (lv[I[i]:I[i + 1]][m] < 0).all(): bad[I[i]:I[i + 1]] |= m
     path_net = (np.abs(P[:, 0] - 300) < 1800) & (P[:, 1] > -3200) & (P[:, 1] < -330) | (np.abs(P[:, 0] - 550) < 260) & (np.abs(P[:, 1] + 250) < 130)
     bad &= ~(indoor[O] | (covered[O] & ~br & ~csm)) & (P[:, 0] > -21500)
+    def plateau(kn, y2):
+        """from known road stations beside a dip walk outwards (<= 90 m): if the ground then falls down an embankment face (> 14 %), everything up to its foot is still deck"""
+        res = []
+        for k in kn:
+            path, seen, i, w, face = [k], {k}, k, 0.0, False
+            while w < 90:
+                c = [(ix[q], dd[q]) for q in range(ip[i], ip[i + 1]) if not unk[ix[q]] and not el[ix[q]] and motor[O[ix[q]]] and ix[q] not in seen]
+                c.sort(key=lambda t: y2[t[0]] - .3 * (O[t[0]] == O[i]))
+                if not c:
+                    if face: res += path[:-1]
+                    break
+                j, l = c[0]; f = (y2[i] - y2[j]) / max(l, 3)
+                if f > .14: face = True
+                elif face and f < .06: res += path[:-1]; break
+                seen.add(j); path.append(j); i = j; w += l
+        return res
+
     unk = bad.copy(); glim = np.where(foot[O], 0.22, np.where(rail[O], 0.035, 0.105)); glim[stairs] = 9
     # 3. solve; let the unknown set grow back out of the embankment while the step at its edge is too steep
     for it in range(9):
@@ -135,9 +152,18 @@ def main(dry=None):
         # a known road station beside the dip that is higher than the next one further out still sits on the embankment
         s = unk[E0] != unk[E1]; kn = np.unique(np.where(unk[E0[s]], E1[s], E0[s])); kn = kn[motor[O[kn]] & ~el[kn]]
         if it < 6: grow = np.r_[grow, [k for k in kn if any(not unk[j] and motor[O[j]] and y2[k] - y2[j] > .2 for j in ix[ip[k]:ip[k + 1]]) and any(unk[j] and y2[k] - y2[j] > -.05 for j in ix[ip[k]:ip[k + 1]])]].astype(int)
+        if it < 4: grow = np.r_[grow, plateau(kn, y2)].astype(int)
         grow = np.unique(grow); tick("  pass", it, "unknown", unk.sum(), "grow", len(grow))
         if not len(grow): break
         unk[grow] = True
+    # leftovers of the embankment: near a dip no road climbs faster than 9 %
+    e0, e1, ds = np.r_[E0, E1], np.r_[E1, E0], np.r_[D, D]; mg = motor[O] & ~el; k = mg[e0] & mg[e1]; e0, e1, ds = e0[k], e1[k], ds[k]; zone = unk & mg
+    for _ in range(9): t = zone.copy(); np.logical_or.at(t, e1, zone[e0]); zone = t
+    k = zone[e0] & zone[e1]; e0, e1, ds = e0[k], e1[k], ds[k]
+    for _ in range(3):
+        lo = y2.copy()
+        for _ in range(25): t = lo.copy(); np.minimum.at(t, e1, lo[e0] + .09 * ds); lo = t
+        k = zone & (y2 - lo > .3); unk |= k; y2, orphan = solve(np.where(unk, 0, y1), unk); y2[orphan] = y1[orphan]; tick("  embankment", k.sum())
     # 2. deck outliers: slope-limited lower envelope, then re-interpolate whatever it clipped
     gm = np.where(foot[O], 0.13, np.where(rail[O], 0.03, 0.085)); e0, e1, ds = np.r_[E0, E1], np.r_[E1, E0], np.r_[D, D]; k = el[e0] & el[e1]; e0, e1, ds = e0[k], e1[k], ds[k]
     lo = y2.copy(); gg = np.minimum(gm[e0], gm[e1]) * ds

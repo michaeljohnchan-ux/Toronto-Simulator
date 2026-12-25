@@ -197,3 +197,27 @@ def rough(a):
     for j in range(1, H - 1):
         for i in range(1, W - 1): o[j, i] = r[j - 1:j + 2, i - 1:i + 2].mean()
     return o
+
+
+@njit(cache=True)
+def best_step(H, e, base, s):
+    """best two-level split of a height grid along u (axis 0) or v (axis 1): (error, axis, index of the first cell of side 2, level 1, level 2, first index). error 1e9 = none"""
+    b0 = (1e9, 0, 0, 0.0, 0.0); h, w = H.shape; buf = np.empty(max(h, w)); k0 = max(2, int(2.0 / s))
+    for ax in range(2):
+        N = w if ax == 0 else h; med = np.empty(N); cnt = np.empty(N); idx = np.empty(N, np.int64); n = 0
+        for q in range(N):
+            k = 0
+            for r in range(h if ax == 0 else w):
+                y, x = (r, q) if ax == 0 else (q, r)
+                if e[y, x] and H[y, x] == H[y, x]: buf[k] = H[y, x]; k += 1
+            if k: med[n] = np.median(buf[:k]); cnt[n] = k; idx[n] = q; n += 1
+        if n * s < 5: continue
+        tot = cnt[:n].sum()
+        for q in range(k0, n - k0 + 1):
+            a, b = np.median(med[:q]), np.median(med[q:n])
+            if abs(a - b) < 1.9: continue
+            er = 0.0
+            for i in range(n): er += min(abs(med[i] - (a if i < q else b)), 3.0) * cnt[i]
+            er /= tot
+            if er < b0[0]: b0 = (er, ax, int(idx[min(q, n - 1)]), a, b)
+    return b0

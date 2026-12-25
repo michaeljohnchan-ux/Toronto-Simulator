@@ -71,7 +71,8 @@ vec3 agx(vec3 c){
   const mat3 Out=mat3(vec3(1.1271005818144368,-.1413297634984383,-.14132976349843826),vec3(-.11060664309660323,1.157823702216272,-.11060664309660294),vec3(-.016493938717834573,-.016493938717834257,1.2519364065950405));
   c=In*(I2020*c); c=clamp((log2(max(c,1e-10))+12.47393)/16.500009,0.,1.); vec3 x2=c*c,x4=x2*x2; c=15.5*x4*x2-40.14*x4*c+31.96*x4-6.868*x2*c+.4298*x2+.1191*c-.00232;
   // look: ASC CDL in display-log space
-  c=max(c,0.); c=pow(c*uG3.y+uG3.x*(1.-c),vec3(uG1.x)); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)*uG1.y,0.);
+  c=clamp(c*uG3.y+uG3.x*(1.-c),0.,1.); { float k=uG1.x,p=uG3.z; c=mix(pow(c/p,vec3(k))*p,1.-pow((1.-c)/(1.-p),vec3(k))*(1.-p),step(p,c)); } // contrast about a pivot: mid greys stay put
+  float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)*uG1.y,0.);
   c=Out*c; c=O709*pow(max(c,0.),vec3(2.2)); return clamp(c,0.,1.); }
 vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)); }
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec3 c=texelFetch(tCol,p,0).rgb;

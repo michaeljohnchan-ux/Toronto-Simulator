@@ -78,9 +78,10 @@ def maps():
     # cirrus: line-integral convolution of noise along a wavy tileable field gives real mares'-tail fibres
     m = 1024
     ii, jj = np.meshgrid(np.arange(m, dtype=np.float32), np.arange(m, dtype=np.float32), indexing="ij")
-    ang = fbm(perlin, m, 2, 2, 3) * 1.5 + 0.12; vx, vy = np.cos(ang), np.sin(ang)
-    seed = rs.random((m, m)).astype(np.float32); seed = norm(gaussian_filter(seed, 1.0, mode="wrap") + 0.8 * gaussian_filter(rs.random((m, m)).astype(np.float32), 3.0, mode="wrap") * 3, 1, 99) ** 2.2
-    acc = np.zeros((m, m), np.float32); px, py = ii.copy(), jj.copy(); L = 130; wsum = 0
+    ang = fbm(perlin, m, 3, 2, 5, 0.55) * 4.2 + 0.3; vx, vy = np.cos(ang), np.sin(ang)
+    g = lambda sg: norm(gaussian_filter(rs.random((m, m)).astype(np.float32), sg, mode="wrap"), 0.2, 99.8)
+    seed = np.clip(0.3 * g(1.6) + 0.7 * g(5) + 0.9 * (g(14) - 0.5), 0, 1.4) ** 1.8
+    acc = np.zeros((m, m), np.float32); px, py = ii.copy(), jj.copy(); L = 64; wsum = 0
     for k in range(L):
         w = (1 - k / L) ** 1.3; acc += w * map_coordinates(seed, [py, px], order=1, mode="grid-wrap") ; wsum += w
         a, b = map_coordinates(vx, [py, px], order=1, mode="grid-wrap"), map_coordinates(vy, [py, px], order=1, mode="grid-wrap")
@@ -88,7 +89,7 @@ def maps():
     fib = norm(acc / wsum, 2, 99.7)
     patch = norm(fbm(perlin, m, 3, 2, 5, 0.55), 2, 98)
     fine = norm(fbm(perlin, m, 16, 2, 5, 0.6), 1, 99)
-    ci = np.clip(fib ** 1.5 * np.clip(remap(patch, 0.35, 0.85, 0, 1), 0, 1) * (0.75 + 0.5 * fine), 0, 1); ci = norm(ci, 0, 99.8)
+    ci = np.clip((0.25 * patch + fib ** 1.3) * np.clip(remap(patch, 0.38, 0.9, 0, 1), 0, 1) ** 1.3 * (0.55 + 0.9 * fine), 0, 1); ci = norm(ci, 0, 99.8)
     # cirrocumulus / altocumulus ripple field
     rip = worley(m, 46, 2); wx, wy = [fbm(perlin, m, 6, 2, 3) * 40 for _ in range(2)]
     rip = map_coordinates(rip, [ii * 1.0 + wx, jj + wy], order=1, mode="grid-wrap")

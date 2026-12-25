@@ -139,7 +139,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     // uniforms every module reads
     eu.uSunColor.value.copy(sunColor); eu.uSkyColor.value.setRGB(S.skyMean.x, S.skyMean.y, S.skyMean.z); tmp.copy(pub.uFogCol0.value).addScaledVector(pub.uFogCol1.value, 0.5).addScaledVector(pub.uFogCol2.value, 0.273).addScaledVector(pub.uFogCol3.value, 0.14); eu.uHorizonColor.value.setRGB(Math.max(0, tmp.x), Math.max(0, tmp.y), Math.max(0, tmp.z));
     eu.uFogDensity.value = pub.uFogBeta.value.y + c.fog + c.layer[0] * Math.exp(-((c.layer[1] / c.layer[2]) ** 2)); ambientColor.setRGB(S.irr.x, S.irr.y, S.irr.z);
-    exposure = c.exp * lerp(1, 1.12, smoothstep(3, -8, alt));
+    exposure = lerp(c.exp, 1.12, smoothstep(8, -8, alt));
     // discs, stars
     U.uDiscSun.value.set(1, 0.97, 0.92).multiplyScalar(260 * smoothstep(-1.2, -0.4, alt)); uStar.value = smoothstep(-5, -13, alt) * (1 - 0.5 * moonLum); stars.visible = uStar.value > 0.01 && c.over < 0.97; starMatrix(siderealAngle(dn), uStarM.value); uPx.value = renderer.getPixelRatio() * Math.max(1, renderer.domElement.height / renderer.getPixelRatio() / 1000);
     // cloud field

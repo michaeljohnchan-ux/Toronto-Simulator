@@ -297,11 +297,21 @@ def simplify(P, N, uv, F, target, err=.05, slot=None):
     if len(F) <= target: return F
     P = np.asarray(P, np.float32); ext = float((P.max(0) - P.min(0)).max()); at = np.concatenate([N * .5, uv * .6] + ([slot[:, None] * 1.] if slot is not None else []), 1).astype(np.float32); w = np.ones(at.shape[1], np.float32)
     import ctypes; Z = ctypes.c_size_t; P, at = np.ascontiguousarray(P), np.ascontiguousarray(at)       # the binding declares no argtypes: pass exact C types
-    for opt, e in ((mo.SIMPLIFY_PRUNE, err), (mo.SIMPLIFY_PRUNE, 1.)):
-        d = np.zeros(F.size, np.uint32); n = mo.simplify_with_attributes(d, F.ravel().astype(np.uint32), P, at, w, index_count=Z(F.size), vertex_count=Z(len(P)), vertex_positions_stride=Z(12), vertex_attributes_stride=Z(4 * at.shape[1]), attribute_count=Z(at.shape[1]), target_index_count=Z(int(target) * 3), target_error=ctypes.c_float(e), options=ctypes.c_uint(opt)); 
-        if n <= target * 3 * 1.25: break
-    if n > target * 3 * 1.35: n = mo.simplify_sloppy(d, F.ravel().astype(np.uint32), P, index_count=Z(F.size), vertex_count=Z(len(P)), vertex_positions_stride=Z(12), target_index_count=Z(int(target) * 3), target_error=1.)
-    return d[:n].reshape(-1, 3).astype(np.int64)
+    for opt, e in ((mo.SIMPLIFY_PRUNE, err), (0, err), (0, 1.)):
+        d = np.zeros(F.size, np.uint32); n = mo.simplify_with_attributes(d, F.ravel().astype(np.uint32), P, at, w, index_count=Z(F.size), vertex_count=Z(len(P)), vertex_positions_stride=Z(12), vertex_attributes_stride=Z(4 * at.shape[1]), attribute_count=Z(at.shape[1]), target_index_count=Z(int(target) * 3), target_error=ctypes.c_float(e), options=ctypes.c_uint(opt))
+        if target * 3 * .6 <= n <= target * 3 * 1.35: return d[:n].reshape(-1, 3).astype(np.int64)
+    return cluster(P, F, target)
+def cluster(P, F, target):
+    """vertex clustering on a grid sized to reach the target; keeps original vertices"""
+    lo, hi = .002, float((P.max(0) - P.min(0)).max()) / 2; best = F
+    for _ in range(18):
+        h = (lo + hi) / 2; g = np.floor((P - P.min(0)) / h).astype(np.int64); k = g[:, 0] * 1000003 + g[:, 1] * 1009 + g[:, 2]; used = np.unique(F); u, inv = np.unique(k[used], return_inverse=True); c = np.stack([np.bincount(inv, P[used, j]) for j in range(3)], 1) / np.bincount(inv)[:, None]; dd = ((P[used] - c[inv]) ** 2).sum(1); o = np.lexsort((dd, inv)); rep = used[o[np.r_[True, inv[o][1:] != inv[o][:-1]]]]; m = np.zeros(len(P), np.int64); m[used] = rep[inv]
+        T = m[F]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; T = T[np.unique(np.sort(T, 1), axis=0, return_index=True)[1]] if len(T) else T
+        if len(T) > target: lo = h
+        else:
+            hi = h
+            if len(T) > target * .5: best = T
+    return best
 COVER = {}
 def finish(it, near=None):
     V = refbody(it.sex); P = pos(it, V); b = BUDGET[it.kind]; lods = [simplify(P, it.N, it.uv, it.F, b[0], slot=it.slot)] if b[0] else [it.F]
@@ -344,11 +354,22 @@ def dye(rgb, m, clean=True):
     v = np.where(ok, lum, b * nd.gaussian_filter(rnd, .7)); return np.clip(v / max(med, 1e-3) * .5, 0, 1), hi
 SHEET = 1024
 class Atlas:
-    def __init__(s, ch): s.ch, s.layers, s.x, s.y, s.h = ch, [], 0, 0, 0
+    """max-rects packing into SHEET x SHEET layers; earlier layers are back-filled"""
+    def __init__(s, ch): s.ch, s.layers, s.free = ch, [], []
     def place(s, h, w):
-        if not s.layers or s.x + w > SHEET: s.x = 0; s.y += s.h; s.h = 0
-        if not s.layers or s.y + h > SHEET: s.layers.append([np.zeros((SHEET, SHEET, c), np.float32) for c in s.ch]); s.x = s.y = s.h = 0
-        p = (len(s.layers) - 1, s.y, s.x); s.x += w; s.h = max(s.h, h); return p
+        for L in range(len(s.layers) + 1):
+            if L == len(s.layers): s.layers.append([np.zeros((SHEET, SHEET, c), np.float32) for c in s.ch]); s.free.append([(0, 0, SHEET, SHEET)])
+            fit = [(min(fw - w, fh - h), y, x) for x, y, fw, fh in s.free[L] if fw >= w and fh >= h]
+            if not fit: continue
+            _, y, x = min(fit); out = []
+            for a, b, fw, fh in s.free[L]:
+                if x >= a + fw or x + w <= a or y >= b + fh or y + h <= b: out.append((a, b, fw, fh)); continue
+                if x > a: out.append((a, b, x - a, fh))
+                if x + w < a + fw: out.append((x + w, b, a + fw - x - w, fh))
+                if y > b: out.append((a, b, fw, y - b))
+                if y + h < b + fh: out.append((a, y + h, fw, b + fh - y - h))
+            s.free[L] = [r for i, r in enumerate(out) if not any(j != i and q[0] <= r[0] and q[1] <= r[1] and q[0] + q[2] >= r[0] + r[2] and q[1] + q[3] >= r[1] + r[3] and (q != r or j < i) for j, q in enumerate(out))]
+            return L, y, x
 def bake(items, cloth, hair):
     seen = {}
     for it in sorted([i for i in items if i.tex or getattr(i, "paint", None)], key=lambda i: -crop(i)[1][0]):

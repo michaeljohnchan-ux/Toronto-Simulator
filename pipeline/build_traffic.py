@@ -222,8 +222,75 @@ def write_tiles(E, stops):
     log("graph", (OUT / "graph.bin").stat().st_size, "far", (OUT / "far.bin").stat().st_size, len(P))
 
 
+def parked(E, stops, core_first=True):
+    """Parked cars seen by the lidar (0.75-2.5 m high, car-sized) in surveyed parking lots, along curbs and on driveways -> p<tx>_<tz>.bin:
+    x,z u16 (tile/65536), h u8 (heading, 256 = full turn), k u8 (height above ground, 1/80 m; 0 = unknown), pk u8 per edge: 1 cars parked on the right of a->b, 2 on the left"""
+    c = sqlite3.connect(f"file:{RAW}/opendata/topographic-mapping-physical-area-of-parking-lots/Parking_Lot_-_4326.gpkg?mode=ro", uri=True); t = c.execute("select table_name from gpkg_contents").fetchone()[0]
+    env = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}; LOT = shapely.get_parts(shapely.force_2d(shapely.from_wkb([b[0][8 + env[(b[0][3] >> 1) & 7]:] for b in c.execute(f'select geom from "{t}" where geom is not null')]))); LOT = shapely.make_valid(geom_to_local(LOT)); LOT = LOT[(shapely.area(LOT) > 60) & np.isin(shapely.get_type_id(LOT), (3, 6))]; lt = shapely.STRtree(LOT); log("lots", len(LOT))
+    byt = {}; [byt.setdefault(e["t"], []).append(i) for i, e in enumerate(E)]; sb = {}; [sb.setdefault(s[0], []).append(s) for s in stops]; M = 24; rng = np.random.default_rng(7); size = n = 0
+    if "core" in sys.argv: byt = {t: l for t, l in byt.items() if -5 <= t[0] <= 5 and -6 <= t[1] <= 3}
+    for t, l in sorted(byt.items(), key=lambda q: math.hypot(q[0][0] + .5, q[0][1] + 1.5)):
+        x0, z0 = t[0] * TILE - M, t[1] * TILE - M; S = TILE + 2 * M; H = np.nan_to_num(raster("dsm", x0, z0, x0 + S, z0 + S) - raster("dtm", x0, z0, x0 + S, z0 + S), nan=9.); car = (H > .75) & (H < 2.5); used = np.zeros_like(car); out = []
+        def look(A, x, z): i = np.clip((z - z0).astype(int), 0, S - 1), np.clip((x - x0).astype(int), 0, S - 1); return A[i]
+        def add(x, z, h, k=None):
+            j = np.arange(-2, 2.1, .5); lx = np.concatenate([x + math.sin(h) * j, x + math.sin(h) * j + math.cos(h) * .7, x + math.sin(h) * j - math.cos(h) * .7]); lz = np.concatenate([z - math.cos(h) * j, z - math.cos(h) * j + math.sin(h) * .7, z - math.cos(h) * j - math.sin(h) * .7]); v = look(H, lx, lz); v = v[(v > .75) & (v < 2.5)]
+            used[np.clip((lz - z0).astype(int), 0, S - 1), np.clip((lx - x0).astype(int), 0, S - 1)] = True
+            if 0 <= x - t[0] * TILE < TILE and 0 <= z - t[1] * TILE < TILE: out.append((x, z, h, float(np.percentile(v, 80)) if k is None and len(v) > 4 else 0))
+        for g in LOT[lt.query(shapely.box(x0, z0, x0 + S, z0 + S))]:
+            r = shapely.get_coordinates(shapely.minimum_rotated_rectangle(g)); d = np.diff(r[:3], axis=0); d = d[np.argmax(np.hypot(*d.T))]; th = math.atan2(d[1], d[0])
+            for rot in (0, math.pi / 2):
+                a = th + rot; ux, uz = math.cos(a), math.sin(a); b = shapely.get_coordinates(g); u, v = b @ [ux, uz], b @ [-uz, ux]; nu, nv = int((u.max() - u.min()) * 2) + 1, int((v.max() - v.min()) * 2) + 1
+                if nu * nv > 1.2e6 or min(nu, nv) < 4: continue
+                U, V = np.meshgrid(u.min() + np.arange(nu) / 2, v.min() + np.arange(nv) / 2); X, Z = U * ux - V * uz, U * uz + V * ux; ins = shapely.contains_xy(g, X, Z); inb = (X > x0) & (X < x0 + S - 1) & (Z > z0) & (Z < z0 + S - 1); m = ins & inb & look(car & ~used, X, Z)
+                if m.sum() < 20: continue
+                sc = nd.uniform_filter(m.astype(np.float32), (9, 4), mode="constant"); ok = sc > .8          # u = across the cars, v = along them
+                for _ in range(80):
+                    row = ok.sum(1); j = int(row.argmax())
+                    if row[j] < 3: break
+                    i = 0; R = ok[max(0, j - 1):j + 2].any(0)
+                    while i < nu:
+                        if R[i]:
+                            q = min(nu - 1, i + 1); q = q if R[q] else i; x, z = X[j, q], Z[j, q]; h = math.atan2(-uz, -ux) + (math.pi if rng.random() < .4 else 0); add(x + rng.normal(0, .06), z + rng.normal(0, .06), h + rng.normal(0, .015)); i = q + 5
+                        else: i += 1
+                    ok[max(0, j - 9):j + 10] = False
+        pk = np.zeros(len(l), np.uint8)
+        for li, i in enumerate(l):
+            e = E[i]; rk = RANK[e["cls"]]
+            if e["cls"] in ("motorway", "trunk", "service") or e["fl"] & 7 or e["L"] < 22: continue
+            hw, sh = frame(e); hw = min(hw, 9); L = seglen(e["p"]); a, b = e["trim"][0] + 7, L[-1] - e["trim"][1] - 7
+            if b - a < 6: continue
+            s = np.arange(a, b, 1.0); j = np.clip(np.searchsorted(L, s, side="right") - 1, 0, len(L) - 2); d = (e["p"][j + 1, :2] - e["p"][j, :2]); d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; p = e["p"][j, :2] + d * (s - L[j])[:, None]; nr = np.column_stack([-d[:, 1], d[:, 0]]); rate = [0, 0]; cl = []
+            for k, sd in enumerate((1, -1)):
+                o = sh * sd + hw - 1.05; q = p + nr * sd * o; v = look(H, *q.T); w = look(H, *(q - nr * sd * .5).T); isc = ((v > .75) & (v < 2.4)) | ((w > .75) & (w < 2.4)); emp = (v < .5) & (w < .5); kn = isc | emp; r = isc.sum() / max(1, kn.sum()); f = kn.mean(); cl.append((q, isc, emp)); rate[k] = r if f > .25 else (.42 if (hash(e["name"]) + k) % 2 else .08) if rk <= 1 else 0
+            if rk >= 2 and not (rk >= 3 and e["lf"] < 2 and e["lb"]): rate = [r if r > .33 and (e["lf"] if k == 0 else (e["lb"] or e["lf"])) >= (2 if rk >= 3 else 1) else 0 for k, r in enumerate(rate)]
+            if hw < 3.3: rate[int(np.argmin(rate))] = 0
+            if hw < 2.6: rate = [0, 0]
+            for k, sd in enumerate((1, -1)):
+                if rate[k] < .06: continue
+                q, isc, emp = cl[k]; ii = 0; cnt = 0; blk = [x[2] if x[1] == 0 else L[-1] - x[2] for x in sb.get(i, []) if (x[1] == 0) == (sd == 1)]
+                while ii < len(s) - 5:
+                    c5 = isc[ii:ii + 5]; un = ~(isc | emp)[ii:ii + 5]; go = c5.mean() > .55 or (un.mean() > .5 and rng.random() < rate[k] * .75)
+                    if go and not any(abs(s[ii] - y) < (28 if rk >= 2 else 12) for y in blk):
+                        m = ii + 2; h = math.atan2(d[m, 0], -d[m, 1]); rev = sd < 0 and (e["lb"] > 0) or (rng.random() < .1 and rk <= 1); add(*(q[m] + nr[m] * sd * rng.normal(0, .08)), h + (math.pi if rev else 0) + rng.normal(0, .012), None if c5.mean() > .55 else 0); cnt += 1; ii += 6 + int(rng.random() < .45)
+                    else: ii += 1
+                if cnt * 6 > (b - a) * .12: pk[li] |= 1 << k
+            if rk <= 2:                                                       # driveways: car-sized blobs square to the street
+                for sd in (1, -1):
+                    skip = -9
+                    for m in range(0, len(s), 1):
+                        if s[m] - skip < 2.8: continue
+                        for off in (3.4, 5.2, 7.2, 9.4):
+                            o = sh * sd + hw + off; q = p[m] + nr[m] * sd * o; u = np.array([-1.9, -.9, 0, .9, 1.9]); P = q + nr[m] * u[:, None]; A = np.concatenate([P, P + d[m] * .6, P - d[m] * .6]); B = np.concatenate([P + d[m] * 2.3, P - d[m] * 2.3])
+                            if look(car, *A.T).mean() > .93 and look(car, *B.T).mean() < .45 and look(H, *B.T).max() < 6 and not look(used, *q[:, None]).any() and np.ptp(look(H, *P.T)) > .25: add(q[0], q[1], math.atan2(nr[m, 0] * sd, -nr[m, 1] * sd) + (math.pi if rng.random() < .3 else 0)); skip = s[m]; break
+        o = np.array(out) if out else np.zeros((0, 4)); o = o[np.lexsort((np.floor(o[:, 0] / 64), np.floor(o[:, 1] / 64)))] if len(o) else o
+        write_gz(OUT / f"p{t[0]}_{t[1]}.bin", pack_arrays({}, dict(x=np.clip((o[:, 0] - t[0] * TILE) * 64, 0, 65535).astype(np.uint16), z=np.clip((o[:, 1] - t[1] * TILE) * 64, 0, 65535).astype(np.uint16), h=(np.round(o[:, 2] / (2 * math.pi) * 256) % 256).astype(np.uint8), k=np.clip(o[:, 3] * 80, 0, 255).astype(np.uint8), pk=pk))); n += len(o); size += (OUT / f"p{t[0]}_{t[1]}.bin").stat().st_size
+        if n and t in ((0, -2), (0, -1), (-3, -3)) or len(o) == 0 and False: log(t, len(o))
+    log("parked", n, "MB", size / 1e6)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:] or ["graph", "parked"]
     if "graph" in a:
         E = build_edges(); controls(E); st = signals(E); halfwidths(E); E, st = order_edges(E, st); pickle.dump((E, st), open(TMP / "graph.pkl", "wb")); log("saved"); write_tiles(E, st)
     if "tiles" in a: write_tiles(*pickle.load(open(TMP / "graph.pkl", "rb")))
+    if "parked" in a: parked(*pickle.load(open(TMP / "graph.pkl", "rb")))

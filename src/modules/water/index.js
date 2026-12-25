@@ -7,13 +7,14 @@ import { WaterData } from './data.js';
 import { Waves } from './waves.js';
 import { Lake } from './lake.js';
 import { Inland } from './inland.js';
+import { Reflection } from './reflect.js';
 import { LAKE_VERT, INLAND_VERT, FRAG } from './shader.js';
 
 export const order = 90;      // after the player moved the camera
 export default async function create(ctx) {
   const { scene, camera, env, renderer } = ctx, low = ctx.quality.name === 'low', D = new WaterData(ctx); await D.init(); const W = new Waves(ctx);
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; const blankCube = new THREE.WebGLCubeRenderTarget(2);
-  const eu = env.uniforms, U = { ...D.uniforms, ...W.uniforms, uCam: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: eu.uSunColor, uSkyColor: eu.uSkyColor, uHorizonColor: eu.uHorizonColor, uTime: { value: 0 }, uNight: eu.uNight, uRain: eu.uRain, uSnow: eu.uSnow, uIce: { value: 0 }, uSeason: { value: 0 }, uWvAni: { value: 1 },
+  const eu = env.uniforms, U = { ...D.uniforms, ...W.uniforms, uCam: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: eu.uSunColor, uSkyColor: eu.uSkyColor, uHorizonColor: eu.uHorizonColor, uTime: { value: 0 }, uNight: eu.uNight, uRain: eu.uRain, uSnow: eu.uSnow, uIce: { value: 0 }, uSeason: { value: 0 }, uRevZ: { value: 0 }, uWvAni: { value: 1 },
     uEnv: { value: blankCube.texture }, uEnvI: { value: new THREE.Vector2(1, 0) }, uRefl: { value: blank }, uReflD: { value: blank }, uReflM: { value: new THREE.Matrix4() }, uReflI: { value: new THREE.Matrix4() }, uReflP: { value: new THREE.Vector4() }, uWake: { value: blank }, uWakeR: { value: new THREE.Vector4() }, uFogDensity: eu.uFogDensity };
   const defs = { NTX: RANGE.tx1 - RANGE.tx0 + 1, NTZ: RANGE.tz1 - RANGE.tz0 + 1, TX0: RANGE.tx0, TZ0: RANGE.tz0, GRID: (low ? 12 : 20).toFixed(1), GEOM_FAR: low ? '160.' : '420.', RSAMP: low ? 4 : 7 };
   const mk = (vs, d) => { const m = new THREE.ShaderMaterial({ name: 'water', glslVersion: null, vertexShader: vs, fragmentShader: FRAG, uniforms: { ...U, uTile: { value: new THREE.Vector3() } }, defines: { ...defs, ...d } }); m.userData.water = true; return m; };
@@ -39,12 +40,12 @@ export default async function create(ctx) {
   };
   ctx.services.provide('water', service);
   if (ctx.params.has('wtest')) (await import('./debug.js')).default(ctx, D);
-  const inst = { busy: true, service, lake, inland, mats, update(dt) {
+  const inst = { busy: true, reflect: new Reflection(ctx, D, U, lake), service, lake, inland, mats, update(dt) {
     inst.busy = !W.ready; const cam = camera; U.uCam.value.copy(cam.position); U.uTime.value = (U.uTime.value + dt) % 7200; W.update(dt, ctx, cam.position); U.uWvAni.value = W.aniso || 1;
     U.uSunDir.value.copy(ctx.services.get('sky')?.sunLight ? inst.key(ctx.services.get('sky').sunLight) : env.sunDir); const e = scene.environment;
     if (e?.isCubeTexture || e?.isPMREMTexture) { U.uEnv.value = e; U.uEnvI.value.set(scene.environmentIntensity, Math.max(0, (e.mipmaps?.length || 1) - 1)); }
     const mo = env.date.getMonth(); U.uSeason.value = mo > 8 || mo < 3 ? 1 : 0; U.uIce.value = mo > 10 || mo < 3 ? smoothstep(.45, .8, env.snow) : 0;
-    cam.updateMatrixWorld(); lake.update(cam); inst.reflect?.update(dt); inst.wakes?.update(dt);
+    cam.updateMatrixWorld(); lake.update(cam); U.uRevZ.value = renderer.state.buffers.depth.getReversed() ? 1 : 0; inst.reflect?.update(dt); inst.wakes?.update(dt);
   }, key(l) { return inst._k ||= new THREE.Vector3(), inst._k.copy(l.position).sub(l.target.position).normalize(); } };
   return inst;
 }

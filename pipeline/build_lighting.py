@@ -17,6 +17,9 @@ LIT = {"motorway": (52, 1.5, 12), "trunk": (40, 1.4, 11), "primary": (34, 1.25, 
 
 def lamps():
     """x, z, y(head), intensity, kind (0 warm sodium, 1 warm-white LED, 2 neutral LED)."""
+    src = RAW / "furn_lamps.npy"                     # surveyed heads (furniture module): same poles as the ones drawn
+    if src.exists():
+        A = np.load(src); return A[(A[:, 0] >= TX0 * TILE) & (A[:, 0] < (TX1 + 1) * TILE) & (A[:, 1] >= TZ0 * TILE) & (A[:, 1] < (TZ1 + 1) * TILE)]
     rows = []
     for r in roads(subtype="road"):
         k = LIT.get(r["cls"]); sub = r["sub"]
@@ -72,6 +75,13 @@ def glow(tx, tz, n):
 def tile(t):
     tx, tz = t; x0, z0, x1, z1 = b = (tx * TILE, tz * TILE, (tx + 1) * TILE, (tz + 1) * TILE); fn = TMP / f"{tx}_{tz}.npz"
     core = CORE[0] <= tx <= CORE[1] and CORE[2] <= tz <= CORE[3]
+    if fn.exists() and "-g" in sys.argv:             # lamps changed: glow only
+        z = dict(np.load(fn))
+        for pre, nc in (("c_", 64), ("f_", 128)):
+            if pre + "lw" in z: z[pre + "lw"], z[pre + "ln"] = (enc(v, EMAX) for v in glow(tx, tz, nc))
+        np.savez(fn.with_suffix(".tmp.npz"), **z); fn.with_suffix(".tmp.npz").replace(fn)
+        if core: write_gz(OUT / f"core_{tx}_{tz}.bin", pack_arrays({}, {k: z["f_" + k] for k in ("h", "c", "d", "lw", "ln")}))
+        return t
     if fn.exists() and "-f" not in sys.argv: return t
     dsm, dtm = raster("dsm", *b), raster("dtm", *b); g = np.nan_to_num(dtm, nan=0.); a = np.nan_to_num(dsm - g, nan=0.); a[a < 0] = 0
     T = overture("building", ["geometry", "height", "is_underground"], b).to_pydict(); P = wkb_to_local(T["geometry"]) if T["geometry"] else []

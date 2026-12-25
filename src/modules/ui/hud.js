@@ -21,7 +21,7 @@ export class Hud {
     this.num = h('b'); this.unit = h('span'); this.read = h('div.ts-read.ts-over', { hidden: true }, this.num, this.unit);
     this.modeIcon = h('span.ts-ico'); this.modeText = h('span'); this.modeBtn = h('button.ts-tile', { 'aria-expanded': 'false', title: 'How you get around (1 to 5)', onclick: act('travel') }, this.modeIcon, this.modeText);
     const tile = (name, i, label, key) => h('button.ts-tile', { title: `${label} (${key})`, 'aria-label': label, data: { panel: name }, onclick: act(name) }, ico(i), h('span', { text: label }));
-    this.dock = h('div.ts-strip.ts-dock', { role: 'toolbar', 'aria-label': 'Toronto Simulator' }, this.modeBtn, tile('goto', 'search', 'Go to', 'G'), tile('map', 'map', 'Map', 'M'), tile('time', 'time', 'Time and weather', 'T'), tile('photo', 'camera', 'Photo', 'P'), tile('settings', 'settings', 'Settings', 'O'));
+    this.dock = h('div.ts-strip.ts-dock', { role: 'toolbar', 'aria-label': 'Toronto Simulator' }, this.modeBtn, tile('goto', 'search', 'Go to', 'G'), tile('map', 'map', 'Map', 'M'), tile('time', 'time', 'Time', 'T'), tile('photo', 'camera', 'Photo', 'P'), tile('settings', 'settings', 'Settings', 'O'));
     this.card = h('div.ts-br'); this.live = h('div.ts-live', { role: 'status', 'aria-live': 'polite' });
     this.el = h('div.ts-hud', h('div.ts-tl', this.place), this.compass, h('div.ts-tr', this.clockBtn, this.menu), h('div.ts-bl', U.mini.el, this.read), h('div.ts-bc', this.dock), this.card); this.t = 0; this.dwell = 0;
   }
