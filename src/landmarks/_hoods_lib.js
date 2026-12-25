@@ -60,8 +60,8 @@ export function glass(ctx) {
   if (glassM) return glassM; const m = glassM = new THREE.MeshStandardMaterial({ color: 0x141a1e, roughness: 0.07, metalness: 0.0, vertexColors: true, envMapIntensity: 1.3 }); m.defines = { USE_UV: '' }; m.name = 'hoodGlass'; const uNight = ctx.env.uniforms.uNight;
   m.onBeforeCompile = (s) => { s.uniforms.uNightG = uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform float uNightG; vec3 hGoods; float hh2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}`).replace('#include <color_fragment>', `hGoods=vec3(0.);
-if(vUv.x>500.){ vec2 q=vUv*vec2(2.6,2.1); q.x+=floor(q.y)*.37; vec2 c=floor(q),f=fract(q); float a=hh2(c+7.),b=hh2(c*1.7+3.); vec3 t=.5+.5*cos(6.283*(a+vec3(0.,.33,.67))); t=mix(vec3(dot(t,vec3(.33))),t,.65)*(.35+.65*b);
- float e=smoothstep(.02,.12,f.x)*smoothstep(.98,.86,f.x)*smoothstep(.0,.06,f.y)*smoothstep(.55+.4*b,.5+.4*b,f.y); float shelf=smoothstep(.06,.0,f.y); float up=smoothstep(2.4,.9,vUv.y); hGoods=mix(vec3(.09,.075,.06),t,e*up)+shelf*.08*up; diffuseColor.rgb=hGoods*.42; }`)
+if(vUv.x>500.){ vec2 q=vUv*vec2(4.6,2.6); q.x+=floor(q.y)*.37; vec2 c=floor(q),f=fract(q); float a=hh2(c+7.),b=hh2(c*1.7+3.); vec3 t=.5+.5*cos(6.283*(a+vec3(0.,.33,.67))); t=mix(vec3(dot(t,vec3(.33))),t,.42)*(.25+.75*b*b);
+ float e=smoothstep(.02,.12,f.x)*smoothstep(.98,.86,f.x)*smoothstep(.0,.06,f.y)*smoothstep(.55+.4*b,.5+.4*b,f.y); float shelf=smoothstep(.06,.0,f.y); float up=smoothstep(2.4,.9,vUv.y); hGoods=mix(vec3(.09,.075,.06),t,e*up)+shelf*.08*up; diffuseColor.rgb=hGoods*.3; }`)
     .replace('#include <emissivemap_fragment>', `{ vec3 l=vColor.rgb; float n=hh2(floor(vUv*.7)+.5); totalEmissiveRadiance+= (vUv.x>500. ? l*(.25+1.5*hGoods) : l*(.55+.45*n)*smoothstep(-1.,2.,2.+0.*n))*(uNightG*1.25+.02); }`); };
   m.customProgramCacheKey = () => 'hoodGlass'; return ctx.materials.register(m, { snow: false });
 }
@@ -77,6 +77,7 @@ export const paint = (lib) => lib.mat({ pbr: 'brick_painted', scale: 2, vertexCo
 export const plain = (lib) => lib.mat({ vertexColors: true, roughness: .62 });
 export const fabric = (lib) => lib.mat({ vertexColors: true, roughness: .9, side: THREE.DoubleSide });
 export const shingle = (lib) => lib.mat({ pbr: 'roof_shingles', scale: 2, vertexColors: true });
+export const pave = (lib) => lib.mat({ pbr: 'sidewalk', scale: 3, vertexColors: true });
 export const flatRoof = (lib) => lib.mat({ pbr: 'roof_gravel', scale: 3, vertexColors: true });
 
 // ---------------------------------------------------------------- worker-painted sheets
@@ -98,6 +99,18 @@ export class Signs {
   async mat(o = {}) { const { ctx } = this.lib, bmp = await work({ kind: 'signs', w: this.W, h: this.H, specs: this.specs, fonts: [['Jost', ctx.url('fonts/ui/jost.woff2')], ['Overpass', ctx.url('fonts/ui/overpass.woff2')]] }), t = sheetTex(ctx, bmp), m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0, roughness: .45, vertexColors: true }), u = ctx.env.uniforms.uNight, k = o.glow ?? .7; m.name = 'hoodSign';
     m.onBeforeCompile = (s) => { s.uniforms.uNightS = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNightS;').replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=texture2D(map,vMapUv).rgb*vColor.rgb*uNightS*${k.toFixed(2)};`); }; m.customProgramCacheKey = () => 'hoodSign' + k; return ctx.materials.register(m); }
 }
+/** bays of real openings on every edge of a footprint, with piers, base and cornice. o {bay, op(bayW,h,edge)->[openings rel. to bay], pier [w,proud], base h, cornice h, stone key/colour, cap key, skip(i), min} */
+export function facade(b, k, poly0, y0, y1, o = {}) {
+  const poly = MeshBuilder.ccw(poly0), c0 = b.c, sk = o.sk || 'stone', h = y1 - y0;
+  poly.forEach((p, i) => { if (o.skip?.(i, poly)) return; b.edge(poly, i, y0, (w) => { if (w < .05) return; const n = w < (o.min ?? 2.5) ? 0 : Math.max(1, Math.round(w / (o.bay || 5))), s = w / (n || 1), ops = []; for (let j = 0; j < n; j++) for (const q of o.op?.(s, h, i, j, n, w) || []) if (q.w > .2 && q.h > .2) ops.push({ ...q, x: q.x + j * s }); b.c = c0; b.wall(k, [w, h], ops, { d: o.d ?? .3, reveal: o.reveal, frame: o.frame, lit: o.lit });
+    if (o.stone != null) { b.col(o.stone); if (o.pier && n) for (let j = 0; j <= n; j++) { const x = Math.min(w - o.pier[0] / 2, Math.max(o.pier[0] / 2, j * s)); b.bar(sk, x - o.pier[0] / 2, o.base || 0, x + o.pier[0] / 2, h - (o.pier[2] ?? 0), 0, o.pier[1]); } if (o.base) b.bar(sk, -.02, 0, w + .02, o.base, 0, (o.pier?.[1] || .1) + .05); if (o.cornice) { const t = (o.pier?.[1] || .1) + .12; b.bar(sk, -t, h - o.cornice, w + t, h, 0, t); } o.extra?.(w, h, i, n, s); } }); });
+  b.c = c0; if (o.cap) { if (o.capCol != null) b.col(o.capCol); b.cap(o.cap, poly, y1 - (o.lip ?? .25)); } b.c = c0; return b;
+}
+/** hipped roof over a 4-corner poly (any order); ridge along the long side */
+export function hip(b, k, poly0, y0, y1, over = .5, run) { const P = inset(MeshBuilder.ccw(poly0), over), L = (i) => Math.hypot(P[(i + 1) % 4][0] - P[i][0], P[(i + 1) % 4][1] - P[i][1]), q = L(0) >= L(1) ? P : [P[1], P[2], P[3], P[0]], [A, B, C, D] = q, w = Math.hypot(C[0] - B[0], C[1] - B[1]), l = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l], r = run ?? Math.min(w / 2, l / 2 - .01), m1 = [(A[0] + D[0]) / 2 + u[0] * r, (A[1] + D[1]) / 2 + u[1] * r], m2 = [(B[0] + C[0]) / 2 - u[0] * r, (B[1] + C[1]) / 2 - u[1] * r], v = (p, y) => [p[0], y, p[1]];
+  b.quad(k, v(B, y0), v(A, y0), v(m1, y1), v(m2, y1)); b.quad(k, v(D, y0), v(C, y0), v(m2, y1), v(m1, y1)); b.tri(k, v(A, y0), v(D, y0), v(m1, y1)); b.tri(k, v(C, y0), v(B, y0), v(m2, y1)); return b; }
+/** proud arch surround in the front frame */
+export function archTrim(b, k, x, y, w, h, arch, t = .5, z = .15) { const r = HB.hole({ x, y, w, h, arch, seg: 16 }), cx = x + w / 2, cy = y + h - arch, out = r.map(([a, c]) => c <= cy + .001 ? [a < cx ? a - t : a + t, c] : [cx + (a - cx) * (w / 2 + t) / (w / 2), cy + (c - cy) * (arch + t) / arch]); for (let i = 1; i < r.length; i++) { const j = (i + 1) % r.length; if (i === r.length - 1) { b.quad(k, [out[i][0], out[i][1], z], [out[0][0], out[0][1], z], [r[0][0], r[0][1], z], [r[i][0], r[i][1], z]); b.quad(k, [out[i][0], out[i][1], 0], [out[0][0], out[0][1], 0], [out[0][0], out[0][1], z], [out[i][0], out[i][1], z]); continue; } b.quad(k, [r[i][0], r[i][1], z], [out[i][0], out[i][1], z], [out[j][0], out[j][1], z], [r[j][0], r[j][1], z]); b.quad(k, [out[i][0], out[i][1], z], [out[i][0], out[i][1], 0], [out[j][0], out[j][1], 0], [out[j][0], out[j][1], z]); } }
 /** make sure terrain is loaded under a list of points before heightAt() */
 export async function terrainFor(ctx, pts) { const s = new Set(pts.map(p => Math.floor(p[0] / 1024) + ',' + Math.floor(p[1] / 1024))); await Promise.all([...s].map(k => ctx.terrain.load(...k.split(',').map(Number)))); }
 export const rel = (poly, x, z) => poly.map(p => [p[0] - x, p[1] - z]);

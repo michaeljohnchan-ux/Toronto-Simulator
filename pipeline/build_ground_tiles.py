@@ -59,12 +59,13 @@ def base_layers(st, P, tx, tz, core):
         h0, b0 = ras(B[sm]), ras(B[a >= 330]); hs, bg = nd.gaussian_filter(h0, 3.5), nd.gaussian_filter(b0, 3.5); allb = h0 + b0
     w = pad; d = np.nan_to_num(raster("dsm", x0 - w, z0 - w, x0 + TILE + w, z0 + TILE + w), nan=0) - np.nan_to_num(raster("dtm", x0 - w, z0 - w, x0 + TILE + w, z0 + TILE + w), nan=0)
     can = ((d > 4).reshape(n, s, n, s).mean((1, 3)) - allb).clip(0, 1); can = nd.gaussian_filter(can, 1.2)
-    res = (hs > .045) & (hs > bg * .7); woods = (can > .72) & (allb < .05) & (ndv > .55) & (hs < .05); green = ~res & (ndv > (.36 if core else .42)); paved = ~res & ~green
+    res = (hs > .045) & (hs > bg * .7) & (ndv > (.3 if core else .2)); woods = (can > .72) & (allb < .05) & (ndv > .55) & (hs < .05); green = ~res & (ndv > (.36 if core else .42)); paved = ~res & ~green
     return res, green, paved, nd.binary_opening(woods, iterations=1)
 
 def tile(tx, tz, stats=None):
+    global TOL
     f = TMP / f"t{tx}_{tz}.pkl"; P = pickle.load(open(f, "rb")) if f.exists() else {}
-    x0, z0 = tx * TILE, tz * TILE; bb = box(x0, z0, x0 + TILE, z0 + TILE); bp = box(x0 - 26, z0 - 26, x0 + TILE + 26, z0 + TILE + 26); core = CORE[0] <= tx <= CORE[1] and CORE[2] <= tz <= CORE[3]
+    x0, z0 = tx * TILE, tz * TILE; bb = box(x0, z0, x0 + TILE, z0 + TILE); bp = box(x0 - 26, z0 - 26, x0 + TILE + 26, z0 + TILE + 26); core = CORE[0] <= tx <= CORE[1] and CORE[2] <= tz <= CORE[3]; TOL = .035 if core else .07
     st = Stack(bp); add = st.add; lit = lambda g: np.array(g, object); near = lambda g: shapely.intersects(g, bp)
     water = lit([g for s, c, t, g in P.get("A", []) if c not in ("wastewater",)]); wet = shapely.union_all(shapely.intersection(shapely.make_valid(water), bp)) if len(water) else Polygon()
     if shapely.area(shapely.difference(bb, wet)) < 30: return None
@@ -161,10 +162,16 @@ def tile(tx, tz, stats=None):
     if tram: add([shapely.intersection(L[i].buffer(1.68, cap_style="flat"), Ug) for i in tram], "TRACK", [st.ref(O[i][0], [1.3, cumlen(O[i][0])[-1]], key=("tr", i)) for i in tram])
     for i in oi:
         if O[i][2] == "cycleway" and shapely.intersects(Ug, L[i]): add(shapely.intersection(ribbon(O[i][0], 1.0 if O[i][7] else 1.5), Ug), "BIKE", st.key[("bk", i)], var=1)
-    X = [(c, v) for c, v in P.get("X", []) if v and near(LineString(c))]
+    X = [(c, v) for c, v in P.get("X", []) if v and near(LineString(c))]; XT = STRtree([LineString(c) for c, _ in X]) if X else None
+    for s in S:                                         # signalled approaches without a mapped crossing get Toronto's ladder crosswalk
+        for e in (0, 1):
+            if s["ty"] < 1 or s["ty"] > 3 or not (s["p"][10 + e] == 2 or (s["p"][11 - e] == 2 and not s["two"] and e == 0 and s["p"][1] < 60)): continue
+            q = s["line"] if e else s["line"][::-1]; d = q[-1] - q[-2]; d /= np.hypot(*d) + 1e-9; n = np.array([-d[1], d[0]]); a = q[-1] - d * 3; b = q[-1] + d * 16
+            if XT is not None and len(XT.query(LineString([a, b]), predicate="intersects")): continue
+            m = q[-1] + d * 2.4; h = s["p"][0] + 1.2; X.append((np.array([m - n * h, m + n * h]), 2))
     if X: add([shapely.intersection(ribbon(c, 1.6 if v == 2 else 1.45, 1.5), Ug) for c, v in X], "CROSSWALK", [st.ref(c, [1.6 if v == 2 else 1.45, cumlen(c)[-1], v, i % 89]) for i, (c, v) in enumerate(X)], var=[v for _, v in X])
     rib = [(ribbon(s["line"], s["p"][0] + 10, 13), refS[id(s)]) for s in S if s["ty"] < 4]
-    rails = [(O[i][0], 0) for i in tram] + [(O[i][0], 1) for i in gauge] + [(O[i][0], 2) for i in lrt]
+    rails = [(O[i][0], 0) for i in tram]                # street tram rails only: structures draws railway and LRT track
     return partition(st, rib, bb, x0, z0, rails, stats)
 
 def houses(st, P, S, B, Ug, core, svc, L):
@@ -189,7 +196,8 @@ def houses(st, P, S, B, Ug, core, svc, L):
             m = (a0 + a1) / 2; g = quad(m + x - w / 2, m + x + w / 2, hw - .3, y1); o2 = BT.query(g, predicate="intersects"); ov = sum(shapely.area(shapely.intersection(B[j], g)) for j in o2)
             if ov < 2.5: D.append(g); DV.append(0 if hsh % 20 < 13 else 1 if hsh % 20 < 16 else 2); st.key["drv"].append(quad(m + x - w / 2 - .25, m + x + w / 2 + .25, hw - .3, hw + 1.6)); drv = True
         if not drv or hsh < 40: m = (a0 + a1) / 2 - side * wd * .18; W.append(quad(m - .55, m + .55, hw + .2, b0 + .4))
-    st.add(W, "WALK", var=1); st.add(D, "DRIVEWAY", var=DV)
+    if core: st.add(W, "WALK", var=1)
+    st.add(D, "DRIVEWAY", var=DV)
 
 def partition(st, rib, bb, x0, z0, rails, stats):
     G = shapely.intersection(np.array(st.g, object), bb); k = shapely.area(G) > .02; G = G[k]; cl, rf, va = np.array(st.c)[k], np.array(st.r)[k], np.array(st.v)[k]; RG = shapely.intersection(np.array([g for g, _ in rib], object), bb) if rib else np.zeros(0, object); rr = np.array([r for _, r in rib], int)
@@ -218,6 +226,7 @@ def partition(st, rib, bb, x0, z0, rails, stats):
     return out, st.refs, rails, x0, z0, (F, key)
 
 L1 = {"ROAD": "ROAD", "JUNCTION": "ROAD", "TRACK": "TRACK", "CROSSWALK": "ROAD", "BIKE": "ROAD", "CURB": "PAVE", "APRON": "PAVE", "SIDEWALK": "PAVE", "MEDIAN": "PAVE", "PLATFORM": "PAVE", "WALK": "PAVE", "LANE": "LOT", "SERVICE": "LOT", "STALL": "LOT", "DRIVEWAY": "LOT", "PATH": "LOT", "PATHG": "GRAVEL"}
+TOL = .035
 L1MAP = np.array([C[L1.get(R[i], R[i])] for i in range(len(C))])
 def components(n, eL, eR, K):
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
@@ -225,7 +234,7 @@ def components(n, eL, eR, K):
 def arcs(K, eL, eR, elo, ehi, lod):
     kl, kr = np.where(eL >= 0, K[np.maximum(eL, 0)], -1), np.where(eR >= 0, K[np.maximum(eR, 0)], -1); m = kl != kr; kl, kr, a, b = kl[m], kr[m], elo[m], ehi[m]; P = np.unique(np.r_[a, b]); ia, ib = np.searchsorted(P, a), np.searchsorted(P, b); deg = np.bincount(np.r_[ia, ib], minlength=len(P)); adj = [[] for _ in range(len(P))]
     for i, (x, y) in enumerate(zip(ia.tolist(), ib.tolist())): adj[x].append(i); adj[y].append(i)
-    ial, ibl, used, out = ia.tolist(), ib.tolist(), np.zeros(len(ia), bool), []; X, Z = (P // 100000).tolist(), (P % 100000).tolist(); lim = TILE * Q; tol = (.55 if lod else .035) * Q
+    ial, ibl, used, out = ia.tolist(), ib.tolist(), np.zeros(len(ia), bool), []; X, Z = (P // 100000).tolist(), (P % 100000).tolist(); lim = TILE * Q; tol = (.55 if lod else TOL) * Q
     def border(v): return X[v] in (0, lim) or Z[v] in (0, lim)
     node = [(d != 2) for d in deg.tolist()]
     if lod:
@@ -284,7 +293,9 @@ def run(t):
     try: r = tile(tx, tz)
     except Exception as e:
         import traceback; traceback.print_exc(); print("FAIL", t, e, flush=True); return t, 0, 0, 0
-    if r is None: return t, 0, 0, round(time.time() - t0, 1)
+    if r is None:
+        for q in (OUT, OUT / "l1"): (q / f"{tx}_{tz}.bin").unlink(missing_ok=True)
+        return t, 0, 0, round(time.time() - t0, 1)
     a, b = encode(r); p, p1 = OUT / f"{tx}_{tz}.bin", OUT / "l1" / f"{tx}_{tz}.bin"; write_gz(p, a); write_gz(p1, b); np.savez_compressed(TMP / f"c{tx}_{tz}.npz", c=classgrid(r)); return t, p.stat().st_size, p1.stat().st_size, round(time.time() - t0, 1)
 
 def main(cmd, args):
@@ -298,5 +309,6 @@ def main(cmd, args):
         for i, (t, a, b, s) in enumerate(ex.map(run, T)):
             s0 += a; s1 += b
             if a == 0: miss.append(t)
+            if i % 20 == 0: json.dump(sorted(p.stem for p in OUT.glob("*_*.bin")), open(OUT / "index.json", "w"), separators=(",", ":"))
             if i < 6 or i % 20 == 0: print(i + 1, "/", len(T), t, a, b, s, "s | total MB", round(s0 / 1e6, 2), round(s1 / 1e6, 2), round(time.time() - t0), flush=True)
     have = sorted([p.stem for p in OUT.glob("*_*.bin")]); json.dump(have, open(OUT / "index.json", "w"), separators=(",", ":")); print("done", len(have), "tiles, empty", len(miss), round(s0 / 1e6, 2), round(s1 / 1e6, 2), "MB", round(time.time() - t0))

@@ -24,6 +24,7 @@ function colourMat(ctx, kind) {
 }
 export class WB extends MeshBuilder {
   constructor() { super(); this.signs = []; }
+  box(k, x, y, z, w, h, d, r = 0, o = {}) { return super.box(k, x, y, z, w, h, d, r, { bottom: y > 0.2, ...o }); }
   /** cheap open tube between two points, n sides, smooth normals */
   rod(k, a, b, r, n = 5, r1 = r) {
     const g = this._g(k), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1; d[0] /= l; d[1] /= l; d[2] /= l;

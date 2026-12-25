@@ -85,7 +85,7 @@ def wmedian(x, w, q):
 
 
 @njit(cache=True)
-def fit_roof(u, v, h, w, a, b, allow, cap):
+def fit_roof(u, v, h, w, a, b, allow, cap, flatk=0.86):
     """robust fit h = e + r*shape(u,v). allow: bitmask of shapes. returns (type, eaves, rise, score, flat eaves, flat score, inlier fraction)"""
     n = len(h); s = np.empty(n); y = np.empty(n); W = w.sum(); bt, be, br, bsc = 0, 0.0, 0.0, 1e9; fe = 0.0; fs = 1e9
     for t in range(8):
@@ -101,7 +101,7 @@ def fit_roof(u, v, h, w, a, b, allow, cap):
             sc /= W
             if sc < tb: tb, te, tr = sc, e, r
             r += dr
-        if t == 0: fe, fs = te, tb; bt, be, br, bsc = 0, te, 0.0, tb * 0.86 - 0.015; continue
+        if t == 0: fe, fs = te, tb; bt, be, br, bsc = 0, te, 0.0, tb * flatk - 0.015 * (flatk < 1); continue
         if tr > 0:                                   # least squares polish on the inliers
             for _ in range(2):
                 sw = sx = sy = sxx = sxy = 0.0

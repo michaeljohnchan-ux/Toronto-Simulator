@@ -59,10 +59,10 @@ function branches(o, m, T, budget, r, minR) {
 }
 /** cards: {p base, a axis, s side, w, l, node flex, ph, rnd} */
 function cardsBroad(m, T, r) {
-  const { P, par, cnt, flex } = T, C = [], cand = [], ctr = [0, m.base + (m.H - m.base) * .42, 0]; for (let i = 1; i < P.length; i++) if (cnt[i] <= 5 && P[i][1] > m.base * .55) cand.push(i);
+  const { P, par, cnt, flex } = T, C = [], cand = [], ctr = [0, m.base + (m.H - m.base) * .42, 0]; for (let i = 1; i < P.length; i++) if (cnt[i] <= 5 && P[i][1] > m.base * (m.H < 4 ? .4 : 1.02)) cand.push(i);
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; } cand.sort((a, b) => (cnt[a] > 2) - (cnt[b] > 2));
   for (let k = 0; k < m.near; k++) { const i = cand[k % cand.length], p = P[i], d = V.norm(V.sub(p, P[par[i]])), o = V.norm([p[0], (p[1] - ctr[1]) * .8, p[2]]), j = () => (r() - .5);
-    const a = V.norm([d[0] * .55 + o[0] * .5 + j() * 1.15, d[1] * .55 + o[1] * .35 + (m.droop ? -m.droop : .14) + j() * 1.0, d[2] * .55 + o[2] * .5 + j() * 1.15]); const nn = V.norm([o[0] * .55 + j() * 1.5, .75 + o[1] * .3 + j() * 1.2, o[2] * .55 + j() * 1.5]), s = V.norm(V.cross(a, nn)), sz = m.card * (.72 + .5 * r());
+    const a = V.norm([d[0] * .55 + o[0] * .5 + j() * 1.15, d[1] * .55 + o[1] * .35 + (m.droop ? -m.droop : P[i][1] < m.base + 1.2 ? .55 : .14) + j() * 1.0, d[2] * .55 + o[2] * .5 + j() * 1.15]); const nn = V.norm([o[0] * .55 + j() * 1.5, .75 + o[1] * .3 + j() * 1.2, o[2] * .55 + j() * 1.5]), s = V.norm(V.cross(a, nn)), sz = m.card * (.72 + .5 * r());
     C.push({ p: V.add(p, a, -sz * .12), a, s, w: sz, l: sz, f: flex[i], ph: r(), rnd: r(), seg: 1 }); } return C;
 }
 function cardsWillow(m, T, r) {

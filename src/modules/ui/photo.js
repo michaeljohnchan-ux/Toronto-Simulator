@@ -7,7 +7,7 @@ const MM = (fov) => 12 / Math.tan(fov * Math.PI / 360), FOV = (mm) => Math.atan(
 const LOOKS = [
   { id: 'natural', label: 'Natural', set: {} }, { id: 'warm', label: 'Warm print', set: { temperature: .26, saturation: 1.05, contrast: 1.1, grain: .02 } }, { id: 'slide', label: 'Slide', set: { saturation: 1.42, contrast: 1.32, temperature: -.04, vignette: .5 } },
   { id: 'tungsten', label: 'Tungsten', set: { temperature: -.4, tint: -.06, contrast: 1.2, saturation: 1.05, grain: .03 } }, { id: 'faded', label: 'Faded 1970s', set: { temperature: .32, tint: .1, saturation: .72, contrast: .92, grain: .035, vignette: .55 } },
-  { id: 'silver', label: 'Silver', set: { saturation: 0, contrast: 1.18, grain: .035 } }, { id: 'press', label: 'Press', set: { saturation: 0, contrast: 1.55, grain: .07, vignette: .6 } },
+  { id: 'silver', label: 'Silver', set: { saturation: 0, contrast: 1.18, grain: .035 } },
 ];
 const FRAMES = [['full', 'Full', 0], ['3:2', '3:2', 1.5], ['1:1', '1:1', 1], ['4:5', '4:5', .8], ['9:16', '9:16', 9 / 16], ['wide', 'Wide', 2.39]].map(([id, label, r]) => ({ id, label, r }));
 const embedded = (() => { try { return window.self !== window.top; } catch { return true; } })();

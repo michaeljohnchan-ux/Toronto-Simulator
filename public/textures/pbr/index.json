@@ -5,9 +5,9 @@
   "slug": "asphalt_pit_lane",
   "licence": "CC0-1.0",
   "avg": [
-   0.112,
-   0.11,
-   0.107
+   0.078,
+   0.079,
+   0.081
   ],
   "rough": 0.9,
   "metal": 0.003,
@@ -19,9 +19,9 @@
   "slug": "asphalt_04",
   "licence": "CC0-1.0",
   "avg": [
-   0.163,
-   0.16,
-   0.1541
+   0.1211,
+   0.1211,
+   0.1211
   ],
   "rough": 0.92,
   "metal": 0.003,
@@ -61,9 +61,9 @@
   "slug": "brushed_concrete_03+granular_concrete",
   "licence": "CC0-1.0",
   "avg": [
-   0.3353,
-   0.3217,
-   0.2969
+   0.3723,
+   0.3606,
+   0.3353
   ],
   "rough": 0.9,
   "metal": 0.003,
@@ -76,8 +76,8 @@
   "licence": "CC0-1.0",
   "avg": [
    0.255,
-   0.222,
-   0.19
+   0.228,
+   0.198
   ],
   "rough": 0.88,
   "metal": 0.007,
@@ -117,9 +117,9 @@
   "slug": "red_brick",
   "licence": "CC0-1.0",
   "avg": [
-   0.2257,
-   0.1077,
-   0.0733
+   0.2022,
+   0.1113,
+   0.0783
   ],
   "rough": 0.877,
   "metal": 0.0,
@@ -187,9 +187,9 @@
   "slug": "sandstone_blocks_05",
   "licence": "CC0-1.0",
   "avg": [
-   0.235,
-   0.118,
-   0.078
+   0.205,
+   0.115,
+   0.082
   ],
   "rough": 0.879,
   "metal": 0.004,
@@ -201,9 +201,9 @@
   "slug": "granite_tile_03",
   "licence": "CC0-1.0",
   "avg": [
-   0.0433,
-   0.0423,
-   0.0444
+   0.0421,
+   0.0411,
+   0.0431
   ],
   "rough": 0.177,
   "metal": 0.0,
@@ -215,9 +215,9 @@
   "slug": null,
   "licence": "CC0-1.0",
   "avg": [
-   0.7072,
-   0.6962,
-   0.6737
+   0.7126,
+   0.7013,
+   0.6784
   ],
   "rough": 0.244,
   "metal": 0.0,
@@ -229,8 +229,8 @@
   "slug": "plastered_wall",
   "licence": "CC0-1.0",
   "avg": [
-   0.5198,
-   0.4598,
+   0.5197,
+   0.4597,
    0.3748
   ],
   "rough": 0.93,
@@ -271,9 +271,9 @@
   "slug": null,
   "licence": "CC0-1.0",
   "avg": [
-   0.1694,
-   0.3491,
-   0.2714
+   0.1725,
+   0.3578,
+   0.2786
   ],
   "rough": 0.72,
   "metal": 0.12,
@@ -411,8 +411,8 @@
   "slug": "coast_sand_01",
   "licence": "CC0-1.0",
   "avg": [
-   0.3599,
-   0.2849,
+   0.36,
+   0.285,
    0.19
   ],
   "rough": 0.95,
@@ -449,22 +449,22 @@
  },
  "snow": {
   "metres": 4,
-  "source": "Poly Haven photoscan, re-synthesised",
-  "slug": "snow_02",
+  "source": "Generated: settled snow",
+  "slug": null,
   "licence": "CC0-1.0",
   "avg": [
-   0.8294,
-   0.8631,
-   0.9026
+   0.8262,
+   0.8639,
+   0.8976
   ],
   "rough": 0.75,
-  "metal": 0.003,
+  "metal": 0.0,
   "px": 1024
  },
  "bark": {
   "metres": 1,
   "source": "Poly Haven photoscan",
-  "slug": "bark_brown_01",
+  "slug": "bark_willow_02",
   "licence": "CC0-1.0",
   "avg": [
    0.115,
@@ -537,9 +537,9 @@
   "slug": "brushed_concrete_03+granular_concrete",
   "licence": "CC0-1.0",
   "avg": [
-   0.3299,
-   0.3171,
-   0.2934
+   0.3684,
+   0.3566,
+   0.3318
   ],
   "rough": 0.88,
   "metal": 0.003,
@@ -575,29 +575,29 @@
  },
  "concrete_stained": {
   "metres": 3,
-  "source": "Poly Haven photoscan",
-  "slug": "dirty_concrete",
+  "source": "Poly Haven photoscan with generated salt bloom",
+  "slug": "granular_concrete",
   "licence": "CC0-1.0",
   "avg": [
-   0.3001,
-   0.29,
-   0.2699
+   0.2906,
+   0.2807,
+   0.2611
   ],
-  "rough": 0.86,
+  "rough": 0.88,
   "metal": 0.0,
   "px": 1024
  },
  "roof_slate": {
-  "metres": 3,
+  "metres": 2,
   "source": "Poly Haven photoscan",
-  "slug": "roof_slates_03",
+  "slug": "grey_roof_tiles_02",
   "licence": "CC0-1.0",
   "avg": [
-   0.1041,
-   0.1115,
-   0.1182
+   0.1053,
+   0.1121,
+   0.1179
   ],
-  "rough": 0.719,
+  "rough": 0.72,
   "metal": 0.0,
   "px": 1024
  },
@@ -635,9 +635,9 @@
   "slug": "green_metal_rust",
   "licence": "CC0-1.0",
   "avg": [
-   0.5088,
-   0.5087,
-   0.5041
+   0.5061,
+   0.5061,
+   0.5023
   ],
   "rough": 0.45,
   "metal": 0.0,
@@ -677,11 +677,11 @@
   "slug": null,
   "licence": "CC0-1.0",
   "avg": [
-   0.5339,
-   0.5914,
-   0.6314
+   0.5154,
+   0.5743,
+   0.6143
   ],
-  "rough": 0.201,
+  "rough": 0.169,
   "metal": 0.0,
   "px": 1024
  },

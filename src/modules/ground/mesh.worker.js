@@ -55,19 +55,28 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
     }
   }
   const EX = (excl || []).map(q => q.map(([x, z]) => [(x - wx) * Q, (z - wz) * Q])), exBB = EX.map(q => [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))]);
-  const inEx = (x, z) => { for (const q of EX) { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[i][0]) * (z - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; if (c) return true; } return false; };
+  // exclusion polygons as triangles; carve() removes them exactly by successive line cuts
+  const TR = EX.map(q => { const fl = q.flat(), t = earcut(fl), o = []; for (let i = 0; i < t.length; i += 3) { const P = [0, 1, 2].map(k => [fl[t[i + k] * 2], fl[t[i + k] * 2 + 1]]); if ((P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]) < 0) P.reverse(); o.push(P); } return o; });
+  function carve(loops, x0, z0, sz, io) {
+    let parts = [loops]; for (let e = 0; e < EX.length; e++) { const b = exBB[e]; if (b[0] >= x0 + sz || b[2] <= x0 || b[1] >= z0 + sz || b[3] <= z0) continue;
+      for (const T3 of TR[e]) { if (Math.min(T3[0][0], T3[1][0], T3[2][0]) >= x0 + sz || Math.max(T3[0][0], T3[1][0], T3[2][0]) <= x0 || Math.min(T3[0][1], T3[1][1], T3[2][1]) >= z0 + sz || Math.max(T3[0][1], T3[1][1], T3[2][1]) <= z0) continue;
+        const next = []; for (let P of parts) { for (let k = 0; k < 3 && P.length; k++) { const A = T3[k], B = T3[(k + 1) % 3], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, la = -(B[1] - A[1]) / l, lb = (B[0] - A[0]) / l, [out, ins] = split(P, 2, la * A[0] + lb * A[1], io, la, lb); if (out.length) next.push(out); P = ins; } } parts = next; } }
+    return parts;
+  }
+  const lerpLine = (A, i, B, j, a, b, c) => { let x1 = A[i], z1 = A[i + 1], o1 = A[i + 2], x2 = B[j], z2 = B[j + 1], o2 = B[j + 2]; if (x1 > x2 || (x1 === x2 && z1 > z2)) { let t = x1; x1 = x2; x2 = t; t = z1; z1 = z2; z2 = t; t = o1; o1 = o2; o2 = t; } const v = a * x1 + b * z1, f = (c - v) / (a * x2 + b * z2 - v); return [x1 + (x2 - x1) * f, z1 + (z2 - z1) * f, o1 + (o2 - o1) * f]; };
   const lerpPt = (A, i, B, j, ax, c) => { let x1 = A[i], z1 = A[i + 1], o1 = A[i + 2], x2 = B[j], z2 = B[j + 1], o2 = B[j + 2]; if (x1 > x2 || (x1 === x2 && z1 > z2)) { let t = x1; x1 = x2; x2 = t; t = z1; z1 = z2; z2 = t; t = o1; o1 = o2; o2 = t; } const f = ax ? (c - z1) / (z2 - z1) : (c - x1) / (x2 - x1); return [ax ? x1 + (x2 - x1) * f : c, ax ? c : z1 + (z2 - z1) * f, o1 + (o2 - o1) * f]; };
-  function split(loops, ax, c, io) {
-    const lo = [], hi = [], cr = [];
+  /** cut the region at x = c (ax 0), z = c (ax 1) or the line la*x + lb*z = c (ax 2) -> [below, above] */
+  function split(loops, ax, c, io, la = 0, lb = 0) {
+    const lo = [], hi = [], cr = [], f = ax === 2 ? (L, i) => la * L[i] + lb * L[i + 1] : (L, i) => L[i + ax];
     for (const L of loops) {
-      const n = L.length; let mn = 1e9, mx = -1e9; for (let i = ax; i < n; i += 4) { const v = L[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      const n = L.length; let mn = 1e9, mx = -1e9; for (let i = 0; i < n; i += 4) { const v = f(L, i); if (v < mn) mn = v; if (v > mx) mx = v; }
       if (mx <= c) { lo.push(L); continue; } if (mn >= c) { hi.push(L); continue; }
-      let s0 = -1; for (let i = 0; i < n; i += 4) { const j = (i + 4) % n; if ((L[i + ax] < c) !== (L[j + ax] < c)) { s0 = i; break; } }
+      let s0 = -1; for (let i = 0; i < n; i += 4) { const j = (i + 4) % n; if ((f(L, i) < c) !== (f(L, j) < c)) { s0 = i; break; } }
       let cur = null, first = null; for (let q = 0, i = s0; q <= n; q += 4, i = (i + 4) % n) {
-        const j = (i + 4) % n, si = L[i + ax] < c, sj = L[j + ax] < c;
+        const j = (i + 4) % n, si = f(L, i) < c, sj = f(L, j) < c;
         if (q > 0) cur.p.push(L[i], L[i + 1], L[i + 2], L[i + 3]);
         if (q === n) break;
-        if (si !== sj) { const P = lerpPt(L, i, L, j, ax, c); if (!L[i + 3]) P[2] = io; const nx = { p: [P[0], P[1], P[2], L[i + 3]], side: sj ? 0 : 1, next: null, seen: false }, X_ = { b: P[1 - ax], up: si, end: cur, begin: nx };
+        if (si !== sj) { const P = ax === 2 ? lerpLine(L, i, L, j, la, lb, c) : lerpPt(L, i, L, j, ax, c); if (!L[i + 3]) P[2] = io; const nx = { p: [P[0], P[1], P[2], L[i + 3]], side: sj ? 0 : 1, next: null, seen: false }, X_ = { b: ax === 2 ? la * P[1] - lb * P[0] : P[1 - ax], up: si, end: cur, begin: nx };
           if (cur) cur.p.push(P[0], P[1], P[2], 0); else first = { X_, P }; cr.push(X_); cur = nx; if (q > 0 && i === s0) break; }
       }
       // close: the walk ended on the vertex before the first crossing
@@ -87,7 +96,6 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const V = (x, z, o) => { const k = Math.round(x * 8) * 4194304 + Math.round(z * 8); let i = vm.get(k); if (i !== undefined) return i; const a = x / Q, b = z / Q, e = lod ? 16 : 3, nx = H(a - e, b) - H(a + e, b), nz = H(a, b - e) - H(a, b + e), l = Math.hypot(nx, 2 * e, nz); proj(ref, a, b); i = vert(a, yAt(lab, a, b, o), b, nx / l, 2 * e / l, nz / l, out2[0], out2[1], M); vm.set(k, i); return i; };
   function emit(loops, x0, z0, sz) {
     const cell = cellOf((x0 + sz / 2) / Q, (z0 + sz / 2) / Q);
-    if (EX.length && inEx(x0 + sz / 2, z0 + sz / 2) && sz <= Q) return;
     const outer = [], holes = []; for (const L of loops) { const a = area2(L); if (a > 2) outer.push(L); else if (a < -2) holes.push(L); }
     for (const L of outer) {
       const n = L.length / 4, idx = []; let hs = null;
@@ -101,7 +109,7 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const pip = (L, x, z) => { let c = false; for (let i = 0, j = L.length - 4; i < L.length; j = i, i += 4) if ((L[i + 1] > z) !== (L[j + 1] > z) && x < (L[j] - L[i]) * (z - L[i + 1]) / (L[j + 1] - L[i + 1]) + L[i]) c = !c; return c; };
   function rec(loops, x0, z0, sz) {
     if (!loops.length) return; const hit = exBB.some(b => b[0] < x0 + sz && b[2] > x0 && b[1] < z0 + sz && b[3] > z0);
-    if (sz <= CELL && !(hit && sz > Q / 2)) return emit(loops, x0, z0, sz);
+    if (sz <= CELL) { if (!hit) return emit(loops, x0, z0, sz); for (const q of carve(loops, x0, z0, sz, inner(lab))) emit(q, x0, z0, sz); return; }
     if (loops.length === 1 && loops[0].length === 16 && !hit && sz > CELL) { const L = loops[0], io = inner(lab); let ok = true; for (let i = 0; i < 16; i += 4) if (L[i + 3] || L[i + 2] !== io) ok = false; if (ok && Math.abs(area2(L)) === 2 * sz * sz) { for (let z = z0; z < z0 + sz; z += CELL) for (let x = x0; x < x0 + sz; x += CELL) { const a = V(x, z, io), b = V(x + CELL, z, io), c = V(x + CELL, z + CELL, io), d = V(x, z + CELL, io), k = cellOf((x + CELL / 2) / Q, (z + CELL / 2) / Q); face(a, c, b, k); face(a, d, c, k); } return; } }
     const h = sz / 2, io = inner(lab), [a, b] = split(loops, 0, x0 + h, io); if (a.length) { const [c, d] = split(a, 1, z0 + h, io); rec(c, x0, z0, h); rec(d, x0, z0 + h, h); } if (b.length) { const [c, d] = split(b, 1, z0 + h, io); rec(c, x0 + h, z0, h); rec(d, x0 + h, z0 + h, h); }
   }
@@ -134,8 +142,8 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
       const pts = [P[0]]; for (let j = 1; j < P.length; j++) { const a = P[j - 1], b = P[j], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let q = 1; q <= n; q++) pts.push([a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n]); }
       let s = 0; const kd = p.tk[k], strip = (o0, o1, h0, h1, m, nx) => { let pa = -1, pb = -1, L = 0; for (let j = 0; j < pts.length; j++) { const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l, c = pts[j], y = c[2]; if (j) L += Math.hypot(c[0] - pts[j - 1][0], c[1] - pts[j - 1][1]); const na = nx * rx, nz_ = nx * rz, ny = nx ? 0 : 1, va = vert(c[0] + rx * o0, y + h0, c[1] + rz * o0, na, ny, nz_, L, o0, m), vb = vert(c[0] + rx * o1, y + h1, c[1] + rz * o1, na, ny, nz_, L, o1, m); if (pa >= 0) { const cc = cellOf(c[0], c[1]); face(pa, va, vb, cc); face(pa, vb, pb, cc); } pa = va; pb = vb; } };
       for (const c of pts) c.push(yq(Math.min(1023.9, c[0]), Math.min(1023.9, c[1])));
-      if (kd === 1) { strip(1.32, -1.32, .03, .03, TIES, 0); for (const g of [-.7175, .7175]) { strip(g + .036, g - .036, .19, .19, RAIL | 1 << 8, 0); strip(g + .036, g + .036, .02, .19, RAIL | 2 << 8, 1); strip(g - .036, g - .036, .19, .02, RAIL | 2 << 8, -1); } }
-      else for (const g of [-.7475, .7475]) strip(g + .09, g - .09, .006, .006, RAIL | (g < 0 ? 0 : 3) << 8, 0);
+      if (kd) continue;                                  // railway and LRT rails belong to the structures module
+      for (const g of [-.7475, .7475]) strip(g + .09, g - .09, .006, .006, RAIL | (g < 0 ? 0 : 3) << 8, 0);
     }
     const n = new Uint32Array(nt * 3); n.set(idx); for (let q = extra0 * 3; q < nt * 3; q++) n[q] = tri[q]; idx = n;
   }

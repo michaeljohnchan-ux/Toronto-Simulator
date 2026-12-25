@@ -1,5 +1,5 @@
 // Vehicle catalogue: dimensions in metres, fleet mix by road class and hour, Canadian colour mix.
-import { VEHICLE_TYPES } from './vehicles.js';
+import { VEHICLE_TYPES } from './dims.js';
 const T = (o) => o;
 export const TYPES = Object.assign(Object.create(null), VEHICLE_TYPES, {
   taxi: T({ ...VEHICLE_TYPES.sedan, base: 'sedan', livery: 1 }), taxi2: T({ ...VEHICLE_TYPES.sedan, base: 'sedan', livery: 2 }), police: T({ ...VEHICLE_TYPES.suvL, base: 'suvL', livery: 3, service: true }),

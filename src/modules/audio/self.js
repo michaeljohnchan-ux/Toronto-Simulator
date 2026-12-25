@@ -2,7 +2,7 @@
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, RPM = [800, 1800, 3200, 5200];
 export function stepFor(surface, wet, snow, outside) {
   const k = String(surface || '').toLowerCase(); if (outside && snow > 0.35 && !/wood|metal|tile/.test(k)) return 'step_snow'; if (/snow|ice/.test(k)) return 'step_snow';
-  if (/grass|dirt|soil|earth|lawn|park|mulch|leaves/.test(k)) return 'step_grass'; if (/gravel|ballast|rock|stone_loose/.test(k)) return 'step_gravel'; if (/sand|beach/.test(k)) return 'step_sand'; if (/wood|board|dock|deck|plank/.test(k)) return 'step_wood'; if (/metal|grat|steel/.test(k)) return 'step_metal';
+  if (/grass|dirt|soil|earth|lawn|^park$|woods|garden|mulch|leaves/.test(k)) return 'step_grass'; if (/gravel|ballast|rock|stone_loose|^rail$/.test(k)) return 'step_gravel'; if (/sand|beach/.test(k)) return 'step_sand'; if (/wood|board|dock|deck|plank/.test(k)) return 'step_wood'; if (/metal|grat|steel/.test(k)) return 'step_metal';
   return outside && wet > 0.45 ? 'step_wet' : 'step_concrete';
 }
 export class Self {
@@ -15,7 +15,8 @@ export class Self {
     on('horn', d => { if (d.bike) { if (d.on) eng.play('gong_single', { spl: 74, pitch: 2.4, bus: 'player' }); return; } const h = this.loop('horn_sedan', { spl: 84, tc: 0.012 }); h.gain = d.on ? 1 : 0; });
   }
   loop(n, o) { return this.loops[n] ||= this.e.emitter(n, { flat: true, bus: 'player', gain: 0, prio: 30, ...o }); }
-  step(d, extra = 0) { const n = stepFor(d.surface, d.wet ?? this.s.wet, d.snow ?? this.s.snow, !this.s.inside), base = { step_snow: 62, step_gravel: 63, step_wood: 62, step_metal: 63, step_grass: 54, step_sand: 54, step_wet: 60 }[n] || 59; this.e.play(n, { spl: base + (d.run ? 6 : 0) + extra + Math.random() * 2 - 1, pitch: 0.95 + Math.random() * 0.1, pan: d.foot ? (d.foot === 'left' || d.foot < 0 || d.foot === 1 ? -0.14 : 0.14) : 0, rev: 1.6, bus: 'player' }); }
+  step(d, extra = 0) { let sf = d.surface; const G = this.c.services.get('ground'); if ((!sf || sf === 'concrete') && G?.classAt && Number.isFinite(d.x) && Math.abs(d.y - (G.surfaceY?.(d.x, d.z) ?? d.y)) < 0.4) sf = G.classAt(d.x, d.z);
+    const n = stepFor(sf, d.wet ?? this.s.wet, d.snow ?? this.s.snow, !this.s.inside), base = { step_snow: 62, step_gravel: 63, step_wood: 62, step_metal: 63, step_grass: 54, step_sand: 54, step_wet: 60 }[n] || 59; this.e.play(n, { spl: base + (d.run ? 6 : 0) + extra + Math.random() * 2 - 1, pitch: 0.95 + Math.random() * 0.1, pan: d.foot ? (d.foot === 'left' || d.foot < 0 || d.foot === 1 ? -0.14 : 0.14) : 0, rev: 1.6, bus: 'player' }); }
   update(dt, s) {
     this.s = s; const c = this.car, P = s.player, cab = s.cabin, v = Math.abs(c?.speed ?? 0), L = (n, o) => this.loop(n, o);
     if (c) { this.rpm += (Math.max(650, c.rpm > 0 && c.rpm < 12 ? c.rpm * 6000 : c.rpm || 800) - this.rpm) * Math.min(1, dt * 14); this.thr += (clamp(c.throttle || 0) - this.thr) * Math.min(1, dt * 9); }

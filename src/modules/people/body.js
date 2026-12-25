@@ -24,12 +24,30 @@ function fitItem(B, it, id) {
   const a = geoNormals(pos, P.iidx, i0, c0, n), b = geoNormals(rp, P.iidx, i0, c0, n), nrm = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) nrm[i] = P.inrm[v0 * 3 + i] / 127 + a[i] - b[i];
   return { pos, nrm, n, v0, it };
 }
+/** Garments made from the body itself: coat (puffer/parka torso and sleeves), scarf, toque, turban, hijab. sel = usable vertex, top = really inside (the rest is clamped to the hem), hide = skin underneath can go */
+function shell(B, id, kind) {
+  const P = B.P, n = B.m.body.n, V = B.verts(id), pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), sel = new Uint8Array(n), top = new Uint8Array(n), hide = new Uint8Array(n), b = B.bone, H = B.J(id, b.head, 1), K = H / 1.63, N = B.J(id, b.neck, 1), hem = B.J(id, b.thighL, 1) - (kind === 'parka' ? .13 : .06) * K, W = new Float32Array(26);
+  let crown = 0, face = -9, back = 9, half = 0; for (let i = 0; i < n; i++) { const r = P.bsrc[i] * 3, y = V[r + 1]; if (y > crown) crown = y; } for (let i = 0; i < n; i++) { const r = P.bsrc[i] * 3, y = V[r + 1]; if (y > crown - .10 * K && y < crown - .05 * K) { face = Math.max(face, V[r + 2]); back = Math.min(back, V[r + 2]); half = Math.max(half, Math.abs(V[r])); } }
+  const hc = [0, crown - .105 * K, (face + back) / 2], hr = [Math.min(half, .082 * K), .105 * K, (face - back) / 2], coat = kind === 'puffer' || kind === 'parka', t = { puffer: .034, parka: .03, scarf: .036, toque: .013, turban: .034, hijab: .014 }[kind] * K, brow = crown - (kind === 'turban' ? .072 : .078) * K;
+  for (let i = 0; i < n; i++) {
+    const r = P.bsrc[i] * 3; W.fill(0); for (let k = 0; k < 4; k++) W[P.bbi[i * 4 + k]] += P.bbw[i * 4 + k] / 255; let x = V[r], y = V[r + 1], z = V[r + 2]; const o = i * 3, nx = P.bn[(id * n + i) * 3] / 127, ny = P.bn[(id * n + i) * 3 + 1] / 127, nz = P.bn[(id * n + i) * 3 + 2] / 127; let d = t, X = nx, Y = ny, Z = nz;
+    const hand = W[b.handL] + W[b.handR] + W[b.fingL] + W[b.fingR], headW = W[b.head] + W[b.lids] + W[b.jaw];
+    const ell = () => { const dx = (x - hc[0]) / hr[0], dy = Math.max(y - hc[1], -.03 * K) / hr[1], dz = (z - hc[2]) / hr[2], l = Math.hypot(dx, dy, dz) || 1, R = 1.02; x = hc[0] + dx / l * hr[0] * R; z = hc[2] + dz / l * hr[2] * R; y = y > hc[1] ? hc[1] + dy / l * hr[1] * R : y; X = dx / hr[0]; Y = dy / hr[1]; Z = dz / hr[2]; const q = Math.hypot(X, Y, Z) || 1; X /= q; Y /= q; Z /= q; };
+    if (coat) { const c = N + .045 * K; sel[i] = hand < .6 && headW < .85 && y > hem - .14 * K && y < c + .07 * K ? 1 : 0; top[i] = y > hem && y < c ? 1 : 0; hide[i] = sel[i] && y > hem + .03 && y < c - .04 * K && hand < .3 ? 1 : 0; if (y < hem) y = hem; if (y > c) { y = c; d *= .8; } if (hand > .1) d *= .55; const leg = Math.max(0, 1 - (y - hem) / (.16 * K)); d += leg * .012; if (Math.abs(x) < .06 * K && y < hem + .05 * K) d *= .5; }
+    else if (kind === 'scarf') { const a = N - .035 * K, c = N + .075 * K; sel[i] = hand < .01 && y > a - .05 * K && y < c + .05 * K && Math.abs(x) < .13 * K && W[b.armL] + W[b.armR] < .2 ? 1 : 0; top[i] = y > a && y < c ? 1 : 0; y = Math.min(c, Math.max(a, y)); d *= .55 + .7 * Math.sin(Math.PI * (y - a) / (c - a)) ** .5; }
+    else if (kind === 'hijab') { const fr = y < crown - .062 * K && z > hc[2] + .035 * K && y > crown - .235 * K && Math.abs(x) < .066 * K, a = N - .05 * K; sel[i] = !fr && hand < .01 && y > a - .05 * K && Math.abs(x) < .16 * K && W[b.armL] + W[b.armR] < .25 ? 1 : 0; top[i] = y > a ? 1 : 0; hide[i] = 0; if (y > crown - .15 * K) ell(); y = Math.max(a, y); if (headW < .5) d = .026 * K; }
+    else { sel[i] = y > brow - .04 * K && headW > .5 ? 1 : 0; top[i] = y > brow ? 1 : 0; if (y < brow) y = brow; if (sel[i]) ell(); if (kind === 'turban') d = t * (.75 + .5 * Math.sin(Math.PI * Math.min(1, (y - brow) / (.1 * K)))); else if (y < brow + .028 * K) d += .006 * K; }
+    pos[o] = x + X * d; pos[o + 1] = y + Y * d * (coat && top[i] === 0 ? 0 : 1); pos[o + 2] = z + Z * d; nrm[o] = X; nrm[o + 1] = Y; nrm[o + 2] = Z;
+  }
+  return { pos, nrm, sel, top, hide, slot: kind === 'puffer' ? 12 : kind === 'parka' ? 13 : kind === 'turban' ? 15 : 14 };
+}
 /** solid primitives for props. mat: slot (8 dark plastic, 9 white card, 1-3 dyed), bone, transform M (rest space) */
 function prim(geo, M, slot, bone) { const g = geo.applyMatrix4(M), p = g.attributes.position; return { pos: p.array, nrm: g.attributes.normal.array, n: p.count, idx: g.index.array, slot, bone }; }
 export function buildLook(B, spec) {
-  const { id, items, props = [] } = spec, P = B.P, m = B.m, out = [];
+  const { id, items, props = [], shells = [] } = spec, P = B.P, m = B.m, out = [];
   const its = items.map(n => B.item[n]).filter(Boolean), cov = [0, 0]; for (const it of its) if (it.cov >= 0) cov[it.cov >> 5] |= 1 << (it.cov & 31);
-  const hid = (v) => (P.bcov[v * 2] & cov[0]) || (P.bcov[v * 2 + 1] & cov[1]);
+  const SH = shells.map(k => shell(B, id, k)), under = new Uint8Array(m.body.n); for (const q of SH) for (let i = 0; i < m.body.n; i++) if (q.hide[i]) under[i] = 1;
+  const hid = (v) => under[v] ||  (P.bcov[v * 2] & cov[0]) || (P.bcov[v * 2 + 1] & cov[1]);
   const V = B.verts(id), tu = (id & 7) & 3, tv = (id & 7) >> 2, sk = id >> 3;
   for (const hairPass of [0, 1]) {
     const parts = [];
@@ -47,6 +65,7 @@ export function buildLook(B, spec) {
       parts.push({ n: f.n, pos: f.pos, nrm: f.nrm, lods, uv: (i) => [P.iuv[(o + i) * 2] / 65535, P.iuv[(o + i) * 2 + 1] / 65535], aux: (i) => [it.layer, it.kind === 'lash' ? 10 : it.kind === 'hair' ? 5 : P.islot[o + i], P.iao[o + i]], bi: P.ibi, bw: P.ibw, bo: o });
     }
     if (!hairPass) for (const p of props) { const a = Array.from(p.idx); parts.push({ n: p.n, pos: p.pos, nrm: p.nrm, lods: [a, a, p.far ? a : [], p.far ? a : []], uv: () => [0, 0], aux: () => [0, p.slot, 255], bone: p.bone }); }
+    if (!hairPass) for (const q of SH) parts.push({ n: m.body.n, pos: q.pos, nrm: q.nrm, lods: m.body.lods.map(([s, c]) => { const o = []; for (let t = s; t < s + c; t += 3) { const a = P.bidx[t], b = P.bidx[t + 1], d = P.bidx[t + 2]; if (q.sel[a] && q.sel[b] && q.sel[d] && q.top[a] + q.top[b] + q.top[d] > 0) o.push(a, b, d); } return o; }), uv: () => [0, 0], aux: (i) => [0, q.slot, 235], bi: P.bbi, bw: P.bbw, bo: 0 });
     // weld: keep only vertices some LOD uses
     let nv = 0; const maps = parts.map(p => { const M = new Int32Array(p.n).fill(-1); for (const l of p.lods) for (const i of l) if (M[i] < 0) M[i] = nv++; return M; });
     if (!nv) { out.push(null); continue; }

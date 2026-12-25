@@ -80,7 +80,7 @@ export class Builder {
     const m = Math.min(S.pier || 0, Lw * 0.14), side = { layer: S.layer, rgb: spanRgb }; const blank = e.gap <= 2 && !tower;
     if (S.kind === K.CURT || S.kind === K.CONDO || S.kind === K.PARK || S.kind === K.OPEN) {
       const seg = this.balconies(e, S, n, v, fh); for (const [a, b, bal] of seg) { const nx = Math.max(1, Math.round((b - a) / S.bay)); this.rect(e, a, b, v, vm, nx, n, { kind: bal && lod > 1 ? K.BALC : S.kind, layer: S.layer, rgb: spanRgb, misc: S.misc, flags: S.flags | (bal ? F.UNDER : 0), win: S.win, c0: Math.round(a / S.bay) }); }
-      if (lod === 0 && S.fins && S.kind === K.CURT) { const nx = Math.max(1, Math.round(Lw / S.bay)), step = nx > 60 ? 2 : 1, d = st === 2 ? 0.16 : 0.11; for (let i = 0; i <= nx; i += step) { const s = Lw * i / nx; this.trim(FRGB[S.frame], L.metal_brushed).ebox(e, s - 0.045, s + 0.045, B.base + v, B.base + vm, 0, d, B.base, 'kbt'); } }
+      if (lod === 0 && S.fins && S.kind === K.CURT) { const nx = Math.max(1, Math.round(Lw / S.bay)), step = nx > 60 ? 2 : 1, d = st === 2 ? 0.16 : 0.11; for (let i = 0; i <= nx; i += step) { const s = Lw * i / nx; this.trim(FRGB[S.frame], L.metal_brushed).ebox(e, s - 0.045, s + 0.045, B.base + v, B.base + Math.min(vm, v + 26), 0, d, B.base, 'kbt'); } }
       return;
     }
     if (blank) { const nx = Math.max(1, Math.round(Lw / S.bay)); return this.windows(e, 0, Lw, v, vm, nx, n, S, { flags: S.flags | F.SPARSE }); }
@@ -89,8 +89,9 @@ export class Builder {
     for (const [a, b, bal] of seg) { const w = b - a, nx = Math.max(1, Math.round(w / S.bay)); if (bal) this.rect(e, a, b, v, vm, Math.max(1, Math.round(w / 1.9)), n, { kind: lod > 1 ? K.BALC : K.CONDO, layer: S.layer, rgb: S.layer === L.concrete ? wallRgb : wallRgb, misc: S.misc, flags: S.flags | F.UNDER, win: [0, 0.06, 1, 0.86] }); else if (w < 1.3) this.plain(e, a, b, v, vm, S.layer, wallRgb); else this.windows(e, a, b, v, vm, nx, n, S); }
     if (st === 12 && lod <= 1) { const nx = Math.max(1, Math.round((Lw - 2 * m) / S.bay)); for (let i = 0; i <= nx; i++) { const s = m + (Lw - 2 * m) * i / nx; this.trim(mulc(wallRgb, 0.97), S.layer).ebox(e, s - 0.32, s + 0.32, B.base + x0, B.base + H - 0.3, 0, 0.13, B.base, 'kb'); } }
     if (st === 16 && lod <= 1) { const nx = Math.max(1, Math.round((Lw - 2 * m) / S.bay)); if (Lw > 7) for (let i = 0; i <= nx; i++) { const s = m + (Lw - 2 * m) * i / nx; this.trim(mulc(wallRgb, 0.95), S.layer).ebox(e, s - 0.3, s + 0.3, B.base, B.base + H * 0.55, 0, 0.85, B.base, 'kb'); this.trim(mulc(wallRgb, 0.95), S.layer).ebox(e, s - 0.28, s + 0.28, B.base + H * 0.55, B.base + H * 0.86, 0, 0.42, B.base, 'kb'); } }
+    if (lod <= 1 && S.gf > 0 && e.cls !== 'r' && st !== 11 && B.v0 < 0.5) { const y = x0 + S.gf; this.box(e, -0.05, Lw + 0.05, y - 0.1, y + 0.32, 0, 0.16, st === 5 ? CONC : mixc(wallRgb, STONE, 0.5), L.limestone, 'k'); if (lod === 0) this.box(e, -0.1, Lw + 0.1, y + 0.32, y + 0.42, 0, 0.26, st === 5 ? CONC : mixc(wallRgb, STONE, 0.5), L.limestone, 'k'); }
     if (lod === 0 && (st === 6 || st === 12) && e.cls === 'r') this.fireEscape(e, v, fh, n);
-    if (lod <= 1 && e.cls === 'f' && (B.flags & 8 || st === 12 || (st === 6 && r(12) < 0.4))) this.cornice(e, H, 0.35, 0.35);
+    if (lod <= 1 && e.cls === 'f' && (B.flags & 8 || st === 12 || ((st === 6 || st === 3 || st === 0) && S.n <= 9))) this.cornice(e, H, 0.35, 0.35);
     if (lod <= 1 && e === B.fe && S.lobby && Lw > 9) this.box(e, Lw / 2 - 2.6, Lw / 2 + 2.6, x0 + 3.3, x0 + 3.55, 0, 2.4, st === 5 ? CONC : DARK, L.metal_panel, 'k');
   }
   shedEdge(e, v) {

@@ -23,9 +23,9 @@ Ground groundShade(){
   bool hasR=ri>=0; float seed=hasR?fract(P3.z*.0137):gh(floor(w/64.));
   vec4 W1=texture(gW,w/16.),W2=texture(gW,w.yx/61.+.37),W3=texture(gW,w/347.+.11); float macro=(W2.b-.5)*.9+(W3.b-.5)*.9; float nearK=1.-smoothstep(60.,220.,dist),midK=1.-smoothstep(250.,900.,dist);
   vec3 alb=gTA[c].rgb; float rs=gTA[c].a,ns=gTB[c].y,layer=gTB[c].x; vec2 uv=w; bool al=false;
-  if(c==12){ al=true; if(v==1){ layer=2.; alb=vec3(.34,.325,.295); } else if(v==2){ layer=7.; alb=vec3(.23,.1,.07); } else if(v==3){ layer=5.; alb=vec3(.25,.245,.24); } }
+  if(c==12){ al=true; if(v==1){ layer=2.; alb=vec3(.33,.318,.292); } else if(v==2){ layer=7.; alb=vec3(.23,.1,.07); } else if(v==3){ layer=5.; alb=vec3(.19,.187,.184); } }
   if(c==5){ if(v==1){ layer=3.; alb=vec3(.3,.29,.265); } else if(v==2){ layer=4.; alb=vec3(.24,.17,.13); al=true; } }
-  if(c==6&&v==2){ layer=2.; alb=vec3(.23,.22,.205); } if(c==6&&v==1) alb*=1.12; if(c==27&&v==1) al=true; if(c==30||c==8||c==38) al=true;
+  if(c==6&&v==2){ layer=2.; alb=vec3(.17,.165,.155); } if(c==6&&v==1) alb*=1.12; if(c==27&&v==1) al=true; if(c==30||c==8||c==38) al=true;
   if(c==13){ if(v==2) alb=vec3(.105,.105,.04); else if(v==4) alb=vec3(.05,.105,.025); else if(v==6) alb=vec3(.045,.085,.03); } if(c==21&&v==1) alb=vec3(.08,.09,.035);
   if(c==39){ if(v==1) { alb=vec3(.2,.19,.17); } else if(v==2){ layer=9.; alb=vec3(.09,.075,.05); } uv=vec2(st.x,st.y); ns=0.; } if(c==0&&v==1){ layer=2.; alb=vec3(.32,.5,.55); }
   if(al) uv=st; float im=gM[int(layer)]; vec2 gx=dFdx(uv)*im,gy=dFdy(uv)*im; vec4 a,nn; gtex(layer,uv*im,gx,gy,texture(gW,w/29.).b,a,nn);
@@ -33,7 +33,7 @@ Ground groundShade(){
   float s=st.x,t=st.y;
   bool asph=c==1||c==2||c==25||c==26||c==4||c==6||c==7||c==3||c==22||c==35;
   if(asph&&!(c==6&&v==2)){
-    float age=c==1?seed:c==2||c==25?.55:gh(floor(w/90.)); col*=mix(.72,1.42,age)*(1.+macro*.34); col=mix(col,col*vec3(1.04,1.,.94),age);
+    float age=c==1?seed:c==2||c==25?.55:gh(floor(w/90.)); col*=mix(.72,1.3,age)*(1.+macro*.34);
     float cr=W1.r*smoothstep(.25,.8,age+macro*.5)*midK; float tar=W1.g*smoothstep(.45,.75,age)*midK; col*=1.-.55*cr; col=mix(col,vec3(.028),tar*.85); rough=mix(rough,.55,tar*.8); nxy*=1.-tar*.8;
     col*=1.-.25*smoothstep(.62,.8,W1.b)*nearK; }
   vec3 paint=vec3(0.); float pa=0.; vec3 WHITE=vec3(.62,.62,.6),YEL=vec3(.58,.33,.035),GRN=vec3(.05,.27,.12);
@@ -77,9 +77,9 @@ Ground groundShade(){
   if(c==22&&hasR) col*=1.-.12*smoothstep(P0.x-.3,P0.x,abs(t));
   // --- concrete: scored slabs, tone per slab, patches, gum, stains
   if(c==8||c==38||c==27||c==11||c==9||c==29||(c==12&&v==1)||c==24||c==36){
-    float tw=0.,bs=1.52,bt=1.6; vec2 q=st; if(c==8&&hasR) q.y=abs(t)-P0.x-.17; if(c==9||c==11){ bs=2.4; bt=2.4; } if(c==12){ bs=3.; bt=3.; } if(c==24||c==36){ bs=6.; bt=50.; } if(c==38){ bs=1.2; bt=50.; q.y=t+25.; }
+    float tw=0.,bs=1.52,bt=1.6; vec2 q=st; if(c==8&&hasR) q.y=abs(t)-P0.x-.17; if(c==9||c==11){ bs=1.52; bt=1.52; } if(c==12){ bs=3.; bt=3.; } if(c==24||c==36){ bs=6.; bt=50.; } if(c==38){ bs=1.2; bt=50.; q.y=t+25.; }
     vec2 cl=floor(q/vec2(bs,bt)),f=q-cl*vec2(bs,bt); vec2 e=min(f,vec2(bs,bt)-f); float d=min(e.x,e.y),h=gh(cl+seed*53.); float fw=max(px,.004);
-    col*=1.+(h-.5)*.2*midK; if(h>.965&&c==8) col=mix(col,vec3(.085),.85); else if(h>.9) col*=1.16; else if(h<.07) col*=.82;
+    col*=1.+(h-.5)*.14*midK; float hk=1.-smoothstep(60.,260.,dist); if(h>.975&&c==8) col=mix(col,vec3(.085),.8*hk); else if(h>.92) col*=1.+.11*hk; else if(h<.05) col*=1.-.14*hk;
     float j=(1.-smoothstep(.006,.012+fw,d))*min(1.,.02/fw+.15); col*=1.-.55*j; groove=j; if(d<.02) gN2=(e.x<e.y?vec2(f.x<bs*.5?-1.:1.,0.):vec2(0.,f.y<bt*.5?-1.:1.))*(1.-d/.02)*.5*nearK;
     col*=1.+macro*.22; float cr=W1.r*step(.72,h)*nearK; col*=1.-.5*cr; col*=1.-.16*smoothstep(.5,.85,W1.b)*midK;
     if(dist<45.&&(c==8||c==9)){ vec2 gq=st*2.2,gi=floor(gq); float gg=gh(gi+11.); if(gg>.86) col*=1.-.5*(1.-smoothstep(.02,.035,length(fract(gq)-.25-.5*vec2(gh(gi+2.),gh(gi+5.)))*.45)); } }

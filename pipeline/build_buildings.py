@@ -21,8 +21,20 @@ def cp_models(tx, tz, r=1):
             if p.exists(): yield from pickle.load(open(p, "rb"))
 
 
+def ground(x0, z0, x1, z1):
+    """bare earth before the underpass cuts: buildings keep the original grade."""
+    o = raster("dtm", x0, z0, x1, z1)
+    for tz in range(z0 // TILE, (z1 - 1) // TILE + 1):
+        for tx in range(x0 // TILE, (x1 - 1) // TILE + 1):
+            p = RAW / "dtm_orig" / f"{tx}_{tz}.npy"
+            if not p.exists(): continue
+            ax, az = tx * TILE, tz * TILE; a, b, c, d = max(x0, ax), max(z0, az), min(x1, ax + TILE), min(z1, az + TILE); q = np.load(p, mmap_mode="r")[b - az:d - az, a - ax:c - ax].astype(np.float32); q[q == -32768] = np.nan
+            o[b - z0:d - z0, a - x0:c - x0] = q * 0.02 - LAKE_ELEV + 300.0
+    return o
+
+
 def rasters(tx, tz):
-    x0, z0, S = tx * TILE - M, tz * TILE - M, TILE + 2 * M; R = Rast(); top, gnd = raster("dsm", x0, z0, x0 + S, z0 + S), raster("dtm", x0, z0, x0 + S, z0 + S)
+    x0, z0, S = tx * TILE - M, tz * TILE - M, TILE + 2 * M; R = Rast(); top, gnd = raster("dsm", x0, z0, x0 + S, z0 + S), ground(x0, z0, x0 + S, z0 + S)
     top = np.where(np.isnan(top), gnd, top); R.top, R.gnd, R.rough = (top, x0, z0), (gnd, x0, z0), (rough(np.nan_to_num(top, nan=0)), x0, z0); cp = np.full((S * 2, S * 2), np.nan, np.float32); any_ = False; R.models = []
     for m in cp_models(tx, tz):
         i, j = int(round((m["x0"] - x0) * 2)), int(round((m["z0"] - z0) * 2)); y = m["y"]; h, w = y.shape; a, b, c, d = max(0, i), max(0, j), min(S * 2, i + w), min(S * 2, j + h)
@@ -93,7 +105,8 @@ def shape_building(b, R, gcc, stats):
                 h = 3.0 if A < 70 else 6.5 if A < 400 else 5.0
             stats["newer"] += 1; house = A < 420 and h < 13; vs = [vol(F.P, base, G50 + max(2.4, h - (1.6 if house and h > 4.5 else 0)), 2.2 if house and h > 4.5 and A > 60 else 0, 3 if house and h > 4.5 and A > 60 else 0, "flat")]; src = "new"
         elif A < 650 and top_l < 19:
-            vs = small(F, mk, F.P, base, base, touch=len(b["nb"])) or [vol(F.P, base, G50 + max(2.4, lp), kind="flat")]; src = "small"
+            hd = b["hood"] or ""; res = b["cls"] in ("detached", "house", "semidetached_house") or (b["cls"] is None and b["lu"] <= 1 and A < 380); sub = hd not in ST.VICT and hd not in ST.EDW
+            prior = 0 if not res or b["ret"] or hd in ST.VICT else 1 if not sub else 2 if A < 420 and top_l < 12 and fnv1a(b["id"]) % 25 else 1; vs = small(F, mk, F.P, base, base, touch=len(b["nb"]), prior=prior) or [vol(F.P, base, G50 + max(2.4, lp), kind="flat")]; src = "small"
             t = max(v["z1"] + v["rh"] for v in vs) - G50 if vs else 0; ro = float(np.median(F.V[er])); lim = (gh * 1.35 + 1.8 if gh else 5.2 if A < 60 else 99)
             if t > lim and (ro > 0.75 or A < 60) or (A < 60 and t > 9 and not gh):                                                       # hidden under a tree crown
                 h = min(gh or osm or (3.0 if A < 70 else 6.5), 4.2 if A < 60 else 30); pit = A > 60 and h > 4.5; vs = [vol(F.P, base, G50 + h * (0.78 if pit else 1), h * 0.26 if pit else 0, 3 if pit else 0, "flat")]; stats["tree"] += 1
@@ -292,5 +305,6 @@ if __name__ == "__main__":
     if "far" in a: from build_buildings_far import far; far()
     elif "core" in a: run([q for q in idx if core(q)], j)
     elif "city" in a: run([q for q in idx if not core(q)], j)
+    elif "rest" in a: done = {tuple(map(int, m.groups())) for m in __import__("re").finditer(r"/\d+ \((-?\d+), (-?\d+)\)", open(a[a.index("rest") + 1]).read())}; run([q for q in idx if q not in done] + ([q for q in idx if q in done] if "again" in a else []), j)
     elif "all" in a: run(idx, j)
     else: run([tuple(map(int, q.split("_"))) for q in a], j)

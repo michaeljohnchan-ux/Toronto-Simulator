@@ -124,7 +124,7 @@ export default async function create(ctx) {
       const amb = S.sky?.ambientColor ? fallback.amb.copy(S.sky.ambientColor) : fallback.amb.copy(u.uSkyColor.value).multiplyScalar(1 - 0.9 * env.night), sinE = Math.max(d.y, 0), cosE = Math.sqrt(1 - sinE * sinE);
       set(0, d.x, d.y, d.z, casc.on ? 1 : 0); set(1, col.r, col.g, col.b, env.night); set(2, u.uWet.value, u.uSnow.value, u.uRain.value, env.elapsed % 3600);
       const kA = Math.PI * 0.30, kS = 0.30 * (0.32 * cosE + 0.18 * sinE); set(3, amb.r * kA * 1.03, amb.g * kA, amb.b * kA * 0.94, S.debug); set(25, col.r * kS * 1.04, col.g * kS, col.b * kS * 0.92, sinE / Math.max(cosE, 1e-3));
-      set(4, 0, S.jitter ? f % 64 : 0, casc.far || ctx.quality.shadowFar); const n = env.lightsOn ? env.night : 0, g0 = Math.min(lights.cut, 300); set(26, 1.55 * n, 0.93 * n, 0.44 * n, g0 * 0.75); set(27, 1.12 * n, 1.12 * n, 1.08 * n, 1 / (g0 * 0.4 + 20)); set(28, u.uFogDensity.value, 1 / 1100, 0, 0); set(36, env.wind.x, env.wind.y, 0, 0);
+      set(4, 0, S.jitter ? f % 64 : 0, casc.far || ctx.quality.shadowFar); const n = env.lightsOn ? env.night : 0, g0 = Math.min(lights.cut, 300); set(26, 4.4 * n, 2.6 * n, 1.2 * n, g0 * 0.75); set(27, 3.2 * n, 3.1 * n, 2.9 * n, 1 / (g0 * 0.4 + 20)); set(28, u.uFogDensity.value, 1 / 1100, 0, 0); set(36, env.wind.x, env.wind.y, 0, 0);
       field.update(pos, d, S.snap); const O = v3(Math.round(pos.x / 16) * 16, Math.round(pos.y / 16) * 16, Math.round(pos.z / 16) * 16); if (!casc.on) set(21, O.x, O.y, O.z); lights.update(dt, pos, fwd, O); city.update(dt, pos); S.snap = false; if (!ctx.services.get('post')) renderer.toneMappingExposure = S.sky?.exposure ?? 1;
     },
   };

@@ -23,7 +23,7 @@
  {
   "what": "Surface texture: bark",
   "source": "Poly Haven",
-  "url": "https://polyhaven.com/a/bark_brown_01",
+  "url": "https://polyhaven.com/a/bark_willow_02",
   "licence": "CC0 1.0",
   "author": "Poly Haven contributors"
  },
@@ -93,7 +93,7 @@
  {
   "what": "Surface texture: concrete_stained",
   "source": "Poly Haven",
-  "url": "https://polyhaven.com/a/dirty_concrete",
+  "url": "https://polyhaven.com/a/granular_concrete",
   "licence": "CC0 1.0",
   "author": "Poly Haven contributors"
  },
@@ -247,7 +247,7 @@
  {
   "what": "Surface texture: roof_slate",
   "source": "Poly Haven",
-  "url": "https://polyhaven.com/a/roof_slates_03",
+  "url": "https://polyhaven.com/a/grey_roof_tiles_02",
   "licence": "CC0 1.0",
   "author": "Poly Haven contributors"
  },
@@ -302,10 +302,10 @@
  },
  {
   "what": "Surface texture: snow",
-  "source": "Poly Haven",
-  "url": "https://polyhaven.com/a/snow_02",
-  "licence": "CC0 1.0",
-  "author": "Poly Haven contributors"
+  "source": "Generated in pipeline/build_textures.py",
+  "url": "",
+  "licence": "Project's own work",
+  "author": "Toronto Simulator"
  },
  {
   "what": "Surface texture: stucco",

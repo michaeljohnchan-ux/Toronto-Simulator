@@ -2,7 +2,7 @@
    into one RGBA32F texture. Fragments read their cell and evaluate at most 8 lights. */
 import * as THREE from 'three';
 import { U, set } from './shared.js';
-export const GRID = 64, CELL = 12, LROWS = 12, TEXH = LROWS + GRID, BUCKET = 64;
+export const GRID = 64, CELL = 12, LROWS = 12, TEXH = LROWS + GRID, BUCKET = 64, GAIN = 2; // GAIN: night photography lifts lamps against the compressed night sky
 const col = new THREE.Color(), key = (x, z) => (Math.floor(x / BUCKET) + 32768) * 65536 + Math.floor(z / BUCKET) + 32768;
 class Light {
   constructor(mgr) { this.m = mgr; this.x = this.y = this.z = 0; this.r = this.g = this.b = 1; this.intensity = 1; this.range = 20; this.dx = 0; this.dy = -1; this.dz = 0; this.cos = -2; this.soft = 1; this.always = false; this.enabled = true; this.w = 0; this.slot = -1; this.bk = null; this.dead = false; this.score = 0; }
@@ -49,7 +49,7 @@ export class LocalLights {
   pack(c, O) {
     const D = this.data, A = this.active, gx = Math.floor(c.x / CELL) - GRID / 2, gz = Math.floor(c.z / CELL) - GRID / 2, x0 = gx * CELL, z0 = gz * CELL, cn = this.cn, ci = this.ci, cs = this.cs; cn.fill(0); const cut = this.cut;
     for (const l of A) {
-      const k = ((l.slot % GRID) + Math.floor(l.slot / GRID) * 3 * GRID) * 4, k1 = k + GRID * 4, k2 = k1 + GRID * 4, d = Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z), e = l.w * l.intensity * Math.min(1, Math.max(0, (cut * 1.15 + 40 - d) / 60)), spot = l.cos >= -1;
+      const k = ((l.slot % GRID) + Math.floor(l.slot / GRID) * 3 * GRID) * 4, k1 = k + GRID * 4, k2 = k1 + GRID * 4, d = Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z), e = l.w * l.intensity * GAIN * Math.min(1, Math.max(0, (cut * 1.15 + 40 - d) / 60)), spot = l.cos >= -1;
       D[k] = l.x - O.x; D[k + 1] = l.y - O.y; D[k + 2] = l.z - O.z; D[k + 3] = l.range; D[k1] = l.r * e; D[k1 + 1] = l.g * e; D[k1 + 2] = l.b * e; D[k1 + 3] = spot ? l.soft : 0; D[k2] = l.dx; D[k2 + 1] = l.dy; D[k2 + 2] = l.dz; D[k2 + 3] = l.cos; if (e <= 1e-4) continue;
       const r = l.range, ox = spot ? l.dx * r * 0.5 : 0, oz = spot ? l.dz * r * 0.5 : 0, rr = spot && l.cos > 0.6 ? r * 0.62 : r, cx = l.x + (rr < r ? ox : 0), cz = l.z + (rr < r ? oz : 0);
       const a0 = Math.max(0, Math.floor((cx - rr - x0) / CELL)), a1 = Math.min(GRID - 1, Math.floor((cx + rr - x0) / CELL)), b0 = Math.max(0, Math.floor((cz - rr - z0) / CELL)), b1 = Math.min(GRID - 1, Math.floor((cz + rr - z0) / CELL));

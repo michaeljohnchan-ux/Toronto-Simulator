@@ -1,5 +1,5 @@
 // Traffic: lane graph service `roads`, moving vehicles, parked cars, vehicle lights.
-//   services.roads = { nearest, laneAt, route, signalState, walkState, signalsNear, vehiclesNear, takeVehicle, addObstacles, edgesNear, network, sim }
+//   services.roads = { nearest, laneAt, route, signalState, walkState, signalsNear, vehiclesNear, takeVehicle, parkedNear, takeParked, addObstacles, edgesNear, network, sim }
 import * as THREE from 'three';
 import { TILE, clamp, hash2 } from '../../core/util.js';
 import { Network } from './network.js';
@@ -24,12 +24,17 @@ export default async function create(ctx) {
     vehiclesNear(x, z, r) { const out = []; for (const c of sim.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c); return out; },
     /** remove a vehicle from traffic so that somebody else can own it */
     takeVehicle(v) { if (!v?.alive || !sim.cars.includes(v)) return null; const o = { type: v.dims.base || v.type, color: v.color, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.v }; sim.remove(v); return o; },
+    /** parked cars within r: live objects {x,y,z,yaw,type,color,D} */
+    parkedNear(x, z, r) { const out = []; for (const T of net.tiles.values()) { if (!T.cars || x < T.tx * TILE - r || x > (T.tx + 1) * TILE + r || z < T.tz * TILE - r || z > (T.tz + 1) * TILE + r) continue; for (const c of T.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c); } return out; },
+    /** somebody drives a parked car away: stops drawing it and frees its collision box. null if it is already gone */
+    takeParked(c) { const T = c?.T, i = T?.cars ? T.cars.indexOf(c) : -1; if (i < 0 || !net.tiles.has(T.tx + '_' + T.tz)) return null; T.cars.splice(i, 1); solidsOf(T); parkedDirty = true; return { type: c.type, color: c.color, x: c.x, y: c.y, z: c.z, yaw: c.yaw }; },
     /** fn(add) is called every frame; add(x, z, radius, vx, vz) marks something vehicles must not hit. Returns remove(). */
     addObstacles(fn) { providers.add(fn); return () => providers.delete(fn); },
   };
   await net.init();
   // ---- parked cars
-  const parkedTile = (T) => { const d = T.parked, n = d?.x.length || 0; T.cars = []; if (!n) return; const r = rng(T.tx * 7919 + T.tz * 104729 + 5), x0 = T.tx * TILE, z0 = T.tz * TILE, solids = []; for (let i = 0; i < n; i++) { const x = x0 + d.x[i] / 64, z = z0 + d.z[i] / 64, yaw = d.h[i] / 256 * Math.PI * 2, type = pickParked(r(), d.k[i] / 80), D = TYPES[type], color = pickColor(type, r), seed = r(); if (ctx.exclusions.has('furniture', x, z) || ctx.exclusions.has('building', x, z)) continue; const s = Math.sin(yaw), c = Math.cos(yaw), wb = D.wheelbase / 2, a = ctx.heightAt(x + s * wb, z - c * wb), b = ctx.heightAt(x - s * wb, z + c * wb), y = (a + b) / 2; T.cars.push({ x, y, z, yaw, pitch: Math.atan2(a - b, D.wheelbase), type, color, D, code: seed * 0.999, steer: (hash2(i, T.tx) - 0.5) * 0.5 }); const hw = D.width / 2, hl = D.length / 2; solids.push({ poly: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => [x + c * hw * p + s * hl * q, z + s * hw * p - c * hl * q]), y0: y - 0.5, y1: y + D.height }); } ctx.collision.addSolids(`parked:${T.tx}_${T.tz}`, solids); };
+  const solidsOf = (T) => { const k = `parked:${T.tx}_${T.tz}`; ctx.collision.removeKey(k); ctx.collision.addSolids(k, T.cars.map(c => c.solid)); };
+  const parkedTile = (T) => { const d = T.parked, n = d?.x.length || 0; T.cars = []; if (!n) return; const r = rng(T.tx * 7919 + T.tz * 104729 + 5), x0 = T.tx * TILE, z0 = T.tz * TILE; for (let i = 0; i < n; i++) { const x = x0 + d.x[i] / 64, z = z0 + d.z[i] / 64, yaw = d.h[i] / 256 * Math.PI * 2, type = pickParked(r(), d.k[i] / 80), D = TYPES[type], color = pickColor(type, r), seed = r(); if (ctx.exclusions.has('furniture', x, z) || ctx.exclusions.has('building', x, z)) continue; const s = Math.sin(yaw), c = Math.cos(yaw), wb = D.wheelbase / 2, a = ctx.heightAt(x + s * wb, z - c * wb), b = ctx.heightAt(x - s * wb, z + c * wb), y = (a + b) / 2; const hw = D.width / 2, hl = D.length / 2, solid = { poly: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => [x + c * hw * p + s * hl * q, z + s * hw * p - c * hl * q]), y0: y - 0.5, y1: y + D.height }; T.cars.push({ T, solid, x, y, z, yaw, pitch: Math.atan2(a - b, D.wheelbase), type, color, D, code: seed * 0.999, steer: (hash2(i, T.tx) - 0.5) * 0.5 }); } solidsOf(T); };
   ctx.tiles.layer({ name: 'traffic', priority: 100, lods: [{ radius: 900, load: async (tx, tz, sg) => { const T = await net.load(tx, tz, sg); if (T) { parkedTile(T); parkedDirty = true; } return T; } }], unload: (T) => { net.unload(T); ctx.collision.removeKey(`parked:${T.tx}_${T.tz}`); parkedDirty = true; } });
   ctx.services.provide('roads', api); await Promise.all([night.init(), far.init()]);
   ctx.events.on('teleport', () => { fresh = true; }); const drawParked = () => {

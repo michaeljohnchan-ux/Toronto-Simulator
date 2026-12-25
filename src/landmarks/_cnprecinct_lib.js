@@ -44,8 +44,8 @@ export const circle = (r, n = 48, cx = 0, cz = 0, a0 = 0) => Array.from({ length
 /** colours (sRGB hex), freq cycles per metre, speed cycles/s, sharp 0..1, rain(bow) 0..1, spark(le) 0..1, pod colour. */
 const P = (c0, c1, c2, freq, speed, sharp = 0, rain = 0, spark = 0, gain = 1) => ({ c0: srgb(c0), c1: srgb(c1), c2: srgb(c2), v: [freq, speed, sharp, rain, spark, gain] });
 const RED = 0xff0a08, WHITE = 0xfff0e6;
-const CALM = [P(RED, 0xff2a18, WHITE, 0.0031, 0.03), P(RED, WHITE, RED, 0.0021, 0.022), P(WHITE, RED, RED, 0.0045, 0.035, 0.5), P(0xd00020, 0x7a10ff, 0xff2050, 0.0026, 0.025), P(RED, 0xff5a10, WHITE, 0.0031, 0.028)];
-const SEASON = { 11: [P(0xff0a08, 0x08c830, WHITE, 0.0042, 0.03, 0.6), P(0x08c830, WHITE, 0xff0a08, 0.0026, 0.025)], 6: [P(RED, WHITE, WHITE, 0.0062, 0.045, 0.85)], 5: [P(0x2040ff, 0x10c0c0, 0xa030ff, 0.0026, 0.025, 0, 0.5)], 9: [P(0xff4a00, 0x7a10ff, 0xff4a00, 0.003, 0.03)] };
+const CALM = [P(RED, 0xc00408, RED, 0.0031, 0.03), P(RED, WHITE, RED, 0.0021, 0.022), P(WHITE, RED, RED, 0.0045, 0.035, 0.5), P(0xd00020, 0x7a10ff, 0xff2050, 0.0026, 0.025), P(RED, 0xff3010, WHITE, 0.0031, 0.028)];
+const SEASON = { 11: [P(0xff0a08, 0x08c830, WHITE, 0.0042, 0.03, 0.6), P(0x08c830, WHITE, 0xff0a08, 0.0026, 0.025)], 6: [P(RED, WHITE, WHITE, 0.0062, 0.045, 0.85)],9: [P(0xff4a00, 0x7a10ff, 0xff4a00, 0.003, 0.03)] };
 const SHOW = [P(RED, 0x100000, WHITE, 0.0105, 0.5, 0.7, 0, 0.5, 1.4), P(WHITE, 0x2020ff, RED, 0.007, 0.6, 0.8, 0, 0.9, 1.4), P(RED, WHITE, WHITE, 0.0035, 0.35, 0, 1, 0.3, 1.4), P(0x00d0ff, 0xff00c0, WHITE, 0.012, 0.8, 0.4, 0.4, 0.6, 1.4), P(RED, WHITE, RED, 0.02, 1.1, 1, 0, 1, 1.5)];
 export class LedShow {
   constructor(env) {
@@ -68,7 +68,7 @@ float cnN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(cnH(
 vec3 cnLed(float y,float a){float t=y*uLp.x-uLp.y,w=.5+.5*sin(6.2831853*t);w=mix(w,smoothstep(.42,.58,w),uLp.z);vec3 c=mix(uL0,uL1,w);
  vec3 hu=clamp(abs(fract(t*.6+a*.159+vec3(0.,.6667,.3333))*6.-3.)-1.,0.,1.);c=mix(c,hu*hu,uLp.w);
  float s=step(.965,cnH(floor(vec2(y*.33,a*8.))+floor(uTime*9.)));c=mix(c,vec3(1.6),s*uLq.x);return c*uLq.y;}
-vec3 cnPod(float y,float a){vec3 c=mix(uL2,cnLed(y,a),.35+.4*uLq.x);return c;}`;
+vec3 cnPod(float y,float a){vec3 c=mix(uL2,cnLed(y,a),.35+.4*uLq.x);return c*mix(1.,.55,smoothstep(.1,.8,min(c.g,c.b)));}`;
 /** Standard material with our uniforms, an object-space varying (vO) and fragment snippets. */
 export function patched(ctx, led, base, { key, frag = '', color = '', rough = '', metal = '', emis = '', normal = '', reg } = {}) {
   const m = new THREE.MeshStandardMaterial(base); m.defines = { ...(m.defines || {}), USE_UV: '' };

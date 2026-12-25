@@ -247,7 +247,7 @@ def main():
                             k = head.index(back[-1]); c = sum(g.E[d >> 1]["len"] for d in back[1:-1]) + 1.5 * (sum(ln[:k]) + sum(ln[len(ln) - b:]))
                             if best is None or c < best[0]: best = (c, k, b, back)
                         b += 1
-                    if best: _, k, b, back = best; sg_ = sg_ and sg_[k:]; des = des[k:len(des) - b] + back[1:-1]
+                    if best: _, k, b, back = best; sg_ = sg_ and sg_[k:]; des = des[k:len(des) - b] + back[1:-1] if len(back) > 1 else des[k:len(des) - b - 1]
                     else: print("  ?? open loop", R["id"]); closed = False
                 g.stage = sg_
             last = des; P, Y, Gd, F, W = g.line(des); P0 = P

@@ -2,6 +2,7 @@
 // axis (-2.48,-2.48), legs pointing 75.4 / 195.4 / 315.4 degrees (x toward z), 31 m reach at grade, EdgeWalk ledge y 355, main roof 364.4, SkyPod 445-454.
 import * as THREE from 'three';
 import { loft, rev, circle, LedShow, patched, D2R } from './_cnprecinct_lib.js';
+import { interior, decks, interactions } from './_cnprecinct_lookout.js';
 const AX = -2.48, AZ = -2.48, G0 = 4.4, LEG = [75.4, 195.4, 315.4], TOP = 554;
 const mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
 /** Shaft dimensions at height y: leg tip reach/half width, leg root reach/half width, valley (elevator face) apothem. */
@@ -36,7 +37,7 @@ const MAST = [[3.55, 456], [3.55, 478], [3.05, 478.6], [3.05, 508], [2.2, 508.8]
 
 let led = null, M = null;
 function materials(ctx, lib) {
-  if (M) return M; led = new LedShow(ctx.env); const tx = ctx.assets.pbr('concrete'), k = 1 / 4;
+  if (M) return M; led = new LedShow(ctx.env); const tx = ctx.assets.pbr('concrete');
   const VAL = `float cnV(vec2 p,out float lat,out float dep){vec2 d0=vec2(cos(${(LEG[0] + 60) * D2R}),sin(${(LEG[0] + 60) * D2R})),d1=vec2(-.5*d0.x-.8660254*d0.y,.8660254*d0.x-.5*d0.y),d2=vec2(-.5*d0.x+.8660254*d0.y,-.8660254*d0.x-.5*d0.y);
  float a=dot(p,d0),b=dot(p,d1),c=dot(p,d2);vec2 d=a>b&&a>c?d0:(b>c?d1:d2);dep=max(a,max(b,c));lat=dot(p,vec2(-d.y,d.x));vec3 n=normalize(vON);float h=length(n.xz)+1e-4;vec2 L=d*(9.4-dep)-vec2(-d.y,d.x)*sign(lat)*(abs(lat)-2.2);float r=length(L);return max(0.,dot(n.xz/h,L/max(r,.3))*.75+.35)/(.55+r*.62);}`;
   M = {
@@ -88,10 +89,10 @@ function materials(ctx, lib) {
       rough: 'roughnessFactor=mix(.07,.5,cnF);', metal: 'metalnessFactor=mix(.88,.3,cnF);',
       emis: `{float a=vUv.x/22.*72./6.2831853,t=cnH(vec2(floor(a),floor(vUv.y/5.)+3.));float lk=step(vUv.y,349.),sk=step(440.,vUv.y);vec3 w=mix(vec3(1.,.62,.30),vec3(.95,.78,.62),lk);
  totalEmissiveRadiance+=w*(1.-cnF)*uNight*mix(.42,.26,lk)*(.35+.9*t)*(.6+.4*cnN(vec2(vUv.x*1.4,vUv.y*2.)));if(sk>.5)totalEmissiveRadiance+=cnPod(vUv.y,0.)*uNight*.35;}` }),
-    dark: lib.mat({ color: 0x23272a, roughness: 0.6, metalness: 0.5 }), steel: lib.mat({ color: 0x8d9296, roughness: 0.45, metalness: 0.7 }), red: lib.mat({ color: 0xb01410, roughness: 0.5, emissive: 0x300200 }), roof: lib.mat({ color: 0x7d7f80, roughness: 0.95 }),
+    dark: lib.mat({ color: 0x23272a, roughness: 0.6, metalness: 0.5 }), steel: lib.mat({ color: 0x8d9296, roughness: 0.45, metalness: 0.7 }), baseglass: lib.facade({ floor: 3.85, bay: 1.9, spandrel: 0.12, frame: [0.12, 0.09], glass: 0x4a6470, wall: 0xc8cac8, litRatio: 0.8, litColor: 0xffd6a0, base: 3.5, seed: 5 }), white2: lib.mat({ color: 0xd9dad6, roughness: 0.5 }), granite: lib.mat({ color: 0x77736e, roughness: 0.45 }), lawn: lib.mat({ color: 0x56663b, roughness: 1 }), pool: lib.mat({ color: 0x0c1a1e, roughness: 0.04, metalness: 0.6 }), red: lib.mat({ color: 0xb01410, roughness: 0.5, emissive: 0x300200 }), roof: lib.mat({ color: 0x7d7f80, roughness: 0.95 }),
   };
   if (M.conc.normalScale) M.conc.normalScale.set(0.5, 0.5);
-  const o = M.conc.onBeforeCompile; void o; void k; return M;
+  return M;
 }
 
 function pod(b, S, far) {
@@ -106,8 +107,21 @@ function pod(b, S, far) {
 function skypod(b, S) {
   rev(b, 'white', [[5.4, 437.6], [6.3, 440.4], [8.05, 443.6], [8.45, 445.4]], S); rev(b, 'glass', [[8.35, 445.4], [8.5, 448.0]], S); rev(b, 'white', [[8.5, 448.0], [8.7, 448.1], [8.7, 449.1], [7.9, 449.9], [5.2, 453.9], [4.2, 454.6], [3.9, 456]], S);
 }
+/** base building north of the shaft (roof 12.6 with lantern boxes at 19), the raised entrance roof to the west (y 18.9), pool and plaza benches; world outline from Overture + lidar */
+const BASE = [[-74.1, -21.1], [-81, -18.9], [-78.6, -12.4], [-68.1, -3.4], [-63.1, -9.2], [-59.3, -6], [-47.2, -9.5], [-40.7, -12.2], [-39.5, -14.2], [-31.7, -12.6], [-27.4, -20.5], [-22.9, -25.6], [-14.2, -31.1], [-4.8, -33.3], [5.4, -32.7], [11.3, -30.6], [17, -27], [19.7, -24.2], [25.6, -25], [30, -29.5], [30.8, -34.4], [27.9, -40.2], [29, -41.8], [36.1, -43.8], [38.9, -56.4]].map(p => [p[0] - AX, p[1] - AZ]);
+const CANOPY = [[-62, -13.4], [-30, -13], [-23.5, -9], [-24, 12.8], [-60, -5.6]].map(p => [p[0] - AX, p[1] - AZ]);
+function baseBuilding(b) {
+  b.prism('baseglass', BASE, 3.5, 11.2, { cap: false }); b.prism('white2', BASE, 11.2, 12.8, { cap: 'lawn' }); for (const [x, z] of [[-24, -34.5], [0, -41], [25, -48.5]]) b.box('baseglass', x - AX, 12.6, z - AZ, 15, 6.4, 7.5, 0.285, { top: 'roof' });
+  b.prism('white2', CANOPY, 17.9, 18.9, { cap: 'roof', floor: 'white2' }); b.prism('baseglass', CANOPY.map(p => [p[0] * 0.92 - 3.3, p[1] * 0.8 + 0.2]), 3.5, 17.9, { cap: false }); for (const [x, z] of [[-57, -6], [-46, 0.2], [-36, 5.4], [-26.5, 10.4]]) b.cyl('white2', x - AX, 3.5, z - AZ, 0.32, 0.32, 14.5, 12);
+  // reflecting pool in the east valley with a granite rim
+  const a0 = -10 * D2R, a1 = 42 * D2R, arc = (r0, r1) => { const P = []; for (let i = 0; i <= 16; i++) { const a = a0 + (a1 - a0) * i / 16; P.push([Math.cos(a) * r1, Math.sin(a) * r1]); } for (let i = 16; i >= 0; i--) { const a = a0 + (a1 - a0) * i / 16; P.push([Math.cos(a) * r0, Math.sin(a) * r0]); } return P; };
+  b.prism('granite', arc(15, 27), 3.5, 5.35, { cap: false }); b.cap('pool', arc(15.4, 26.6), 5.2); rev(b, 'granite', [[27, 5.35], [26.5, 5.35], [26.5, 5.1]], 20, { a0, a1 }); rev(b, 'granite', [[15.5, 5.1], [15.5, 5.35], [15, 5.35]].reverse(), 20, { a0, a1 });
+  for (let i = 0; i < 9; i++) { const a = (95 + i * 11) * D2R, r = 24; b.box('granite', Math.cos(a) * r, 4.2, Math.sin(a) * r, 0.6, 1.7, 2.6, -a); }
+}
+const DK = decks(AX, AZ), poly = (y) => section(y).p.filter((_, i) => { const k = i % 14; return k < 6 || k === 13; }).map(p => [p[0] + AX, p[1] + AZ]);
 export default {
-  id: 'cn-tower', name: 'CN Tower', x: AX, z: AZ, y: 0, near: 2500, far: 60000, footprint: circle(33, 24, AX, AZ),
+  id: 'cn-tower', name: 'CN Tower', x: AX, z: AZ, y: 0, near: 2500, far: 60000, footprint: circle(33, 24, AX, AZ), hide: { building: [BASE.map(p => [p[0] + AX, p[1] + AZ]), circle(14, 10, -36, 8)], tree: [BASE.map(p => [p[0] + AX, p[1] + AZ]), CANOPY.map(p => [p[0] + AX, p[1] + AZ])] },
+  solids: [{ poly: poly(5), y0: 0, y1: 12 }, { poly: poly(12), y0: 12, y1: 40, noTop: true }, { poly: poly(40), y0: 40, y1: 130, noTop: true }, { poly: poly(130), y0: 130, y1: 336, noTop: true }, { poly: BASE.map(p => [p[0] + AX, p[1] + AZ]), y0: 0, y1: 12.8 }, ...DK.solids], floors: DK.floors,
   info: { built: '1976', architect: 'John Andrews, WZMH, E.R. Baldwin; engineer Franz Knoll', height: 553.3, text: 'The tallest free-standing structure in the world from 1975 to 2007: a slip-formed concrete Y shaft, a seven-storey pod at 342-351 m, the SkyPod at 447 m and a 102 m antenna set by helicopter.' },
   build(lib, ctx) {
     const m = materials(ctx, lib), b = new lib.MeshBuilder(), S = 96;
@@ -123,7 +137,8 @@ export default {
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + 0.2, r = 11 + (i * 37 % 5) * 0.6; b.box(i % 3 ? 'steel' : 'dark', Math.cos(a) * r, 364.4, Math.sin(a) * r, 1.4 + i % 3 * 0.7, 1.1 + i % 4 * 0.5, 1.2 + i % 2, a); }
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 14.6; b.cyl('steel', Math.cos(a) * r, 364.4, Math.sin(a) * r, 0.06, 0.05, 3 + i % 3 * 1.6, 6); }
     b.beam('steel', [7.5, 366.4, 2], [15.4, 367.4, 5.2], 0.5); b.box('dark', 9, 364.4, 2.6, 1.8, 2.2, 1.8, 0.4);
-    const g = b.build(m);
+    baseBuilding(b); const g = b.build(m);
+    const inn = interior(lib); inn.visible = false; g.add(inn); g.userData.inn = inn; interactions(ctx, AX, AZ, (x, z) => ctx.heightAt(x, z));
     // glass-fronted elevators: 6 cars, two per valley
     const e = new lib.MeshBuilder(); e.box('car', 0, 0, 0, 2.0, 2.9, 1.5); const car = e.build({ car: carMat(ctx) }).children[0], cars = new THREE.InstancedMesh(car.geometry, car.material, 6); cars.frustumCulled = false; cars.castShadow = false; cars.name = 'elevators'; g.add(cars); g.userData.cars = cars;
     g.add(strobes()); return g;
@@ -133,7 +148,7 @@ export default {
     const g = b.build(m); g.add(strobes()); return g;
   },
   update(dt, ctx, g) {
-    led.update(dt); const c = g.userData.cars; if (!c) return; const t = ctx.env.elapsed;
+    led.update(dt); const cp = ctx.camera.position; if (g.userData.inn) g.userData.inn.visible = cp.y > 325 && cp.y < 372 && Math.hypot(cp.x - AX, cp.z - AZ) < 60; const c = g.userData.cars; if (!c) return; const t = ctx.env.elapsed;
     for (let i = 0; i < 6; i++) { const T = 166, p = (t + i * 47.3) % T, u = p < 58 ? p / 58 : p < 83 ? 1 : p < 141 ? 1 - (p - 83) / 58 : 0, k = u * u * (3 - 2 * u), y = 8 + k * 333, s = shaft(y), v = (LEG[i >> 1] + 60) * D2R, l = i & 1 ? 2.17 : -2.17, r = s.va - 0.35;
       _q.setFromAxisAngle(_up, Math.PI / 2 - v); _p.set(Math.cos(v) * r - Math.sin(v) * l, y, Math.sin(v) * r + Math.cos(v) * l); c.setMatrixAt(i, _m.compose(_p, _q, _one)); }
     c.instanceMatrix.needsUpdate = true;
@@ -148,7 +163,7 @@ function strobes() {
   const L = [[0, TOP + 0.3, 0, 1]]; for (const [r, y, n, w] of [[3.75, 508.2, 3, 1], [1.7, 540, 3, .8], [8.9, 449.3, 3, .8], [16.4, 365.4, 6, .7]]) for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.4; L.push([Math.cos(a) * r, y, Math.sin(a) * r, w]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(L.flatMap(p => p.slice(0, 3)), 3)); g.setAttribute('w', new THREE.Float32BufferAttribute(L.map(p => p[3]), 1));
   _strobe ||= new THREE.ShaderMaterial({ uniforms: { uTime: led.U.uTime, uNight: led.U.uNight }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'attribute float w;varying float vI;uniform float uTime,uNight;void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_Position.z-=.0004*gl_Position.w;float f=fract(uTime*.66);float on=exp(-f*14.)+.6*exp(-max(0.,f-.12)*30.)*step(.12,f);vI=w*(on*mix(.7,1.6,uNight)+.22*uNight);gl_PointSize=clamp(2600./-v.z,3.5,30.)*mix(.7,1.5,uNight)*w;}',
+    vertexShader: 'attribute float w;varying float vI;uniform float uTime,uNight;void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_Position.z-=.0004*gl_Position.w;float f=fract(uTime*.66);float on=exp(-f*14.)+.6*exp(-max(0.,f-.12)*30.)*step(.12,f);vI=w*(on*mix(.7,1.6,uNight)+.22*uNight);gl_PointSize=clamp(1500./-v.z,3.,22.)*mix(.7,1.3,uNight)*w;}',
     fragmentShader: 'varying float vI;uniform float uNight;void main(){float r=length(gl_PointCoord-.5)*2.;float g=exp(-r*r*9.)+.22*max(0.,1.-r);gl_FragColor=vec4(mix(vec3(1.),vec3(1.,.32,.25),uNight*step(vI,.45))*g*vI*2.,1.);}' });
   const p = new THREE.Points(g, _strobe); p.frustumCulled = false; p.name = 'strobes'; p.renderOrder = 5; return p;
 }

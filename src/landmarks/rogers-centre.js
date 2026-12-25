@@ -8,7 +8,7 @@ const HOTEL = [[-46, -92], [-42, -84], [-29, -87], [-17, -90], [-4, -92], [9, -9
 const lut = (T) => (x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const a = T[i - 1], b = T[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return T.at(-1)[1]; };
 const crownA = lut([[-46, 68.5], [-40, 73.4], [-30, 77.2], [-20, 80], [-10, 82.4], [0, 84], [5, 84.6]]), crownB = lut([[3, 88.6], [10, 91], [20, 92.2], [35, 93.2], [57, 94]]);
 const domeN = lut([[40, 67.5], [50, 63.5], [60, 58], [70, 52], [80, 44], [88, 37.6]]), domeS = lut([[56, 80.5], [65, 75], [75, 68.5], [85, 61], [95, 52], [105, 41.5], [108.5, 37.6]]);
-const FIELD = 7.6, BOWL = 1.0;
+const FIELD = 15.4, BOWL = 1.0;
 let M = null;
 /** grid surface f(i,j) -> [x,y,z] with smooth normals and uv(i,j) */
 function grid(b, k, ni, nj, f, uv) {
@@ -78,7 +78,7 @@ export default {
     const b = new lib.MeshBuilder(); shell(b); dome(b, 88, 43, -1, domeN, 48);
     // bowl, field, scoreboard
     b.cap('field', circle(80, 64), FIELD); rev(b, 'dark', [[79.8, FIELD + 3], [79.8, FIELD]], 72); const dk = (r0, y0, r1, y1, a0, a1) => rev(b, 'seats', [[r1, y1], [r0, y0]], 72, { a0, a1, len: true, rRef: r1 });
-    dk(80, 10.6, 97, 19); dk(90, 21, 99, 26, -0.75, Math.PI + 0.75); dk(88, 29.5, 104, 42, -0.6, Math.PI + 0.6); rev(b, 'dark', [[90, 21], [90, 19.4]], 72, { a0: -0.75, a1: Math.PI + 0.75 }); rev(b, 'dark', [[88, 29.5], [88, 27.8]], 72, { a0: -0.6, a1: Math.PI + 0.6 });
+    dk(80, 18.2, 97, 25); dk(90, 26.4, 99, 30, -0.75, Math.PI + 0.75); dk(88, 32, 104, 42.5, -0.6, Math.PI + 0.6); rev(b, 'dark', [[90, 26.4], [90, 25]], 72, { a0: -0.75, a1: Math.PI + 0.75 }); rev(b, 'dark', [[88, 32], [88, 30.4]], 72, { a0: -0.6, a1: Math.PI + 0.6 });
     b.quad('screen', [-16.8, 27, -84], [16.8, 27, -84], [16.8, 37, -84], [-16.8, 37, -84]); b.box('dark', 0, 19, -86, 100, 20, 3.4);
     // buttress fins and gates around the drum
     for (let i = 0; i < 19; i++) { const a = (i + 0.5) / 19 * Math.PI * 0.8 + Math.PI * 0.1, x = Math.cos(a) * 112.3, z = Math.sin(a) * 112.3; b.box('deck', x, 4, z, 1.5, 32.5, 1.8, Math.PI / 2 - a); if (i % 3 === 1) b.box('canopy', Math.cos(a) * 114.5, 11.4, Math.sin(a) * 114.5, 14, 0.7, 5, Math.PI / 2 - a); }

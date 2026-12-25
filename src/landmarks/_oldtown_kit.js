@@ -68,8 +68,8 @@ ${o.glow ? `totalEmissiveRadiance+=diffuseColor.rgb*${(+o.glow).toFixed(3)};` : 
 }
 /** Named finishes used across Old Town so that neighbouring landmarks share materials. */
 export const S = {
-  limestone: { mode: 'tex', pbr: 'limestone', tint: 0xfff2dc, tint2: 0xefe0c6, normal: 0.8, macro: 0.13, streak: 0.16 },
-  limestoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xbfb49d, tint2: 0xb3a78f, macro: 0.13, streak: 0.1, texAmt: 0.35, normal: 0.4 },
+  limestone: { mode: 'tex', pbr: 'limestone', tint: 0xfaf1e2, tint2: 0xeee3d0, normal: 0.8, macro: 0.13, streak: 0.16 },
+  limestoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xc4b79f, tint2: 0xb8ab93, macro: 0.13, streak: 0.12, texAmt: 0.2, normal: 0.25 },
   sandstoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xa58a68, macro: 0.2, streak: 0.2, texAmt: 0.4, normal: 0.4 },
   brickRed: { mode: 'tex', pbr: 'brick_red', scale: 2, tint: 0xe0c8bc, tint2: 0xc4aca2, normal: 1, macro: 0.2, streak: 0.2 },
   brickBuff: { mode: 'tex', pbr: 'brick_buff', scale: 2, tint: 0xf4e4cc, tint2: 0xd8c4a8, normal: 1, macro: 0.24, streak: 0.25 },
@@ -80,7 +80,7 @@ export const S = {
 };
 
 /* ------------------------------------------------------------------ windows */
-/** kinds: 0 room, 1 shop/lobby (always lit), 2 leaded church glass, 3 skylight / frosted, 4 panelled door (no glass), 5 seen from INSIDE (daylight behind), 6 louvre, 7 dark (unlit) */
+/** kinds: 0 room, 1 shop/lobby (always lit), 2 leaded church glass, 3 skylight / frosted, 4 panelled door (no glass), 5 seen from INSIDE (daylight behind), 6 louvre, 7 dark (unlit), 8 solid colour in cols x rows lumps (sash = self-light), see cbox() */
 export function winMat(ctx, { lit = 0.35, warm = 0xffd3a0 } = {}) {
   const key = 'win' + lit + warm; if (cache.has(key)) return cache.get(key);
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); m.defines = { USE_UV: '' }; m.name = 'ot-win'; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
@@ -93,8 +93,9 @@ export function winMat(ctx, { lit = 0.35, warm = 0xffd3a0 } = {}) {
 varying vec4 vW,vP; varying vec3 vC,vV; uniform float uLit,uNight; uniform vec3 uWarm,uSkyC,uHorC; float oGl; vec3 oE; vec2 oT;
 ${HASH}
 float ln(float d,float t,float px){return clamp((t+px*.5-d)/px,0.,min(1.,2.*t/px));}`)
-      .replace('#include <map_fragment>', `float w=vW.x,h=vW.y,kd=floor(vW.w+.5); vec2 p=vUv; float px=max(length(dFdx(p)),length(dFdy(p)))+1e-6, e=min(p.x,w-p.x), r=vP.w; e=min(e,p.y);
-if(r>.01&&p.y>h-r){float R=(w*w*.25+r*r)/(2.*r);e=min(e,R-length(p-vec2(w*.5,h-R)));}else e=min(e,h-p.y);
+      .replace('#include <map_fragment>', `float w=vW.x,h=vW.y,kd=floor(vW.w+.5); vec2 p=vUv; float px=max(length(dFdx(p)),length(dFdy(p)))+1e-6, e=min(p.x,w-p.x), r=vP.w; bool ptd=r>50.; if(ptd)r-=100.; e=min(e,p.y);
+if(ptd&&p.y>h-r){float R=(w*w*.25+r*r)/w;e=min(e,R-max(length(p-vec2(R,h-r)),length(p-vec2(w-R,h-r))));}
+else if(r>.01&&p.y>h-r){float R=(w*w*.25+r*r)/(2.*r);e=min(e,R-length(p-vec2(w*.5,h-R)));}else e=min(e,h-p.y);
 vec2 g=vec2(w,h)/max(vP.xy,vec2(1.)), cell=floor(p/g), lc=p-cell*g, md=min(lc,g-lc); float fw=min(.075,w*.09);
 float fr=ln(e,fw,px), mt=kd==2.?.012:kd==1.?.03:.016; fr=max(fr,max(ln(md.x,mt,px),ln(md.y,mt,px))); float sash=vP.z; if(sash>0.){fr=max(fr,ln(abs(p.y-h*sash),.032,px));}
 float rn=vW.z; vec3 dc=vec3(.012,.014,.016), em=vec3(0.); oT=vec2(0.); oGl=1.; float rg=.05;
@@ -112,6 +113,7 @@ else if(kd==4.){ vec2 b=smoothstep(vec2(.05),vec2(.09),md); float pn=b.x*b.y; dc
 else if(kd==5.){ float up=p.y/h; em=mix(uHorC,uSkyC,up)*(1.-uNight)*(1.5+.5*up)*(.85+.15*oh(cell+rn))+vec3(.10,.085,.07)*uNight*(1.1-up); dc=vec3(.02); rg=.2; oGl=.3; }
 else if(kd==6.){ float lv=fract(p.y/.14); dc=vC*(.25+.75*lv); fr*=1.; rg=.7; oGl=0.; oT=vec2(0.,.5); }
 if(vP.w<0.){float sh=clamp((.24-(h-p.y))/px+.5,0.,1.)+.6*clamp((.09-p.x)/px+.5,0.,1.);fr*=1.-.0*sh;dc*=1.-.7*min(1.,sh);oGl*=1.-.8*min(1.,sh);}
+if(kd==8.){vec2 c8=lc/g-.5;dc=vC*(.62+.6*oh(cell+rn*7.))*(1.12-1.7*dot(c8,c8));em=dc*(vP.z>0.?vP.z:.0);fr=0.;rg=.6;oGl=0.;}
 diffuseColor.rgb=mix(dc,vC*(vP.w<0.&&h-p.y<.24?.45:1.),fr); oGl*=1.-fr; oE=em*(1.-fr); if(kd==5.)oE+=vC*fr*.06; float oRg=mix(rg,.55,fr);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=oRg;')
       .replace('#include <normal_fragment_maps>', `{vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 a0=dFdx(vUv),a1=dFdy(vUv);vec3 Tn=normalize(q0*a1.y-q1*a0.y+1e-7),Bn=normalize(-q0*a1.x+q1*a0.x+1e-7);float sg=sign(a0.x*a1.y-a1.x*a0.y);normal=normalize(normal+(Tn*oT.x+Bn*oT.y)*sg*(1.-fr));}`)
@@ -171,7 +173,7 @@ export class Kit extends MeshBuilder {
     for (const o of open) this.rect(k, o[0], o[2], o[1], y1, z);
     for (const o of holes) if (o.arch) this._spandrel(k, o, z); return this;
   }
-  _arc(o, n) { const r = o.arch, R = (o.w * o.w / 4 + r * r) / (2 * r), cy = o.y + o.h - R, a0 = Math.asin(Math.min(1, o.w / 2 / R)), out = []; const full = r > o.w / 2 - 1e-3; for (let i = 0; i <= n; i++) { const a = -a0 + 2 * a0 * i / n; out.push([o.c + Math.sin(full ? -Math.PI / 2 + Math.PI * i / n : a) * R, cy + Math.cos(full ? -Math.PI / 2 + Math.PI * i / n : a) * R]); } return out; }
+  _arc(o, n) { if (o.pointed) { n = 2 * Math.ceil(n / 2); const r = o.arch, R = (o.w * o.w / 4 + r * r) / o.w, ys = o.y + o.h - r, am = Math.asin(Math.min(1, r / R)), out = []; for (let i = 0; i <= n; i++) { const L = i <= n / 2, t = am * (L ? i : n - i) / (n / 2), dx = -o.w / 2 + R - R * Math.cos(t); out.push([o.c + (L ? dx : -dx), ys + R * Math.sin(t)]); } return out; } const r = o.arch, R = (o.w * o.w / 4 + r * r) / (2 * r), cy = o.y + o.h - R, a0 = Math.asin(Math.min(1, o.w / 2 / R)), out = []; const full = r > o.w / 2 - 1e-3; for (let i = 0; i <= n; i++) { const a = -a0 + 2 * a0 * i / n; out.push([o.c + Math.sin(full ? -Math.PI / 2 + Math.PI * i / n : a) * R, cy + Math.cos(full ? -Math.PI / 2 + Math.PI * i / n : a) * R]); } return out; }
   _spandrel(k, o, z) { const P = this._arc(o, o.seg || (o.w > 2 ? 14 : 8)), top = o.y + o.h, u = this.uo; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; this.quad(k, [a[0], a[1], z], [b[0], b[1], z], [b[0], top, z], [a[0], top, z], [[a[0] + u, a[1]], [b[0] + u, b[1]], [b[0] + u, top], [a[0] + u, top]]); } }
   /** jambs, sill and head from z0 (outer) back to z1 */
   reveal(k, o, z0, z1) {
@@ -183,8 +185,11 @@ export class Kit extends MeshBuilder {
   win(x0, y0, w, h, z = 0, st = {}) { return this.winq([x0, y0, z], [x0 + w, y0, z], [x0 + w, y0 + h, z], [x0, y0 + h, z], w, h, st); }
   winq(a, b, c, d, w, h, st = {}) {
     const W = this.W, g = { p: W.p, n: W.n, u: W.u }, U = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], V = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], uv = [[0, 0], [w, 0], [w, h], [0, h]], C = new THREE.Color(st.color ?? 0xd9d2c2), r = st.rand ?? this.R();
-    const q = [a, b, c, d].map((p, i) => { W.w.push(w, h, r, st.kind || 0); W.a.push(st.cols || 1, st.rows || 1, st.sash || 0, st.arch || 0); W.c.push(C.r, C.g, C.b); return this._v(g, p[0], p[1], p[2], n[0], n[1], n[2], uv[i][0], uv[i][1]); }); W.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); return this;
+    const q = [a, b, c, d].map((p, i) => { W.w.push(w, h, r, st.kind || 0); W.a.push(st.cols || 1, st.rows || 1, st.sash || 0, (st.arch || 0) + (st.pointed ? 100 : 0)); W.c.push(C.r, C.g, C.b); return this._v(g, p[0], p[1], p[2], n[0], n[1], n[2], uv[i][0], uv[i][1]); }); W.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); return this;
   }
+  /** coloured box in the shared window batch (goods, stalls, awnings, furniture); o {cols,rows,glow,top} y = bottom */
+  cbox(x, y, z, w, h, d, color, o = {}) { const a = x - w / 2, b = x + w / 2, c = z - d / 2, e = z + d / 2, t = y + h, s = { kind: 8, color, cols: o.cols, rows: o.rows, sash: o.glow || 0 }, f = { ...s, cols: 1, rows: 1 }, T = o.top == null ? s : { ...f, color: o.top };
+    this.winq([a, y, e], [b, y, e], [b, t, e], [a, t, e], w, h, s).winq([b, y, c], [a, y, c], [a, t, c], [b, t, c], w, h, s).winq([b, y, e], [b, y, c], [b, t, c], [b, t, e], d, h, f).winq([a, y, c], [a, y, e], [a, t, e], [a, t, c], d, h, f); return this.winq([a, t, e], [b, t, e], [b, t, c], [a, t, c], w, d, { ...T, cols: o.cols, rows: o.rows }); }
   /** opening + reveal + glazing; o {c,y,w,h,arch,depth,...window style} */
   opening(k, o, z = 0) { const d = o.depth ?? 0.3; this.reveal(o.rk || k, o, z, z - d); if (o.glass !== false) this.win(o.c - o.w / 2, o.y, o.w, o.h, z - d, o); return this; }
   /** wall with all its windows */
@@ -198,7 +203,7 @@ export class Kit extends MeshBuilder {
     const a = o.c - o.w / 2, b = o.c + o.w / 2, ys = o.y + o.h - (o.arch || 0), h = ys - o.y; this.slab(k, a - t / 2, o.y, t, h, z, z + p); this.slab(k, b + t / 2, o.y, t, h, z, z + p); if (bottom) this.slab(k, o.c, o.y - t, o.w + 2 * t, t, z, z + p);
     if (!o.arch) this.slab(k, o.c, ys, o.w + 2 * t, t, z, z + p); else this.archRing(k, o, t, z, z + p); return this;
   }
-  archRing(k, o, t, z0, z1) { const n = o.seg || (o.w > 2 ? 14 : 8), P = this._arc(o, n), r = o.arch, R = (o.w * o.w / 4 + r * r) / (2 * r), cy = o.y + o.h - R, Q = P.map(p => { const f = (R + t) / R; return [o.c + (p[0] - o.c) * f, cy + (p[1] - cy) * f]; });
+  archRing(k, o, t, z0, z1) { const n = 2 * Math.ceil((o.seg || (o.w > 2 ? 14 : 8)) / 2), P = this._arc(o, n), r = o.arch, R = (o.w * o.w / 4 + r * r) / (2 * r), cy = o.y + o.h - R, Q = o.pointed ? P.map((p, i) => { const R2 = (o.w * o.w / 4 + r * r) / o.w, ys = o.y + o.h - r; if (i === n / 2) return [o.c, ys + Math.sqrt((R2 + t) ** 2 - (R2 - o.w / 2) ** 2)]; const cx = o.c + (i < n / 2 ? 1 : -1) * (R2 - o.w / 2), f = (R2 + t) / R2; return [cx + (p[0] - cx) * f, ys + (p[1] - ys) * f]; }) : P.map(p => { const f = (R + t) / R; return [o.c + (p[0] - o.c) * f, cy + (p[1] - cy) * f]; });
     for (let i = 0; i < n; i++) { const a = P[i], b = P[i + 1], c = Q[i + 1], d = Q[i]; this.quad(k, [a[0], a[1], z1], [b[0], b[1], z1], [c[0], c[1], z1], [d[0], d[1], z1]); this.quad(k, [d[0], d[1], z1], [c[0], c[1], z1], [c[0], c[1], z0], [d[0], d[1], z0]); this.quad(k, [a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]); }
     for (const [a, d, s] of [[P[0], Q[0], 1], [P[n], Q[n], -1]]) s > 0 ? this.quad(k, [d[0], d[1], z0], [a[0], a[1], z0], [a[0], a[1], z1], [d[0], d[1], z1]) : this.quad(k, [a[0], a[1], z0], [d[0], d[1], z0], [d[0], d[1], z1], [a[0], a[1], z1]); return this; }
   sill(k, o, z = 0, p = 0.1, h = 0.12, ext = 0.08) { return this.slab(k, o.c, o.y - h, o.w + ext * 2, h, z - 0.02, z + p); }

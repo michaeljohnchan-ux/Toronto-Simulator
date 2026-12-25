@@ -1,6 +1,6 @@
 /* Chinatown: Spadina from Sullivan to College on surveyed footprints, stacked bilingual signs, produce stands, Dragon City, lanterns,
    and the pair of red gateway masts with a dragon and a phoenix in the Spadina median at Dundas. */
-import { HB, art, Signs, glass, leaves, paint, plain, fabric, shingle, flatRoof, mulberry, terrainFor, THREE } from './_hoods_lib.js';
+import { HB, art, Signs, glass, leaves, paint, plain, fabric, shingle, flatRoof, pave, mulberry, terrainFor, THREE } from './_hoods_lib.js';
 import { buildRow, rowFar, rowSolids } from './_hoods_street.js';
 import DATA from './_hoods_rows.js';
 const X = -920, Z = -1090, rows = DATA.china, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -25,13 +25,13 @@ export default {
   hide: { building: rows.map(r => r[0]), sign: rows.map(r => r[0]) }, solids: rowSolids(rows),
   async build(lib, ctx) {
     await terrainFor(ctx, [[-1040, -1400], [-900, -1090], [-800, -900], [-1040, -1000]]); const b = new HB(), signs = new Signs(lib, 2048, 2048, 90), h = (x, z) => ctx.heightAt(x, z), R = mulberry(12);
-    buildRow(b, rows, { X, Z, signs, seed: 11, style, cjk, mural0: 9 });
+    buildRow(b, rows, { X, Z, signs, ground: h, seed: 11, style, cjk, mural0: 9 });
     // gateway masts in the median, lantern strings along both sidewalks
     const at = (x, z, a, f) => b.at(x - X, h(x, z), z - Z, a, 1, f); at(-884.5, -1062, .3, () => mast(b, 0)); at(-908.5, -1136, .3 + Math.PI, () => mast(b, 1));
     const d = [-.303, -.953]; for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const t = -190 + i * 45, px = -896 + d[0] * t + side * 17.5 * -d[1], pz = -1102 + d[1] * t + side * 17.5 * d[0], y = h(px, pz); b.at(px - X, y, pz - Z, .3, 1, () => { b.col(0xb01820); b.cyl('gloss', 0, 0, 0, .09, .07, 5.4, 8); b.beam('gloss', [-.9, 5.2, 0], [.9, 5.2, 0], .07); for (const s of [-1, 1]) { b.c = [1, .06, .03]; b.add('lantern', new THREE.SphereGeometry(.3, 12, 8), new THREE.Matrix4().makeTranslation(s * .75, 4.65, 0).scale(V(1, .82, 1))); b.col(0xe8b32a); for (const y of [4.38, 4.86]) b.cyl('gloss', s * .75, y, 0, .14, .14, .06, 8); b.beam('gloss', [s * .75, 4.4, 0], [s * .75, 4.05, 0], .05); } }); }
     if (!lantern) { lantern = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }); const u = ctx.env.uniforms.uNight; lantern.onBeforeCompile = (s) => { s.uniforms.uNL = u; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNL;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(1.,.13,.05)*uNL*2.4;'); }; lantern.customProgramCacheKey = () => 'lantern'; }
     const [m, s] = await Promise.all([art(lib), signs.mat({ glow: 1 })]);
-    return b.build({ paint: paint(lib), plain: plain(lib), stone: plain(lib), gloss: lib.mat({ vertexColors: true, roughness: .28 }), lantern, fabric: fabric(lib), shingle: shingle(lib), roof: flatRoof(lib), glass: glass(ctx), leaf: leaves(ctx), art: m, sign: s });
+    return b.build({ paint: paint(lib), plain: plain(lib), stone: plain(lib), gloss: lib.mat({ vertexColors: true, roughness: .28 }), lantern, fabric: fabric(lib), shingle: shingle(lib), roof: flatRoof(lib), pave: pave(lib), glass: glass(ctx), leaf: leaves(ctx), art: m, sign: s });
   },
   buildFar(lib) { return rowFar(rows, X, Z, style, 11).build({ plain: plain(lib) }); },
 };

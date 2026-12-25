@@ -115,7 +115,7 @@ export class AudioEngine {
   update(dt) {
     const t = this.ac.currentTime; this.k++; this.beat += dt; if (this.beat > 0.12) { this.beat = 0; this._assign(); }
     const n = this.voices.size, step = n > 20 ? 2 : 1; let i = 0; for (const v of this.voices) { if ((i++ + this.k) % step) continue; if (t < v.t0 - 0.05 || v.o.fixed) continue; if (v.occN !== v.occ) { v.occ += (v.occN - v.occ) * Math.min(1, dt * step * 5); if (Math.abs(v.occN - v.occ) < 0.01) v.occ = v.occN; } this._place(v, t, false); }
-    if (this.occluder && n && (this.k & 1)) { let q = this.occT++ % n; for (const v of this.voices) if (q-- === 0) { if (!v.o.flat && v.o.d > 6 && v.o.occ !== false) v.occN = v.o.d > 600 ? 0.5 : this.occluder(v.o.x, v.o.y, v.o.z, v.o.d); break; } }
+    if (this.occluder && n && this.k % 8 === 0) { let q = this.occT++ % n; for (const v of this.voices) if (q-- === 0) { if (!v.o.flat && v.o.d > 6 && v.o.occ !== false) v.occN = this.occluder(v.o.x, v.o.y, v.o.z, v.o.d); break; } }
     this.stats.voices = n; this.stats.emitters = this.emitters.size; if (this.k % 1800 === 0) this.bank.evict();
   }
 }

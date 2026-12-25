@@ -114,7 +114,8 @@ void main(){ vec3 d=domeDir(gl_FragCoord.xy/uRes,uFull); o=vec4(0.); if(uCl.z<.0
       float od=0.,ls=uCl.y*.05,lt=0.; for(int k=0;k<LSTEPS;k++){ lt+=ls*.5; vec3 lp=vec3(p.x+ld.x*lt,0.,p.z+ld.y*lt); float lh=h+ly*lt; float lc=coverAt(lp.xz); od+=densityAt(lp,lh,lc,k<1)*ls; lt+=ls*.5; ls*=1.75; }
       float f=(h-uCl.x)/uCl.y,al=1.-exp(-dn*s); float pw=1.-.55*exp(-od*3.-dn*160.)*(1.-smoothstep(.2,.9,c));
       float sc=(ph.x*exp(-od)+.62*ph.y*exp(-od*.38)+.42*ph.z*exp(-od*.13))*pw*2.35;
-      float am=mix(.42,1.,smoothstep(0.,.8,f))*mix(1.,.72+.28*exp(-dn*220.),1.-uCl2.x);
+      vec2 wq=p.xz-uWindOff.xy; float bt=.55*textureLod(uWeather,wq/17000.,0.).b+.45*textureLod(uWeather,wq.yx/9300.,0.).a; // relief of the undersides
+      float am=mix(mix(.30,.46,bt)*(1.15-.4*cov),1.,smoothstep(0.,.85,f))*mix(1.,.66+.34*exp(-dn*220.),1.-uCl2.x)*mix(1.,.45+1.1*bt,uCl2.x*(1.-f));
       S+=T*al*sc; A+=T*al*am; D+=T*al*t; W+=T*al; T*=1.-al; t+=s;
     } else { gap=1.; t+=s*(cov>0.?1.:1.7); } }
   float al=1.-T; al=al>.985?1.:al; float fade=1.-smoothstep(FAR*.55,FAR,t0); 
@@ -126,7 +127,7 @@ void main(){ vec2 g=uRect.xy+gl_FragCoord.xy/uRes*uRect.z; float iy=1./max(uLigh
 /** Final sky. Variants: ENV (cube capture: no discs, ground below), PROBE (CPU read-back), default (screen). */
 export const F_SKY = /* glsl */`precision highp float; precision highp int; ${ATMOS} ${TRANS_READ} ${SKYVIEW_READ} ${FOG} ${DOME_MAP}
 uniform vec3 uCamPos; uniform sampler2D uDomeA,uDomeB,uCirrus,uMoonTex; uniform vec4 uDomeAP,uDomeBP,uDomeAM,uDomeBM; uniform vec2 uDomeRes; uniform float uDomeMix; // P: cam xyz at capture, full flag; M: wind shift since capture xz, layer mid height, valid
-uniform vec3 uCloudSun,uCloudAmb,uGround,uGlow,uGlowZ,uDiscSun,uMoonCol,uMoonDir,uSunD,uMoonX,uMoonY,uFlashCol; uniform vec4 uCir,uFlash; uniform vec3 uCirOff; uniform float uNightK,uOver,uTimeS;
+uniform vec3 uCloudSun,uCloudAmb,uGround,uGlow,uGlowZ,uDiscSun,uMoonCol,uMoonDir,uSunD,uMoonX,uMoonY,uFlashCol; uniform vec4 uCir,uFlash; uniform vec3 uCirOff; uniform float uNightK,uOver,uTimeS,uDuskK;
 #ifdef SCREEN
 in vec3 vDir;
 #endif
@@ -161,7 +162,8 @@ vec4 sky(vec3 d,float disc){
   // --- cumulus / stratus dome
   vec4 A=dome(uDomeA,d,uDomeAP,uDomeAM),B=dome(uDomeB,d,uDomeBP,uDomeBM),c=mix(A,B,uDomeMix);
   if(c.a>.002){ float dist=c.b/c.a*20000.,hc=.0012*max(uDomeAM.z,300.); vec3 ls=uCloudSun*sunVis(Rg+hc,uLightDir.y); float shade=c.g/c.a; vec2 q=(uCamPos+d*dist).xz; float town=exp(-dot(q-vec2(300.,-2500.),q-vec2(300.,-2500.))/(9.e7))+.55*smoothstep(3000.,-6000.,q.y);
-    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*(2.3-1.3*shade)*(.5+1.9*uOver)+uGlowZ*2.);
+    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*(2.3-1.3*shade)*(.35+2.05*uOver)+uGlowZ*mix(.7,2.,uOver));
+    if(uDuskK>0.){ float w=.5+.5*dot(normalize(d.xz+1e-5),uFogSun.xz); cc+=fogc*c.a*uDuskK*w*w*w*max(1.5-1.5*shade,.1); } // afterglow on the undersides
     if(uFlash.w>0.) cc+=c.a*uFlashCol*uFlash.w*(1.5-shade)*(.12+exp(-pow(distance(q,uFlash.xy)/uFlash.z,2.)));
     float Th=exp(-dist*(uFogBeta.g*.75+4.e-6)*mix(1.,.5,smoothstep(0.,2500.,uCamPos.y))); vec3 far=mix(skyView(du)+glow,fogc,max(uOver,.35)); cc=cc*Th+far*c.a*(1.-Th); col=col*(1.-c.a)+cc; opa=1.-(1.-opa)*(1.-c.a); }
   // --- everything below the horizon that no geometry covers: hazy ground seen through the same fog as the city

@@ -29,7 +29,8 @@ export class Network {
       T.edges.push(e); for (const [id, end] of [[e.a, 0], [e.b, 1]]) { let N = this.nodes.get(id); if (!N) this.nodes.set(id, N = { id, l: [], x: 0, z: 0, conns: new Map(), clr: false }); N.l.push([e, end]); N.x = p[end ? n * 3 - 3 : 0]; N.z = p[end ? n * 3 - 2 : 1]; this.reset(N); }
       const seen = new Set(); for (let k = 0; k < n - 1; k++) { const ax = p[k * 3], az = p[k * 3 + 1], bx = p[k * 3 + 3], bz = p[k * 3 + 4], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 40); for (let q = 0; q <= m; q++) seen.add(ck(Math.floor((ax + (bx - ax) * q / m) / CELL), Math.floor((az + (bz - az) * q / m) / CELL))); } e.cells = seen; for (const c of seen) { if (!this.grid.has(c)) this.grid.set(c, []); this.grid.get(c).push(e); }
     }
-    for (let i = 0; i < d.se.length; i++) { const e = T.edges[d.se[i]]; (e.stops ||= []).push({ dir: d.sd[i], s: d.sp[i] * 0.1, sig: this.sig.get(d.si[i]), arm: d.sa[i] & 15, ph: d.sa[i] >> 4 }); }
+    for (let i = 0; i < d.se.length; i++) { const e = T.edges[d.se[i]], sg = this.sig.get(d.si[i]); if (!sg || (e.cls === 0 && !(e.fl & 4))) continue; { const a = e.at(d.sd[i] ? e.L - d.sp[i] * 0.1 : d.sp[i] * 0.1, [0, 0, 0, 0, 0]); if (Math.abs(a[2] - sg.y) > 4) continue; }      // decks pass over junctions
+      (e.stops ||= []).push({ dir: d.sd[i], s: d.sp[i] * 0.1, sig: this.sig.get(d.si[i]), arm: d.sa[i] & 15, ph: d.sa[i] >> 4 }); }
     this.tiles.set(tx + '_' + tz, T); this.version++; return T;
   }
   unload(T) {
@@ -42,7 +43,7 @@ export class Network {
   lane(e, dir, i) {
     if (!e.lanes) { e.lanes = [[], []]; for (let d = 0; d < 2; d++) { const n = d ? e.lb : e.lf; for (let k = 0; k < n; k++) e.lanes[d].push(this._mk(e, d, k, n)); } } return e.lanes[dir][i];
   }
-  offset(e, dir, i) { const w = LW[e.cls], n = dir ? e.lb : e.lf; let o; if (!e.lb) { o = (i - (n - 1) / 2) * w; if (e.n0 > n && e.pk < 3) o += (e.pk & 1 ? -1 : 1) * w / 2; if (e.cls >= 4 && e.hw > 2.9 && e.pk && e.pk < 3) o += e.pk & 1 ? -0.9 : 0.9; } else { o = (i + 0.5) * w; if (e.cls >= 4 && e.pk) o = clamp(e.hw - 3.25, 0.6, o); else if (e.cls >= 5) o = Math.min(o, e.hw * 0.5); } return dir ? o - e.sh : o + e.sh; }     // metres right of travel, from the mapped centreline
+  offset(e, dir, i) { const w = LW[e.cls], n = dir ? e.lb : e.lf; let o; if (!e.lb) { o = (i - (n - 1) / 2) * w; if (e.n0 > n && e.pk < 3) o += (e.pk & 1 ? -1 : 1) * w / 2; if (e.cls >= 4 && e.hw > 2.9 && e.pk && e.pk < 3) o += e.pk & 1 ? -0.9 : 0.9; } else { o = (i + 0.5) * w; if (e.cls >= 4 && e.pk) o = clamp(e.hw - 3.25, e.cls === 4 ? 1.45 : 0.75, o); else if (e.cls >= 5) o = Math.min(o, e.hw * 0.5); } return dir ? o - e.sh : o + e.sh; }     // metres right of travel, from the mapped centreline
   _mk(e, d, k, n) {
     const P = e.p, N = e.n, off = this.offset(e, d, k), t0 = e.trim[d], t1 = e.trim[1 - d], L = e.L, q = [], a = [0, 0, 0, 0, 0], sg = d ? -1 : 1, S0 = d ? L - t0 : t0, S1 = d ? t1 : L - t1;
     const push = (x, z, y, nx, nz) => q.push(x + nx * off, z + nz * off, y), end = (s) => { e.h = 0; e.at(s, a); push(a[0], a[1], a[2], -a[4] * sg, a[3] * sg); };

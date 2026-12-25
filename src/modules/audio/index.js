@@ -33,7 +33,7 @@ export default async function create(ctx) {
 
   const ro = { x: 0, y: 0, z: 0 }, rd = { x: 0, y: 0, z: 0 }; let rays = 0, hitN = 0, hitD = 0;
   const cast = (dx, dy, dz, max) => { const B = ctx.services.get('buildings'); if (!B?.raycast) return null; ro.x = S.x; ro.y = S.y; ro.z = S.z; rd.x = dx; rd.y = dy; rd.z = dz; let h = null; try { h = B.raycast(ro, rd, max); } catch { } return h == null ? null : typeof h === 'number' ? h : h.t ?? h.distance ?? h.dist ?? null; };
-  function occlude(x, y, z, d) { if (d > 260 || S.inside) return d > 260 ? 0.35 : 0; const k = 1 / d, t = cast((x - S.x) * k, (y - S.y) * k, (z - S.z) * k, d); return t !== null && t > 0.5 && t < d - 4 ? 0.85 : 0; }
+  function occlude(x, y, z, d) { if (d > 150 || S.inside) return S.inside ? 0 : 0.35 * Math.min(1, S.f.mass / 8); const k = 1 / d, t = cast((x - S.x) * k, (y - S.y) * k, (z - S.z) * k, d); return t !== null && t > 0.5 && t < d - 4 ? 0.85 : 0; }
 
   /** gather everything about where the listener is */
   function sense(dt) {
@@ -41,8 +41,9 @@ export default async function create(ctx) {
     S.hour = env.time; S.running = env.timeScale > 0; S.month = m; S.weekday = env.date.getDay(); S.season = env.season; S.summer = env.season === 'summer'; S.night = env.night; S.sunY = env.sunDir.y; S.rain = env.rain; S.wet = env.wet; S.snow = env.snow; S.wind = Math.min(22, env.wind.length() * 0.75); S.stormy = env.weather === 'storm' ? 1 : 0; S.leaf = LEAF[m]; S.insects = BUG[m] * ss(0.35, 0.9, env.night) * (S.wind > 11 ? 0.4 : 1);
     const t = env.elapsed; S.gust = Math.sin(t * 0.21) * 0.5 + Math.sin(t * 0.083 + 1) * 0.35 + Math.sin(t * 0.47 + 2) * 0.25;
     S.f = field ? field.at(p.x, p.z) : { road: 55, hwy: 40, canopy: 0.15, mass: 6, shore: 1000, beach: 400, brook: 250, shops: 1 }; if (field) { field.deck(p.x, p.z, S.deck); S.farRoad = Math.max(field.raw('road', p.x + 350, p.z), field.raw('road', p.x - 350, p.z), field.raw('road', p.x, p.z + 350), field.raw('road', p.x, p.z - 350)) - 4; } else S.farRoad = 50;
-    const mode = P?.mode; S.inside = (P && P.isOutside === false && mode === 'walk') || false; S.cabin = (mode === 'drive' && !/chase|third|far|hood|cine|orbit|out/i.test(view || P.view || '')) || mode === 'ride'; S.shelter = S.deck.d < 14 && S.y < S.deck.y - 1.5;
-    const below = p.y < S.ground - 3; S.space = S.cabin ? 'cabin' : below ? 'tunnel' : S.inside ? 'hall' : S.deck.d < 22 && S.y < S.deck.y - 1.5 ? 'under' : S.h > 45 ? 'open' : enc > 0.66 && S.f.mass > 12 ? 'canyon' : enc > 0.3 ? 'street' : 'open'; if (below) S.inside = true;
+    const sd = ctx.services.get('water')?.lakeSDF?.(p.x, p.z); if (Number.isFinite(sd) && Math.abs(sd) < 120) S.f.shore = -sd;      // exact shoreline from the water module
+    const mode = P?.mode; S.inside = (P && P.isOutside === false && mode === 'walk') || false; S.cabin = (mode === 'drive' && !/chase|third|far|hood|cine|orbit|out/i.test(view || P.view || '')) || mode === 'ride'; S.below = p.y < S.ground - 3; S.shelter = S.deck.d < 14 && S.y < S.deck.y - 1.5;
+    const below = S.below; S.space = S.cabin ? 'cabin' : below ? 'tunnel' : S.inside ? 'hall' : S.deck.d < 22 && S.y < S.deck.y - 1.5 ? 'under' : S.h > 45 ? 'open' : enc > 0.66 && S.f.mass > 12 ? 'canyon' : enc > 0.3 ? 'street' : 'open'; if (below) S.inside = true;
     if (S.cabin) { wallDb = mode === 'ride' ? -10 : -13; E.setWall(mode === 'ride' ? 1700 : 1100, wallDb); } else if (below) { wallDb = -34; E.setWall(300, -34); } else if (S.inside) { wallDb = -17; E.setWall(650, -17); } else if (P?.swimming && p.y < 0) { wallDb = -14; E.setWall(420, -14); } else { wallDb = 0; E.setWall(20000 - 11000 * S.snow, 0); }
     const base = SPACES[S.space]; E.setSpace(S.space, base.wet * (S.space === 'street' || S.space === 'canyon' ? 0.55 + 0.6 * enc : 1) * (1 - 0.6 * S.snow * (S.inside ? 0 : 1)));
     // beds lean towards their source: gradient of the map

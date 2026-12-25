@@ -7,7 +7,7 @@ mat4 pBone(float x, vec4 a) { mat4 M = mat4(0.); float iw = 1. / uBoneSize.x;
   M[3] = vec4(0., 0., 0., 1.); return M; }`;
 const VB = `#include <batching_vertex>
   int pid = int(getIndirectIndex(gl_DrawID)); vec4 pA = texelFetch(uInst, ivec2(0, pid), 0); mat4 pM = pBone(0., pA); int pSl = int(pAux.y + .5);
-  vPUv = pUv; vAo = pAux.z / 255.; vPS = ivec2(int(pAux.x + .5), pSl); vRest = position.xy; vPTint = pSl >= 1 && pSl <= 5 ? texelFetch(uInst, ivec2(pSl, pid), 0).rgb : pSl == 6 ? vec3(texelFetch(uInst, ivec2(1, pid), 0).a) : vec3(1.);`;
+  vPUv = pUv; vAo = pAux.z / 255.; vPS = ivec2(int(pAux.x + .5), pSl); vRest = position.xy; vPTint = pSl >= 1 && pSl <= 5 ? texelFetch(uInst, ivec2(pSl, pid), 0).rgb : pSl == 12 || pSl == 13 ? texelFetch(uInst, ivec2(1, pid), 0).rgb : pSl == 14 || pSl == 15 ? texelFetch(uInst, ivec2(2, pid), 0).rgb : pSl == 6 ? vec3(texelFetch(uInst, ivec2(1, pid), 0).a) : vec3(1.);`;
 const FP = `
 uniform mediump sampler2DArray uSkin, uCloth, uWeave, uHair; varying vec2 vPUv; varying float vAo; varying vec3 vPTint; varying vec2 vRest; flat varying ivec2 vPS;`;
 export function makeMaterials(ctx, tex, bones) {
@@ -17,9 +17,11 @@ export function makeMaterials(ctx, tex, bones) {
   solid.onBeforeCompile = (s) => { vert(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FP)
     .replace('#include <map_fragment>', `float pRough = .82; vec2 pdx = dFdx(vPUv), pdy = dFdy(vPUv); { int S = vPS.y; vec3 L = vec3(vPUv, float(vPS.x));
       if (S == 6 || S == 7) { diffuseColor.rgb = textureGrad(uSkin, L, pdx, pdy).rgb * vPTint; pRough = S == 7 ? .07 : .5; } else if (S == 8) { diffuseColor.rgb = vec3(.018); pRough = .35; } else if (S == 11) { diffuseColor.rgb = vec3(.02, .03, .05); pRough = .08; } else if (S == 9) { diffuseColor.rgb = vec3(.78, .76, .72); pRough = .7; }
+      else if (S >= 12) { float y = vRest.y, k = S == 12 ? abs(fract(y * 10.5) - .5) * 2. : 0.; diffuseColor.rgb = vPTint * (S == 12 ? 1. - .45 * smoothstep(.8, 1., k) : S == 13 ? 1. - .4 * smoothstep(.9, 1., 1. - abs(vRest.x) * 45.) : .8 + .2 * sin(S == 15 ? (y + vRest.x * .55 * sign(vRest.x)) * 330. : vRest.x * 900.)); pRough = S == 12 ? .5 : .9; }
       else { vec4 t = textureGrad(uCloth, L, pdx, pdy); diffuseColor.rgb = S == 0 ? t.rgb : min(t.rgb * vPTint * 2., vec3(.92)); } }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pRough;')
-    .replace('#include <normal_fragment_maps>', `if (vPS.y < 5) { vec3 n = textureGrad(uWeave, vec3(vPUv, float(vPS.x)), pdx, pdy).xyz * 2. - 1.; vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), q1p = cross(q1, normal), q0p = cross(normal, q0), T = q1p * pdx.x + q0p * pdy.x, Bt = q1p * pdx.y + q0p * pdy.y; float d = max(dot(T, T), dot(Bt, Bt)); if (d > 0.) normal = normalize(normal + (T * n.x + Bt * n.y) * inversesqrt(d) * .7); }`)
+    .replace('#include <normal_fragment_maps>', `if (vPS.y < 5) { vec3 n = textureGrad(uWeave, vec3(vPUv, float(vPS.x)), pdx, pdy).xyz * 2. - 1.; vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), q1p = cross(q1, normal), q0p = cross(normal, q0), T = q1p * pdx.x + q0p * pdy.x, Bt = q1p * pdx.y + q0p * pdy.y; float d = max(dot(T, T), dot(Bt, Bt)); if (d > 0.) normal = normalize(normal + (T * n.x + Bt * n.y) * inversesqrt(d) * .7); }
+      if (vPS.y == 12) { float a = fract(vRest.y * 10.5) - .5; normal = normalize(normal + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * a * abs(a) * 2.6); }`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (vPS.y == 6) { vec3 sss = vec3(1.06, .97, .93); reflectedLight.indirectDiffuse *= sss; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.05, .018, .01) * reflectedLight.indirectDiffuse; }`)
     .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo * vAo; reflectedLight.directSpecular *= mix(.35, 1., vAo);'); };

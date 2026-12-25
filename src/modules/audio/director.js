@@ -5,12 +5,14 @@ const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random(
 const TILT = 17 * Math.PI / 180, NX = -Math.sin(TILT), NZ = -Math.cos(TILT), EX = Math.cos(TILT), EZ = -Math.sin(TILT);   // street-grid north and east
 const HALL = llToLocal(-79.38185, 43.65247), JAMES = llToLocal(-79.37405, 43.65035), FERRY = [920, 250], YDS = [519, -1516], DOME = [-172, 134], SCALE = [1, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 15 / 8, 2, 9 / 4, 5 / 2, 8 / 3, 3];
 const MARINAS = [[-347, 591], [-1306, 1032], [3776, 988], [1042, 1486]], BIG = { boxtruck: 1, garbage: 1, fire: 1, bus: 1, truck: 1 };
-const kindOf = (v) => { const k = String(v.kind || v.type || v.mode || '').toLowerCase(); return /subway|metro/.test(k) ? 'subway' : /go|train|rail|via|up/.test(k) && !/cargo/.test(k) ? 'train' : /ferry|boat/.test(k) ? 'ferry' : /bus/.test(k) ? 'bus' : 'tram'; };
+const kindOf = (v) => { const k = String(v.kind || v.type || v.mode || '').toLowerCase(); return /subway|metro/.test(k) ? 'subway' : /^go|train|rail|via|^up|freight/.test(k) ? 'train' : /ferry|boat/.test(k) ? 'ferry' : /bus/.test(k) ? 'bus' : 'tram'; };
 
 export class Director {
   constructor(eng, ctx, field) {
     this.e = eng; this.c = ctx; this.f = field; this.t = 0; this.next = {}; this.cars = Array.from({ length: 14 }, () => ({ v: null, tyre: null, eng: null, sp: 0 })); this.trans = new Map(); this.movers = []; this.fixed = {}; this.queue = []; this.thunderSeen = -1e9; this.row = 0; this.hourSeen = null; this.aps = []; this.apsT = 0; this.busy = [];
-    ctx.events.on('thunder', (d) => this.thunder(d || {}));
+    ctx.events.on('thunder', (d) => this.thunder(d || {})); ctx.events.on('lightning', (d) => { this.thunderSeen = this.t; eng.bank.load((d?.distance ?? 0) < 1100 ? 'thunder_near' : 'thunder_mid'); });
+    // transit announces its own doors and gong; flags are only read for fleets that do not
+    ctx.events.on('transit:doors', (d) => { this.doorEvents = true; if (this.s) this.door(kindOf(d.vehicle || {}), !!d.open, d); }); ctx.events.on('transit:bell', (d) => { this.bellEvents = true; if (this.s && this.heard('tram', d.y)) eng.play('gong_double', { x: d.x, y: d.y, z: d.z, spl: 84, ref: 7 }); });
   }
   due(k, lo, hi) { const n = this.next[k]; if (n === undefined) { this.next[k] = this.t + rnd(0.15, 1) * lo; return false; } if (this.t < n) return false; this.next[k] = this.t + rnd(lo, hi); return true; }
   /** a random spot around the listener */
@@ -42,20 +44,28 @@ export class Director {
   speedOf(v) { return v.v ?? v.speed ?? 0; }
   dropCar(c) { c.tyre?.remove(); c.eng?.remove(); c.tyre = c.eng = c.v = null; c.vx = c.vz = c.acc = 0; }
 
+  /** trains below the street are only heard down there (they reach the pavement as a faint rumble) */
+  heard(kind, y) { const s = this.s; return y > this.c.heightAt(s.x, s.z) - 4 || s.below; }
+  door(K, open, p) {
+    if (!this.heard(K, p.y)) return; const at = { x: p.x, y: p.y + 1.5, z: p.z, ref: 3, bus: K === 'subway' ? 'inner' : 'world' }, P = (n, spl) => this.e.play(n, { ...at, spl });
+    if (K === 'bus') P(open ? 'air_brake' : 'bus_door', 78); else if (K === 'subway') { if (!open) P('subway_chime', 80); P('tram_door', 72); } else if (K === 'tram') { P('tram_door', 70); if (!open) P('tram_chime', 72); } else if (K === 'train') { P('tram_door', 74); if (!open) P('go_chime', 78); }
+  }
+
   // ---- TTC, GO, ferries (service `transit`)
   transit(dt) {
     const T = this.c.services.get('transit'), s = this.s, V = T?.vehicles; if (!V) return; this.mark = (this.mark || 0) + 1; if ((this.tk = (this.tk || 0) + 1) & 1) { this.tdt = dt; return; } dt += this.tdt || 0;
     for (const v of V.values ? V.values() : V) {
+      if (v.near === false) continue;
       const o = v.object?.position || v.position || v, x = o.x, z = o.z; if (!Number.isFinite(x + z)) continue; const d = hyp(x - s.x, z - s.z); if (d > 420) continue; const y = (o.y ?? s.ground) + 1; let r = this.trans.get(v); if (!r) this.trans.set(v, r = { k: kindOf(v), sp: 0, x, z, h: 0, cv: 0, E: [], jt: 0, was: 0, doors: false });
       r.mark = this.mark; const q = dt > 0 ? Math.min(1, dt * 6) : 0; let vx = (x - r.x) / Math.max(dt, 1e-3), vz = (z - r.z) / Math.max(dt, 1e-3); if (vx * vx + vz * vz > 3600) vx = vz = 0; r.vx = (r.vx || 0) + (vx - (r.vx || 0)) * q; r.vz = (r.vz || 0) + (vz - (r.vz || 0)) * q; r.x = x; r.z = z; const sp = r.sp = hyp(r.vx, r.vz), K = r.k;
       if (sp > 0.6) { const h = Math.atan2(r.vx, -r.vz); let dh = h - r.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); r.cv += (Math.abs(dh) / Math.max(dt, 1e-3) / sp - r.cv) * Math.min(1, dt * 2); r.h = h; } else r.cv *= 0.9;
-      const E = r.E, mk = (i, n, o) => E[i] ||= this.e.emitter(n, { ref: 7.5, size: 6, ...o }), set = (e, g, p) => { e.x = x; e.y = y; e.z = z; e.vx = r.vx; e.vz = r.vz; e.gain = g; e.pitch = p; };
+      const seal = !this.heard(K, y), E = r.E, mk = (i, n, o) => E[i] ||= this.e.emitter(n, { ref: 7.5, size: 6, bus: K === 'subway' ? 'inner' : 'world', ...o }), set = (e, g, p) => { e.x = x; e.y = y; e.z = z; e.vx = r.vx; e.vz = r.vz; e.gain = seal ? g * 0.09 : g; e.pitch = p; e.lp = seal ? 170 : 20000; };
       if (K === 'tram' || K === 'subway' || K === 'train') {
-        set(mk(0, K === 'subway' ? 'subway_roll' : 'tram_roll', { spl: K === 'tram' ? 75 : 84 }), sp < 0.3 ? 0 : Math.pow(sp / 11, 1.3), (K === 'train' ? 0.7 : 0.75) + Math.min(sp, 25) * 0.022); if (K !== 'train') set(mk(1, 'tram_motor', { spl: 60, lp: 7000 }), sp < 0.3 ? 0 : 0.4 + Math.min(1, sp / 12), clamp(sp / 8.3, 0.2, 2)); else { set(mk(1, 'loco', { spl: 84, prio: 3 }), 1, 1 + sp * 0.006); set(mk(3, 'go_bell', { spl: 84, prio: 2 }), sp > 0.5 && sp < 9 ? 1 : 0, 1); }
-        if (K !== 'train') set(mk(2, 'squeal', { spl: 84, prio: 2 }), clamp((r.cv - 0.018) / 0.03) * clamp(sp / 2) * (s.wet > 0.4 ? 0.35 : 1), 0.97 + sp * 0.004);
-        if (K === 'tram' && d < 260) { const j = sp > 0.8 ? this.f?.junctionNear(x, z, 6) : 0; if (j && j !== r.jt) this.e.play('track_clunk', { x, y: y - 1, z, spl: 87, ref: 5, vx: r.vx, vz: r.vz }); if (j || sp > 0.8) r.jt = j || r.jt; if (sp > 1 && r.was <= 1 && r.idle > 4 && Math.random() < 0.55) this.e.play(Math.random() < 0.8 ? 'gong_double' : 'gong_single', { x, y, z, spl: 84, ref: 7 }); r.idle = sp < 0.4 ? (r.idle || 0) + dt : sp > 1 ? 0 : r.idle; if (sp > 5 && d < 28 && this.t > (r.ding || 0)) { r.ding = this.t + rnd(35, 90); this.e.play('gong_double', { x, y, z, spl: 84, ref: 7 }); } }
+        set(mk(0, K === 'subway' ? 'subway_roll' : 'tram_roll', { spl: K === 'tram' ? 75 : 84 }), sp < 0.3 ? 0 : Math.pow(sp / 11, 1.3), (K === 'train' ? 0.7 : 0.75) + Math.min(sp, 25) * 0.022); if (K !== 'train') set(mk(1, 'tram_motor', { spl: 60 }), sp < 0.3 ? 0 : 0.4 + Math.min(1, sp / 12), clamp(sp / 8.3, 0.2, 2)); else { set(mk(1, 'loco', { spl: 84, prio: 3 }), 1, 1 + sp * 0.006); set(mk(3, 'go_bell', { spl: 84, prio: 2 }), sp > 0.5 && sp < 9 ? 1 : 0, 1); }
+        if (K !== 'train') set(mk(2, 'squeal', { spl: 84, prio: 2 }), clamp((r.cv - 0.026) / 0.03) * clamp(sp / 2) * (s.wet > 0.4 ? 0.35 : 1), 0.97 + sp * 0.004);
+        if (K === 'tram' && d < 260) { const j = sp > 0.8 ? this.f?.junctionNear(x, z, 6) : 0; if (j && j !== r.jt) this.e.play('track_clunk', { x, y: y - 1, z, spl: 87, ref: 5, vx: r.vx, vz: r.vz }); if (j || sp > 0.8) r.jt = j || r.jt; if (sp > 1 && r.was <= 1 && r.idle > 4 && !this.bellEvents && Math.random() < 0.55) this.e.play(Math.random() < 0.8 ? 'gong_double' : 'gong_single', { x, y, z, spl: 84, ref: 7 }); r.idle = sp < 0.4 ? (r.idle || 0) + dt : sp > 1 ? 0 : r.idle; if (sp > 5 && d < 28 && this.t > (r.ding || 0)) { r.ding = this.t + rnd(35, 90); this.e.play('gong_double', { x, y, z, spl: 84, ref: 7 }); } }
       } else if (K === 'bus') { set(mk(0, 'bus_diesel', { spl: 71 }), 0.7 + sp * 0.03, 0.62 + (sp * 0.09) % 0.55); set(mk(1, s.wet > 0.45 ? 'tyre_wet' : 'tyre', { spl: 70 }), Math.pow(sp / 13.9, 1.5), 0.85 + sp * 0.01); } else set(mk(0, 'ferry_engine', { spl: 70, ref: 15, size: 15 }), 0.6 + sp * 0.1, 0.8 + sp * 0.05);
-      const open = !!(v.doorsOpen ?? v.doors ?? (v.state === 'stopped' && sp < 0.1)); if (open !== r.doors) { r.doors = open; const at = { x, y, z, ref: 3 }; if (K === 'bus') this.e.play(open ? 'air_brake' : 'bus_door', { ...at, spl: 78 }); else if (K === 'subway') { if (!open) this.e.play('subway_chime', { ...at, spl: 80 }); else this.e.play('tram_door', { ...at, spl: 72 }); } else if (K === 'tram') { this.e.play('tram_door', { ...at, spl: 70 }); if (!open) this.e.play('tram_chime', { ...at, spl: 72 }); } else if (K === 'train' && !open) this.e.play('go_chime', { ...at, spl: 78 }); } r.was = sp;
+      const open = !!(v.doorsOpen ?? v.doors ?? (v.state === 'stopped' && sp < 0.1)); if (open !== r.doors) { r.doors = open; if (!this.doorEvents) this.door(K, open, { x, y, z }); } r.was = sp;
     }
     for (const [v, r] of this.trans) if (r.mark !== this.mark) { for (const e of r.E) e?.remove(); this.trans.delete(v); }
   }
@@ -87,7 +97,7 @@ export class Director {
     if (urb > 0.3 && s.f.mass > 2) { if (this.due('door', 18 / urb, 70 / urb)) E.play('car_door', { ...this.spot(12, 60, 0.8, 1), spl: 80, ref: 2, pitch: rnd(0.9, 1.1) }); if (this.due('hole', 14 / urb, 60 / urb)) E.play('manhole', { ...this.spot(15, 70, 0, 0.1), spl: 78, ref: 3, pitch: rnd(0.9, 1.1) }); }
     if (fair && ped * urb > 0.25 && s.season !== 'winter' && s.h < 40 && this.due('skate', 60, 200)) { const p = this.spot(24, 42, 0.1, 0.2), u = Math.random() < 0.5 ? 1 : -1, a = rnd(3.5, 5.5) * u, e = this.mover('skateboard', { ...p, vx: EX * a, vz: EZ * a, spl: 70, ref: 3, pitch: Math.abs(a) / 4 }, 13); e.x -= e.vx * 6; e.z -= e.vz * 6; if (Math.random() < 0.6) this.later(6, () => E.play('skate_pop', { x: e.x, y: e.y, z: e.z, spl: 82, ref: 2 })); }
     if (this.due('go', 130, 420) && this.f) { const r = this.f.nearestRail(s.x, s.z); if (r && r.d < 3500) { const u = hyp(r.x - 515, r.z + 314) < 900, p = { x: r.x, y: s.groundAt(r.x, r.z) + 5, z: r.z, ref: 30 }; if (u) this.mover('go_bell', { ...p, spl: 80, vx: EX * 5 }, 14); else for (let i = 0, d = 0; i < 4; i++) { E.play('go_horn', { ...p, spl: 98, roll: 18, variant: i === 2 ? 1 : 0, when: now + d }); d += i === 2 ? 1.3 : 3.6; } } }
-    if (s.stormy > 0.6 && this.t - this.thunderSeen > 50 && this.due('storm', 14, 45)) { const a = rnd(6.28), d = rnd(400, 7000), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; this.c.services.get('sky')?.flash?.(x, z, clamp(1.3 - d / 7000, 0.3, 1)); this.thunder({ x, z }, true); }
+    if (s.stormy > 0.6 && !this.c.modules.has('weather') && this.t - this.thunderSeen > 50 && this.due('storm', 14, 45)) { const a = rnd(6.28), d = rnd(400, 7000), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; this.c.services.get('sky')?.flash?.(x, z, clamp(1.3 - d / 7000, 0.3, 1)); this.thunder({ x, z }, true); }
   }
   siren() {
     const s = this.s; if (s.f.road < 35) return; const along = Math.random() < 0.5, u = Math.random() < 0.5 ? 1 : -1, sp = rnd(13, 19) * u, side = rnd(140, 1100) * (Math.random() < 0.5 ? 1 : -1), life = rnd(45, 80), dx = along ? NX : EX, dz = along ? NZ : EZ, px = along ? EX : NX, pz = along ? EZ : NZ, x0 = s.x + px * side - dx * sp * life / 2, z0 = s.z + pz * side - dz * sp * life / 2, fire = Math.random() < 0.35, o = { x: x0, y: s.ground + 2.5, z: z0, vx: dx * sp, vz: dz * sp, spl: 110, ref: 3, roll: 21, air: 0.014, lp: 6000 };
@@ -110,7 +120,7 @@ export class Director {
     const s = this.s, A = this.f?.aps, now = this.t; if (!A || s.inside || s.h > 25) return; if (now > this.apsT) { this.apsT = now + 2; const B = this.aps; B.length = 0; for (let i = 0; i < A.length; i += 3) { const d = hyp(A[i] - s.x, A[i + 1] - s.z); if (d < 75) B.push([d, i]); } B.sort((a, b) => a[0] - b[0]); if (B.length > 2) B.length = 2; }
     const R = this.c.services.get('roads'); for (const [, i] of this.aps) {
       const x = A[i], z = A[i + 1], fixed = A[i + 2]; let ns = false, ew = false; const sg = R?.signalsNear?.(x, z, 30)?.[0];
-      if (sg?.arms && R.walkState) sg.arms.forEach((a, k) => { let w = null; try { w = R.walkState(sg.id, k); } catch { } if (w?.state !== 'w') return; const h = a.h ?? a.heading ?? (Number.isFinite(a.dx) ? Math.atan2(a.dx, -a.dz) : null); if (h === null) { if (a.p) ew = true; else ns = true; } else if (Math.abs(Math.cos(h + TILT)) > 0.7) ew = true; else ns = true; });   // crossing the north leg means walking east-west
+      if (sg?.arms && R.walkState) sg.arms.forEach((a, k) => { let w = null; try { w = R.walkState(sg.id, k); } catch { } if (w?.state !== 'w') return; const h = Number.isFinite(a.h) ? a.h * Math.PI / 180 : null; if (h === null) { if (a.p) ew = true; else ns = true; } else if (Math.abs(Math.cos(h + TILT)) > 0.7) ew = true; else ns = true; });   // crossing the north leg means walking east-west
       else { const c = (now + i * 7.3) % 80; ns = c < 9; ew = c > 40 && c < 49; }
       const key = 'w' + i, st = this.next[key] || (this.next[key] = { on: 0, t: 0, ped: false, loc: 0 }), on = ns ? 1 : ew ? 2 : 0; if (on !== st.on) { st.on = on; st.n = 0; st.ped = fixed || Math.random() < 0.2 + 0.5 * footfall(s.hour) * clamp(s.f.shops / 6); }
       const lvl = clamp(this.e.amb + 6, 58, 82); if (on && st.ped && now > st.t && st.n < 5) { st.t = now + (on === 1 ? 1.45 : 1.0); st.n++; for (const q of [-1, 1]) this.e.play(on === 1 ? 'aps_cuckoo' : 'aps_chirp', { x: x + EX * 9 * q + NX * 9, y: s.ground + 2.4, z: z + EZ * 9 * q + NZ * 9, spl: lvl, ref: 2, when: this.e.ac.currentTime + (q > 0 ? 0.5 : 0) * (on === 1 ? 1.4 : 1), sync: true }); }

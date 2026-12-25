@@ -49,7 +49,7 @@ def vol(poly, z0, z1, rh=0.0, t=0, kind=""):
     return dict(poly=poly, z0=float(z0), z1=float(z1), rh=float(rh), t=t, kind=kind)
 
 
-def fit(F, m, poly, allow=255, cap=1.5, rboost=False, trees=True):
+def fit(F, m, poly, allow=255, cap=1.5, prior=0, trees=True):
     """roof model of the region m (bool grid) with the box of poly. -> dict"""
     j, i = np.nonzero(m); n = len(j)
     if n > 260: k = np.linspace(0, n - 1, 260).astype(int); j, i = j[k], i[k]
@@ -57,7 +57,7 @@ def fit(F, m, poly, allow=255, cap=1.5, rboost=False, trees=True):
     if len(h) < 4: return None
     u0, v0, u1, v1 = poly.bounds; a, b = (u1 - u0) / 2, (v1 - v0) / 2; w = 1 / (1 + (F.V[j, i] / 0.8) ** 2) if trees else np.ones(len(h)); w = np.nan_to_num(w.astype(float), nan=0.1) + 0.02
     if min(a, b) < 1.2: allow = 1
-    t, e, r, sc, fe, fs, inl = fit_roof(F.uu[i] - (u0 + u1) / 2, F.vv[j] - (v0 + v1) / 2, h, w, a, b, allow, cap)
+    t, e, r, sc, fe, fs, inl = fit_roof(F.uu[i] - (u0 + u1) / 2, F.vv[j] - (v0 + v1) / 2, h, w, a, b, allow, cap, (0.86, 1.0, 1.3)[prior])
     if t and r < max(0.75, 0.13 * min(a, b)): t, e, r = 0, fe, 0.0
     return dict(t=t, e=e, r=r, sc=sc, fe=fe, fs=fs, inl=inl, a=a, b=b, n=len(h))
 
@@ -158,10 +158,10 @@ def render(F, vols):
     return o
 
 
-def small(F, m, poly, base, z0, house=True, depth=0, touch=0):
+def small(F, m, poly, base, z0, house=True, depth=0, touch=0, prior=0):
     """houses and other small buildings: one roof, or a split where a lower addition / porch meets the main body. -> vols"""
     e = F.erode(m, 1.0); e = e if e.sum() * F.s ** 2 > 10 else (F.erode(m, 0.5) if F.erode(m, 0.5).sum() > 12 else m); allow = 0b1111 | (0b11110000 if touch else 0)
-    r = fit(F, e, poly, allow)
+    r = fit(F, e, poly, allow, prior=prior)
     if r is None: return None
     if depth < 2:
         er, ax, q, a, b = best_step(F.H, e, base, F.s); best = (er, ax, float((F.uu if ax == 0 else F.vv)[q] - F.s / 2), a, b) if er < 1e8 else None
@@ -170,10 +170,14 @@ def small(F, m, poly, base, z0, house=True, depth=0, touch=0):
             if abs(V[k] - c) < 1.4 and lo + 1.2 < V[k] < hi - 1.2: c = float(V[k])
             B = poly.bounds; h1 = box(B[0] - 1, B[1] - 1, c, B[3] + 1) if ax == 0 else box(B[0] - 1, B[1] - 1, B[2] + 1, c); p1, p2 = biggest(poly.intersection(h1)), biggest(poly.difference(h1))
             if p1 is not None and p2 is not None and min(p1.area, p2.area) > 5 and p1.area + p2.area > 0.93 * poly.area:
-                g = (F.uu < c)[None, :] if ax == 0 else (F.vv < c)[:, None]; m1, m2 = m & g, m & ~g; r1, r2 = fit(F, F.erode(m1, .5) if F.erode(m1, .5).sum() > 8 else m1, p1, allow), fit(F, F.erode(m2, .5) if F.erode(m2, .5).sum() > 8 else m2, p2, allow)
+                g = (F.uu < c)[None, :] if ax == 0 else (F.vv < c)[:, None]; m1, m2 = m & g, m & ~g; r1, r2 = fit(F, F.erode(m1, .5) if F.erode(m1, .5).sum() > 8 else m1, p1, allow, prior=prior), fit(F, F.erode(m2, .5) if F.erode(m2, .5).sum() > 8 else m2, p2, allow, prior=prior)
                 if r1 and r2:
                     sc = (r1["sc"] * p1.area + r2["sc"] * p2.area) / (p1.area + p2.area); t1, t2 = r1["e"] + r1["r"] * 0.5, r2["e"] + r2["r"] * 0.5
                     if sc < 0.74 * r["sc"] and abs(t1 - t2) > 1.6:
-                        v1, v2 = small(F, m1, p1, base, z0, house, depth + 1, touch), small(F, m2, p2, base, z0, house, depth + 1, touch)
+                        v1, v2 = small(F, m1, p1, base, z0, house, depth + 1, touch, prior), small(F, m2, p2, base, z0, house, depth + 1, touch, prior)
                         if v1 and v2: return v1 + v2
+    if prior == 2 and poly.area > 52 and depth == 0 or prior == 2 and poly.area > 70:
+        k = min(r["a"], r["b"]); want = 0.36 * k                       # suburban houses have pitched roofs; the 1 m surface only blurs them
+        if not r["t"]: r.update(t=3 if not touch else (1 if r["a"] >= r["b"] else 2), e=r["e"] - 0.5 * want, r=want)
+        elif r["r"] < 0.8 * want: r.update(e=r["e"] - 0.45 * (0.8 * want - r["r"]), r=0.8 * want)
     return [vol(poly, z0, r["e"], r["r"], r["t"], kind="roof" if r["t"] else "flat") | dict(sc=r["sc"], inl=r["inl"])]

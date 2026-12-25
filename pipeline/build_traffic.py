@@ -136,6 +136,7 @@ def signals(E):
             for i in tr.query(pt.buffer(a["w"] + 6)):
                 e = E[i]; g = G[i]; d = g.distance(pt); sp = g.project(pt)
                 if e["cls"] == "service" and a["cls"] != "service": continue
+                if e["cls"] in ("motorway", "trunk") and not e["fl"] & 4 or abs(np.interp(sp, seglen(e["p"]), e["p"][:, 2]) - s["y"]) > 4: continue      # a deck above the junction is not part of it
                 q = np.array([(g.interpolate(min(g.length, sp + 1)).x - g.interpolate(max(0, sp - 1)).x), (g.interpolate(min(g.length, sp + 1)).y - g.interpolate(max(0, sp - 1)).y)]); q /= np.hypot(*q) or 1; c = float(q @ hv)
                 for dr, cc in ((0, c), (1, -c)):
                     if cc < 0.75 or (dr == 1 and e["lb"] == 0): continue
@@ -149,7 +150,7 @@ def signals(E):
     for e in E:
         for k in (0, 1):
             q = e["p"][0 if k == 0 else -1, :2]; d, j = kt.query(q)
-            if d < sr[j] + 16 and e["cls"] != "service": e["ctl"][k] = 4
+            if d < sr[j] + 16 and e["cls"] not in ("service", "motorway"): e["ctl"][k] = 4
     return out
 
 
@@ -179,6 +180,26 @@ def halfwidths(E):
         log("side", k, "known", np.mean([e["hw"][k] > 0 for e in E if e["cls"] not in ("motorway", "service")]))
 
 
+def divided(E):
+    """one-way carriageways of a divided road: fit the lanes into the measured gap to the opposing carriageway (fewer lanes, then a shift away from it)"""
+    I = [i for i, e in enumerate(E) if e["lb"] == 0 and e["lf"] > 1 and e["cls"] != "service"]; G = [shapely.LineString(E[i]["p"][:, :2]) for i in I]; tr = shapely.STRtree(G); cut = sh = 0
+    for k, i in enumerate(I):
+        e = E[i]; g = G[k]; D = []; e["xs"] = 0.0
+        for f in (.2, .5, .8):
+            s = f * g.length; a, b = g.interpolate(max(0, s - 1)), g.interpolate(min(g.length, s + 1)); d = np.array([b.x - a.x, b.y - a.y]); d /= np.hypot(*d) or 1; m = g.interpolate(s); y = np.interp(s, seglen(e["p"]), e["p"][:, 2])
+            for j in tr.query(m.buffer(13)):
+                if j == k: continue
+                h = G[j]; t = h.project(m); q = h.interpolate(t); u, v = h.interpolate(max(0, t - 1)), h.interpolate(min(h.length, t + 1)); w = np.array([v.x - u.x, v.y - u.y]); w /= np.hypot(*w) or 1; r = np.array([q.x - m.x, q.y - m.y]); lat = float(r @ [-d[1], d[0]])
+                if d @ w > -.9 or abs(r @ d) > 2 or abs(lat) < 1.5 or abs(lat) > 13: continue
+                o = E[I[j]]
+                if abs(np.interp(t, seglen(o["p"]), o["p"][:, 2]) - y) < 3: D.append(lat)
+        if not D: continue
+        lat = min(D, key=abs); lw = LW.get(e["cls"], 3.3); need = lambda: e["lf"] * lw / 2 + .3 - abs(lat) / 2
+        while e["cls"] != "motorway" and e["lf"] > 1 and need() > 1.2: e["lf"] -= 1; cut += 1
+        if need() > 0: e["xs"] = float(np.clip(need(), 0, 3)) * (1 if lat < 0 else -1); sh += 1
+    log("divided roads: lanes cut", cut, "shifted", sh)
+
+
 def order_edges(E, stops):
     for e in E:
         m = e["L"] / 2; L = seglen(e["p"]); q = [np.interp(m, L, e["p"][:, 0]), np.interp(m, L, e["p"][:, 1])]; e["t"] = (int(q[0] // TILE), int(q[1] // TILE))
@@ -189,6 +210,7 @@ def order_edges(E, stops):
 def frame(e):
     """(half width, lateral shift) of the travelled way: lanes are centred on the surveyed pavement, which is up to 2 m off the mapped centreline"""
     l, r = e["hw"]; w = e["w"] / 2
+    if e.get("xs"): return max(w, e["lf"] * LW.get(e["cls"], 3.3) / 2 + .3), e["xs"]
     if l and r and (l + r) / 2 < w * 1.9 and (l + r) / 2 > 2.2: return (l + r) / 2, float(np.clip((r - l) / 2, -2.2, 2.2))
     return w, 0.0
 
@@ -291,6 +313,6 @@ def parked(E, stops, core_first=True):
 if __name__ == "__main__":
     a = sys.argv[1:] or ["graph", "parked"]
     if "graph" in a:
-        E = build_edges(); controls(E); st = signals(E); halfwidths(E); E, st = order_edges(E, st); pickle.dump((E, st), open(TMP / "graph.pkl", "wb")); log("saved"); write_tiles(E, st)
+        E = build_edges(); controls(E); st = signals(E); halfwidths(E); divided(E); E, st = order_edges(E, st); pickle.dump((E, st), open(TMP / "graph.pkl", "wb")); log("saved"); write_tiles(E, st)
     if "tiles" in a: write_tiles(*pickle.load(open(TMP / "graph.pkl", "rb")))
     if "parked" in a: parked(*pickle.load(open(TMP / "graph.pkl", "rb")))

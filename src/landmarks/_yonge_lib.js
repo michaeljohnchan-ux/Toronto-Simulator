@@ -142,9 +142,9 @@ let screenMat = null;
 function getScreenMat(ctx) {
   if (screenMat) return screenMat; const [L, P, K] = adAtlas(), m = screenMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.defines = { USE_UV: '' }; m.name = 'screens'; const U = { adL: { value: L }, adP: { value: P }, adK: { value: K }, uTime: ctx.env.uniforms.uTime, uNight: ctx.env.uniforms.uNight };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aScr; varying vec4 vScr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvScr=aScr;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aScr; flat varying vec4 vScr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvScr=aScr;');
     s.fragmentShader = s.fragmentShader.replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
-uniform sampler2D adL,adP,adK; uniform float uTime,uNight; varying vec4 vScr;
+uniform sampler2D adL,adP,adK; uniform float uTime,uNight; flat varying vec4 vScr;
 float ah(float n){return fract(sin(n*91.7+vScr.z*17.3)*43758.5453);}
 vec3 ad(vec2 p,float n){ float asp=vScr.x/vScr.y,i=floor(ah(n)*7.999),kb=1.06+.05*sin(uTime*.23+n); p=(p-.5)/kb+.5; vec2 q=p,dx,dy; if(asp>=1.){ float r=asp/2.; q=(q-.5)*(r>1.?vec2(1.,1./r):vec2(r,1.))+.5; vec2 cell=vec2(mod(i,2.),floor(i/2.)),u=vec2((cell.x+q.x)*.5,1.-(cell.y+1.-q.y)*.25); return textureGrad(adL,u,dFdx(vUv)*vec2(.5,.25),dFdy(vUv)*vec2(.5,.25)).rgb; }
  float r=asp*2.; q=(q-.5)*(r>1.?vec2(1.,1./r):vec2(r,1.))+.5; vec2 cell=vec2(mod(i,4.),floor(i/4.)),u=vec2((cell.x+q.x)*.25,1.-(cell.y+1.-q.y)*.5); return textureGrad(adP,u,dFdx(vUv)*vec2(.25,.5),dFdy(vUv)*vec2(.25,.5)).rgb; }`)

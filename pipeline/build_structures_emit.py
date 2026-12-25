@@ -5,7 +5,9 @@ import numpy as np, pyarrow.compute as pc, shapely
 from scipy.spatial import cKDTree
 from shapely.strtree import STRtree
 from common import *
-from fix_underpasses import MOTOR, FOOT, orig_dtm, sample
+from fix_underpasses import MOTOR, FOOT, orig_dtm
+import fix_underpasses as fu
+sample = lambda *a, **k: np.nan_to_num(fu.sample(*a, **k))
 from build_structures import KIND, THICK, SPACING, OUT, E_SHARED, E_FREE, E_GRADE
 t0 = time.time(); tick = lambda *a: print(*a, f"[{time.time() - t0:.0f}s]", flush=True)
 XQ, YQ = 50.0, 100.0                              # x,z: u16 (v + 128) * 50 ; y: i16 cm
@@ -253,7 +255,7 @@ def main():
                wx="uint16", wz="uint16", wy="int16", wk="uint8", ux="uint16", uz="uint16", ua="int16", ug="int16", uy="int16", lx="uint16", lz="uint16", ly="int16", tn="uint16", tw="uint8", tx="uint16", tz="uint16", ty="int16", pk="uint8", pn="uint16", px="uint16", pz="uint16", py="int16", ph="uint8", gx="uint16", gz="uint16", gy="int16", ga="int16", gw="uint8")
     lim = {k: (np.iinfo(v).min, np.iinfo(v).max) for k, v in dt_.items()}
     OUT.mkdir(parents=True, exist_ok=True); tot = 0; have = []
-    for f in OUT.glob("*.bin"): f.unlink()
+    
     for t, w in sorted(T.items()):
         if not (TX0 <= t[0] <= TX1 and TZ0 <= t[1] <= TZ1): continue
         ar = {k: np.clip(np.asarray(w[k], float), *lim[k]).astype(dt_[k]) for k in dt_ if w.get(k)}
@@ -263,6 +265,27 @@ def main():
     for key, L in sorted(far.items()):
         for k, q, r in L:
             F["k"].append(k); F["n"].append(len(q)); F["f"].append((r["cls"] == "motorway") or k in (10, 11, 12, 13, 16, 17, 20)); F["x"] += list(P[q, 0]); F["z"] += list(P[q, 1]); F["y"] += list(np.round(Y[q] * 100)); F["a"] += list(np.round(ang[q] / math.pi * 32767)); F["l"] += list(np.round(ext[q, 0] * 10)); F["r"] += list(np.round(ext[q, 1] * 10)); F["g"] += list(np.round(np.clip(gmin[q], -20, 320) * 100))
+    # bespoke bridges: one centre path per bridge, sampled every 4 m along its main axis
+    sp = defaultdict(list)
+    for kd in range(10, 22):
+        ii = [i for i in range(nr) if kind[i] == kd and keep[i] and E[I[i]:I[i + 1]].any()]
+        if not ii: continue
+        cl = shapely.unary_union([shapely.LineString(P[I[i]:I[i + 1]]).buffer(14) for i in ii]); cl = list(getattr(cl, "geoms", [cl]))
+        for c in cl:
+            m = np.concatenate([np.arange(I[i], I[i + 1]) for i in ii if c.intersects(shapely.LineString(P[I[i]:I[i + 1]]))]); m = m[E[m]]; q = P[m]
+            if len(q) < 4: continue
+            u = np.linalg.svd(q - q.mean(0), full_matrices=False)[2][0]; v = np.array([-u[1], u[0]]); t = (q - q.mean(0)) @ u; L, Rr = t.min(), t.max()
+            if Rr - L < 14: continue
+            pl, pr = P[m] - N_[m] * ext[m, :1], P[m] + N_[m] * ext[m, 1:]; al = np.r_[(pl - q.mean(0)) @ v, (pr - q.mean(0)) @ v]; tt = np.r_[t, t]; o = np.argsort(tt); tt, al = tt[o], al[o]; st = np.arange(L, Rr + .1, 4.0); rec = []
+            for x in st:
+                w = np.abs(tt - x) < 9
+                if not w.any(): continue
+                lo, hi = al[w].min(), al[w].max(); k = np.argsort(np.abs(t - x))[:3]; cc = q.mean(0) + u * x + v * (lo + hi) / 2; rec.append((cc[0], cc[1], float(np.mean(Y[m][k])), (hi - lo) / 2))
+            rec = np.array(rec)
+            for z in range(3): rec[1:-1] = (rec[:-2] + 2 * rec[1:-1] + rec[2:]) / 4
+            gg = sample(rec[:, :2], lambda *b: np.nan_to_num(raster("dtm", *b))); sp["k"].append(kd); sp["n"].append(len(rec)); sp["x"] += list(rec[:, 0]); sp["z"] += list(rec[:, 1]); sp["y"] += list(rec[:, 2]); sp["w"] += list(rec[:, 3]); sp["g"] += list(gg)
+            print("  special", [a for a, b in KIND.items() if b == kd][0], "len", int(Rr - L), "half width %.1f" % rec[:, 3].mean(), "at", rec[len(rec) // 2, :2].astype(int), "y %.1f" % rec[:, 2].mean(), "min ground %.1f" % gg.min())
+    write_gz(OUT / "special.bin", pack_arrays({}, {k: (np.uint8 if k == "k" else np.uint16 if k == "n" else np.float32)(v) for k, v in sp.items()}))
     fb = [b for b in bents if b[2] - 4 > 0 and b[5] in (0, 1, 2, 3, 17)]
     write_gz(OUT / "far.bin", pack_arrays({"tiles": have}, dict(k=np.uint8(F["k"]), f=np.uint8(F["f"]), n=np.uint16(F["n"]), x=np.float32(F["x"]), z=np.float32(F["z"]), y=np.int16(F["y"]), a=np.int16(F["a"]), l=np.uint8(np.clip(F["l"], 0, 255)), r=np.uint8(np.clip(F["r"], 0, 255)), g=np.int16(F["g"]),
         bx=np.float32([b[0] for b in fb]), bz=np.float32([b[1] for b in fb]), by=np.int16([b[2] * 100 for b in fb]), bw=np.uint8([min(b[3] * 5, 255) for b in fb]), ba=np.int16([b[4] / math.pi * 32767 for b in fb]), bk=np.uint8([b[5] for b in fb]))))

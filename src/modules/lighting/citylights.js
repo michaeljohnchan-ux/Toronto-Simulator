@@ -13,7 +13,7 @@ export class CityLights {
         void main(){ float c=mod(kind,4.),I=floor(kind/4.)*.1; vec4 mv=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; float d=length(mv.xyz),h=fract(sin(dot(position.xz,vec2(12.9898,78.233)))*43758.5453);
           vC=(c<.5?vec3(1.,.56,.24):c<1.5?vec3(1.,.80,.56):vec3(.92,.96,1.))*I*uFade*smoothstep(uNear.x,uNear.y,d)*(.6+.8*h);
           // brightness ~ 1/d^2 once below a pixel; the size is floored so nothing flickers, energy is kept
-          float s=uPx*760./d; float z=clamp(s,1.6,5.); vC*=min(9.,34.*s*s/(z*z))*tsFogT(cameraPosition,position); gl_PointSize=z; if(max(vC.r,vC.b)<.002) gl_Position=vec4(0.,0.,2.,0.); }`,
+          float s=uPx*760./d; float z=clamp(s,1.6,5.); vC*=min(9.,34.*s*s/(z*z))*tsFogT(cameraPosition,position); gl_PointSize=z; if(max(vC.r,vC.b)<.002) gl_Position=vec4(2.,2.,2.,1.); }`,
       fragmentShader: 'varying vec3 vC; void main(){ vec2 q=gl_PointCoord*2.-1.; float a=max(0.,1.-dot(q,q)); gl_FragColor=vec4(vC*a*a,0.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
     this.pts = new THREE.Points(g, mat); this.pts.name = 'cityLights'; this.pts.renderOrder = 1100; this.pts.matrixAutoUpdate = false; this.ctx.scene.add(this.pts); this.state = 2;
   }

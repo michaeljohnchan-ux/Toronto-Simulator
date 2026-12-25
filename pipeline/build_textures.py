@@ -202,7 +202,7 @@ PH = "Poly Haven photoscan"
 # ================================================================ surfaces
 @surface
 def brick_red():                                            # Don Valley pressed red, thin grey lime joints
-    s, k = walling("red_brick", 20, 6, lambda c, L, h: -hue(c, 0, 1) - .8 * h, (.228, .088, .053), (.215, .192, .16), contrast=.75, sat=.55, jitter=.12, r=(.86, .95), thr=(.25, 1.2), thin=5)
+    s, k = walling("red_brick", 20, 6, lambda c, L, h: -hue(c, 0, 1) - .8 * h, (.202, .094, .060), (.205, .185, .155), contrast=.7, sat=.42, jitter=.12, r=(.86, .95), thr=(.25, 1.2), thin=5)
     save("brick_red", s, 2, PH + ", re-laid on the 200 x 66.7 mm Ontario module", "red_brick", res=2048)
 @surface
 def brick_buff():                                           # Don Valley / Yorkville buff-yellow
@@ -219,11 +219,11 @@ def brick_painted():                                        # white-painted maso
     save("brick_painted", s, 2, PH + " (painted white), re-laid on the 200 x 66.7 mm module", "red_brick")
 @surface
 def asphalt():                                              # grey, salted, polished aggregate
-    s = scatter(flatten(scan("asphalt_pit_lane"), 10), 2048, .62, .14, 11); s = recolour(s, (.112, .110, .107), .85, .45); n = s.size
+    s = scatter(flatten(scan("asphalt_pit_lane"), 10), 2048, .62, .14, 11); s = recolour(s, (.078, .079, .081), .85, .25); n = s.size
     s.c *= (1 + .02 * noise(n, 14, 12, 3))[..., None]; save("asphalt", bump(rough(s, .9, .8), .9), 3, PH + ", re-synthesised", "asphalt_pit_lane", res=2048)
 @surface
 def asphalt_worn():                                         # old, bleached, hairline cracks
-    s = flatten(scatter(flatten(scan("asphalt_04"), 24), 1024, .5, .2, 13), 16); s = recolour(s, (.165, .162, .156), 1.15, .4); n = s.size
+    s = flatten(scatter(flatten(scan("asphalt_04"), 24), 1024, .5, .2, 13), 16); s = recolour(s, (.122, .122, .122), 1.0, .25); n = s.size
     d, own = voronoi(n, 5, 14, 9.); gate = smooth(-.2, .5, noise(n, 4, 15, 2)); k = np.exp(-(d / 1.3) ** 2) * gate; d2, _ = voronoi(n, 17, 16, 5.); k = np.maximum(k, .75 * np.exp(-(d2 / .9) ** 2) * smooth(.75, 1.4, noise(n, 3, 17, 2)))
     s.c *= (1 - .45 * k)[..., None] * (1 + .02 * noise(n, 14, 18, 3))[..., None]; s.n = addn(s.n, h2n(-3.5 * blur(k, .8), 2.9)); s.ao = s.ao * (1 - .5 * k); save("asphalt_worn", rough(s, .92, .8), 3, PH + ", re-synthesised with a crack network", "asphalt_04")
 def voronoi(n, cells, seed, wob=0.):
@@ -235,7 +235,7 @@ def voronoi(n, cells, seed, wob=0.):
 def broom(n=2048):
     """broom-finished flatwork: brush strokes run along x (across the walking direction, which is v)"""
     s = scatter(flatten(scan("brushed_concrete_03"), 10), n, .55, .2, 21); g = scatter(flatten(scan("granular_concrete"), 10), n, .42, .16, 22); s = recolour(s, (1, 1, 1), .38, .15); g = recolour(g, (1, 1, 1), .55, .3)
-    s.c = s.c * g.c; s.n = addn(bump(s, .8).n, g.n, .5); s.ao = np.minimum(s.ao, g.ao); return recolour(s, (.335, .322, .298), 1, 1)
+    s.c = s.c * g.c; s.n = addn(bump(s, .8).n, g.n, .5); s.ao = np.minimum(s.ao, g.ao); return recolour(s, (.372, .360, .335), 1, 1)
 @surface
 def sidewalk():
     s = broom(); n = s.size; s.c *= (1 + .015 * noise(n, 14, 23, 3))[..., None]; save("sidewalk", rough(s, .9, .8), 3, PH + "s combined, re-synthesised; no joints (see sidewalk_slabs)", "brushed_concrete_03+granular_concrete", res=2048)
@@ -257,16 +257,16 @@ def limestone():                                            # Queenston / Indian
     s = flatten(scan("sandstone_blocks_08"), 4, .75); s = recolour(s, (.475, .44, .365), .9, .55); save("limestone", rough(s, .8), 3, PH, "sandstone_blocks_08")
 @surface
 def sandstone():                                            # Credit Valley brownstone, rock-faced coursed ashlar
-    s = flatten(scan("sandstone_blocks_05"), 4, .7); s = recolour(s, (.235, .118, .078), .85, .45); save("sandstone", rough(s, .88), 2.4, PH + " (recoloured)", "sandstone_blocks_05")
+    s = flatten(scan("sandstone_blocks_05"), 4, .7); s = recolour(s, (.205, .115, .082), .85, .4); save("sandstone", rough(s, .88), 2.4, PH + " (recoloured)", "sandstone_blocks_05")
 @surface
 def roof_gravel():                                          # built-up roof, pea gravel in bitumen
     s = scatter(flatten(scan("gravel_embedded_concrete"), 10), 1024, .36, .16, 41); s = recolour(s, (.27, .255, .23), .95, .6); s.c *= (1 + .03 * noise(1024, 13, 42, 3))[..., None]; save("roof_gravel", bump(rough(s, .95, .6), 1.2), 3, PH + ", re-synthesised", "gravel_embedded_concrete")
 @surface
 def pavers():                                               # 200 x 100 concrete unit pavers, running bond
-    s = flatten(scan("pavement_03"), 4, .8); s = recolour(s, (.255, .222, .19), .9, .6); save("pavers", rough(s, .88), 2, PH, "pavement_03")
+    s = flatten(scan("pavement_03"), 16, .75); s = recolour(s, (.255, .228, .198), .8, .5); save("pavers", rough(s, .88), 2, PH, "pavement_03")
 @surface
 def granite_dark():                                         # polished black-grey granite cladding, 1500 x 750 panels
-    n = 1024; mm = 3000 / n; s = scatter(flatten(scan("granite_tile_03"), 10), n, .30, .16, 51); s.n[..., :2] *= 0; s = recolour(s, (.042, .041, .043), .9, .35); y, x = np.mgrid[0:n, 0:n].astype(np.float32) * mm; e = lambda v, p: np.minimum(v % p, p - v % p); d = np.minimum(e(x, 1500), e(y, 750)); j = 1 - smooth(2, 5, d); t = np.random.default_rng(6).normal(0, .07, (4, 2))[(y // 750).astype(int), (x // 1500).astype(int)]
+    n = 1024; mm = 3000 / n; s = scatter(unseam(flatten(scan("granite_tile_03"), 10).map(lambda a: a[130:770, 720:1360].copy()), .12), n, .45, .16, 51); s.n[..., :2] *= 0; s = recolour(s, (.042, .041, .043), .9, .35); y, x = np.mgrid[0:n, 0:n].astype(np.float32) * mm; e = lambda v, p: np.minimum(v % p, p - v % p); d = np.minimum(e(x, 1500), e(y, 750)); j = 1 - smooth(2, 5, d); t = np.random.default_rng(6).normal(0, .02, (4, 2))[(y // 750).astype(int), (x // 1500).astype(int)]
     s.c *= ((1 + t) * (1 - .6 * j))[..., None]; s.n = h2n(-3 * j, mm); s.ao = 1 - .4 * j; s.r = np.clip(.17 + .5 * j + .03 * noise(n, 5, 52, 4), .05, 1); s.m *= 0; save("granite_dark", s, 3, PH + " as polished 1500 x 750 mm panels", "granite_tile_03")
 
 # ---------------------------------------------------------------- stochastic ground, straight from scans
@@ -284,10 +284,9 @@ _reg("gravel", stoch, "gravel_floor_02", 2, (.25, .235, .21), .42, 69, .94, nk=1
 _reg("ballast", stoch, "gravel_floor_02", 2, (.155, .147, .138), 1.15, 71, .93, cell=.3, contrast=1.1)
 _reg("sand", stoch, "coast_sand_01", 3, (.36, .285, .19), .6, 73, .95, contrast=.75)
 _reg("forest_floor", stoch, "leaves_forest_ground", 3, (.105, .070, .040), .6, 75, .92, cell=.25, contrast=.85, sat=.6)
-_reg("snow", stoch, "snow_02", 4, (.83, .86, .90), .7, 77, .75, cell=.3, contrast=.12, sat=.1, mott=.012, nk=.8)
 _reg("stucco", stoch, "plastered_wall", 3, (.52, .46, .375), .55, 79, .93, mott=.03)
 _reg("rock", plain, "rock_face_03", 4, (.205, .19, .168), .9, sat=.35)
-_reg("bark", plain, "bark_brown_01", 1, (.115, .088, .064), .94, sat=.3, fl=6, k=.95, nk=1.1)
+_reg("bark", plain, "bark_willow_02", 1, (.115, .088, .064), .94, sat=.3, fl=6, k=.95, nk=1.1)
 _reg("cobble", plain, "cobblestone_floor_08", 2, (.20, .188, .17), .82, sat=.5)
 _reg("granite_pavers", plain, "granite_tile_03", 2, (.27, .262, .252), .62, contrast=.8, sat=.3)
 _reg("wood_planks", plain, "wooden_planks", 2, (.27, .175, .105), .74)
@@ -295,11 +294,10 @@ _reg("wood_dark", plain, "dark_wooden_planks", 2, (.070, .043, .027), .6)
 _reg("roof_tar", plain, "bitumen", 4, (.050, .049, .048), .88, sat=.2)
 _reg("interlock", plain, "herringbone_pavement_03", 2, (.215, .152, .118), .88, contrast=.8)
 _reg("brick_paving", plain, "double_brick_floor", 2, (.19, .078, .052), .84, contrast=.9)
-_reg("concrete_stained", plain, "dirty_concrete", 3, (.30, .29, .27), .86, k=.5)
-_reg("roof_slate", plain, "roof_slates_03", 3, (.105, .112, .118), .72)
+_reg("roof_slate", plain, "grey_roof_tiles_02", 2, (.105, .112, .118), .72, sat=.2)
 _reg("siding_wood", plain, "dark_planks", 2, (.46, .45, .42), .66, contrast=.45, sat=.2, note=PH + " (painted off-white: tint it)")
 _reg("metal_corrugated", plain, "corrugated_iron_03", 2, (.42, .435, .44), .45, contrast=.7, sat=.3, metal=.7)
-_reg("metal_painted", plain, "green_metal_rust", 2, (.52, .52, .51), .45, contrast=.3, sat=.06, note=PH + " (neutral paint: tint it)")
+_reg("metal_painted", plain, "green_metal_rust", 2, (.52, .52, .51), .45, contrast=.12, sat=.05, note=PH + " (neutral paint: tint it)")
 _reg("leaves_autumn", plain, "forest_floor", 2, (.19, .115, .048), .85, sat=.9, k=.6)
 SY = "Generated: "
 def grid(n, metres): mm = metres * 1000 / n; y, x = np.mgrid[0:n, 0:n].astype(np.float32) * mm; return y, x, mm
@@ -308,7 +306,7 @@ edge = lambda v, p: np.minimum(v % p, p - v % p)
 def roof_shingles():                                        # laminated asphalt shingles, 143 mm exposure, courses run along x, up-slope = up
     n = 1024; y, x, mm = grid(n, 2); g = np.random.default_rng(81); E = 2000 / 14; row = (y // E).astype(int); f = E - y % E; tone = np.zeros((n, n), np.float32); hh = tone.copy(); xs = x[0]
     for r in range(14):
-        w = g.uniform(90, 230, 40); c = np.cumsum(w); c = c[: np.searchsorted(c, 2000 - 60)]; c = c * 2000 / c[-1]; o = g.uniform(0, 2000); k = np.searchsorted(c, (xs + o) % 2000) % len(c); lam = (np.arange(len(c)) + r) % 2; tn = g.normal(0, .17, len(c)) - .10 * lam; m = slice(int(np.ceil(r * E / mm)), int(np.ceil((r + 1) * E / mm))); tone[m] = tn[k]; hh[m] = 2.6 * lam[k]
+        w = g.uniform(90, 230, 40); c = np.cumsum(w); c = c[: np.searchsorted(c, 2000 - 60)]; c = c * 2000 / c[-1]; o = g.uniform(0, 2000); k = np.searchsorted(c, (xs + o) % 2000) % len(c); lam = (np.arange(len(c)) + r) % 2; tn = g.normal(0, .06, len(c)) - .07 * lam; m = slice(int(np.ceil(r * E / mm)), int(np.ceil((r + 1) * E / mm))); tone[m] = tn[k]; hh[m] = 2.6 * lam[k]
     s = scatter(flatten(scan("gravel_stones"), 10), n, .16, .2, 82); s = recolour(s, (1, 1, 1), .8, .25); d = y % E; lap = np.exp(-d / 5.5); s.c = s.c * np.exp(tone)[..., None] * (1 - .62 * lap)[..., None] * (1 + .06 * noise(n, 5, 83, 4))[..., None]; H = blur(hh + 5 * (d / E), .7); s.n = addn(bump(s, .7).n, h2n(H, mm), .8); s.ao = 1 - .5 * lap; s.m *= 0
     save("roof_shingles", rough(recolour(s, (.078, .074, .070), 1, 1), .94, .5), 2, SY + "laminated asphalt shingles, scan granules", "gravel_stones")
 @surface
@@ -321,12 +319,12 @@ def metal_brushed():
 @surface
 def roof_copper():                                          # verdigris, standing seams every 500 mm running up-slope
     n = 1024; y, x, mm = grid(n, 3); d = edge(x, 500); p = noise(n, (30, 5), 92, 5, .6); q = noise(n, 9, 93, 6, .6); t = smooth(.7, 2.4, p * .7 + q * .6); v = smooth(-1.5, 2, q)
-    c = np.float32([.135, .32, .245]) * (1 - v[..., None]) + np.float32([.235, .435, .345]) * v[..., None]; c = c * (1 - .7 * t[..., None]) + .7 * t[..., None] * np.float32([.10, .085, .055]); xs = edge(y + 750 * ((x // 500) % 2), 1500); j = 1 - smooth(1.5, 4, xs); sh = np.exp(-np.maximum(0, d - 12) / 14) * (d > 12)
+    c = np.float32([.135, .32, .245]) * (1 - v[..., None]) + np.float32([.235, .435, .345]) * v[..., None]; t = t * .22; c = c * (1 - t[..., None]) + t[..., None] * np.float32([.10, .085, .055]); xs = edge(y + 750 * ((x // 500) % 2), 1500); j = 1 - smooth(1.5, 4, xs); sh = np.exp(-np.maximum(0, d - 12) / 14) * (d > 12)
     s = flat(n, (1, 1, 1), .72, .12); s.c = c * ((1 + .05 * white(n, 1, 94)) * (1 - .3 * sh) * (1 - .4 * j))[..., None]; s.n = h2n(25 * blur(1 - smooth(8, 14, d), 1) - 1.5 * j + .5 * noise(n, 7, 95, 3), mm); s.ao = 1 - .4 * sh; s.r = np.clip(s.r + .06 * q, 0, 1); save("roof_copper", s, 3, SY + "standing-seam copper with verdigris")
 @surface
 def marble():                                               # white, grey-veined, 1500 x 1000 slabs, honed
     n = 1024; y, x, mm = grid(n, 3); s = flat(n, (.72, .71, .685), .24); px, py = (x // 1500).astype(int), (y // 1000).astype(int); v = np.zeros((n, n), np.float32)
-    for sd, ce, a, w in ((96, (3, 5), .32, .07), (97, (6, 9), .16, .05), (98, (12, 14), .08, .06)):
+    for sd, ce, a, w in ((96, (3, 5), .10, .09), (97, (6, 9), .07, .07), (98, (12, 14), .05, .06)):
         f = noise(n, ce, sd, 5, .55); q = a * np.exp(-np.abs(f) / w) * smooth(-.6, 1.4, noise(n, 5, sd + 50, 2)); o = np.zeros_like(v)
         for i in range(2):
             for k in range(3): m = (px == i) & (py == k); o[m] = np.roll(q, ((k * 2 + i) * 331, (i + k * 3) * 217), (0, 1))[m]
@@ -349,9 +347,16 @@ def terrazzo():
 def siding_vinyl():                                         # double-4 lap siding, 100 mm exposure, neutral: tint it
     n = 1024; y, x, mm = grid(n, 2); d = 100 - y % 100; s = flat(n, (.62, .615, .59), .5); f = y % 100; lap = np.exp(-f / 4); gr = noise(n, (8, 200), 105, 3); s.c *= ((1 - .5 * lap) * (1 + .012 * gr))[..., None]; s.n = h2n(blur(9 * f / 100, .8) + .05 * gr, mm); s.ao = 1 - .5 * lap; save("siding_vinyl", s, 2, SY + "lap siding, 100 mm exposure (tint it)")
 @surface
+def concrete_stained():                                     # road-salt bloom over damp-dark concrete (splash zones, garages, underpasses)
+    n = 1024; s = scatter(flatten(scan("granular_concrete"), 10), n, .42, .16, 113); s = recolour(s, (.285, .275, .255), .7, .3); f = noise(n, 11, 114, 6, .62); w = (.5 * smooth(.5, 2.2, f) * np.clip(.7 + .3 * white(n, 1.2, 115), 0, 1))[..., None]; dk = smooth(.4, 2.2, noise(n, 13, 116, 5, .6))[..., None]
+    s.c = s.c * (1 - .16 * dk) * (1 - w) + w * np.float32([.56, .55, .53]); s.m *= 0; save("concrete_stained", rough(s, .88), 3, PH + " with generated salt bloom", "granular_concrete")
+@surface
+def snow():                                                 # settled snow: soft wind relief, crystal grain
+    n = 1024; mm = 4000 / n; g = white(n, .8, 120); s = flat(n, (.83, .86, .90), .75); s.c *= (1 + .012 * g + .008 * noise(n, 14, 121, 4))[..., None]; s.n = addn(h2n(2.2 * noise(n, 9, 122, 4, .42), mm), h2n(.35 * g, mm)); s.r = np.clip(s.r + .04 * g, 0, 1); save("snow", s, 4, SY + "settled snow")
+@surface
 def ice():
-    n = 1024; s = flat(n, (.50, .56, .60), .12); d, _ = voronoi(n, 5, 106, 25.); d2, _ = voronoi(n, 13, 107, 12.); k = .8 * np.exp(-d / 1.5) + .4 * np.exp(-d2 / 1.1) * smooth(0, 1.2, noise(n, 4, 108, 2)); f = smooth(.2, 2, noise(n, 6, 109, 5, .6)); w = np.clip(k + .5 * f, 0, 1)[..., None]
-    s.c = s.c * (1 - w) + w * np.float32([.78, .82, .86]); s.r = np.clip(s.r + .45 * f + .2 * k + .03 * noise(n, 9, 110, 4), 0, 1); s.n = h2n(1.5 * noise(n, 5, 111, 4) - 1.2 * blur(k, 1), 3000 / n); save("ice", s, 3, SY + "lake / rink ice with cracks and frost")
+    n = 1024; s = flat(n, (.50, .56, .60), .12); d, _ = voronoi(n, 5, 106, 25.); d2, _ = voronoi(n, 13, 107, 12.); k = .8 * np.exp(-d / 1.5) + .4 * np.exp(-d2 / 1.1) * smooth(0, 1.2, noise(n, 4, 108, 2)); f = smooth(.2, 2, noise(n, 6, 109, 5, .6)); w = np.clip(.8 * k + .14 * f, 0, 1)[..., None]
+    s.c = s.c * (1 - w) + w * np.float32([.78, .82, .86]); s.r = np.clip(s.r + .25 * f + .2 * k + .03 * noise(n, 9, 110, 4), 0, 1); s.n = h2n(1.5 * noise(n, 5, 111, 4) - 1.2 * blur(k, 1), 3000 / n); save("ice", s, 3, SY + "lake / rink ice with cracks and frost")
 @surface
 def chainlink():                                            # 50 mm galvanised mesh; alpha.png holds the cut-out
     n = 1024; y, x, mm = grid(n, .5); p = 500 / 7; h = np.zeros((n, n), np.float32); a = h.copy()

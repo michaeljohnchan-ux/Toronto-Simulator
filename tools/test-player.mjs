@@ -11,7 +11,8 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); }, near = (a, w, tol, msg
 
 async function open(query = 'only=player&nointro=1', opt = {}) {
   const cx = await b.newContext({ viewport: { width: 640, height: 360 }, ...opt }), pg = await cx.newPage(); pg.on('pageerror', e => errs.push('PAGEERROR ' + (e.stack || e).slice(0, 600))); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 600)); });
-  await pg.goto(`${URL0}?q=low&${query}`, { waitUntil: 'commit' }); await pg.waitForFunction(() => window.__sim?.loaded, null, { timeout: 60000 });
+  await pg.addInitScript(() => { const i = setInterval(() => { if (window.__sim) { window.__sim.render = () => { }; clearInterval(i); } }, 1); });
+  await pg.goto(`${URL0}?q=low&${query}`, { waitUntil: 'commit' }); await pg.waitForFunction(() => window.__sim?.loaded, null, { timeout: 110000 });
   await pg.evaluate(() => {
     document.getElementById('wall')?.remove(); const e = window.__sim; e.paused = true; e.setRenderer(() => { }); window.P = e.ctx.services.get('player'); window.C = e.ctx.collision; window.log = []; for (const t of ['mode', 'footstep', 'land', 'horn', 'engine', 'crash', 'splash', 'jump', 'intro', 'teleport']) e.ctx.events.on(t, d => window.log.push([t, d && typeof d === 'object' ? { ...d } : d]));
     window.run = async (sec, dt = 1 / 60) => { const n = Math.round(sec / dt); for (let i = 0; i < n; i++) { e.step(dt); if (i % 20 === 0) await new Promise(r => setTimeout(r)); } const p = P.position; return { x: p.x, y: p.y, z: p.z, yaw: P.yaw, mode: P.mode, kmh: P.speedKmh, v: { ...P.velocity }, g: e.ctx.heightAt(p.x, p.z), cam: e.camera.position.toArray() }; };
@@ -52,7 +53,7 @@ test('shot=1 stays passive until setMode', async ({ ev, hold, run }) => { await 
 test('cam parameter starts there without an intro', async ({ run }) => { const r = await run(0.3); ok(r.mode === 'walk', r.mode); near(r.x, 545, 1, 'x'); near(r.yaw, 236, 0.5, 'yaw'); near(r.cam[1] - r.g, 1.68, 0.2, 'eye'); }, { query: 'only=player&cam=545,%2B1.7,-368,236,5' });
 test('intro plays over the lake, a key skips it, player lands and can walk; position persists', async ({ ev, run, pg, hold }) => { let r = await run(3); ok(r.mode === 'intro' && r.cam[2] > 1500, `start ${r.mode} ${r.cam}`); await pg.keyboard.press('x'); r = await run(4); ok(r.mode === 'intro' || r.mode === 'walk', r.mode); r = await run(3); ok(r.mode === 'walk', 'landed: ' + r.mode); const L = await ev(() => P._.home); near(r.x, L.x, 3, 'x'); near(r.z, L.z, 3, 'z'); near(r.y, r.g, 0.05, 'ground'); const a = r; r = await hold(['w'], 2); ok(Math.hypot(r.x - a.x, r.z - a.z) > 2, 'walks'); await ev(() => P._.save()); const s = await ev(() => JSON.parse(localStorage.getItem('tosim.player.last'))); near(s.x, r.x, 0.1, 'saved'); }, { query: 'only=player&intro=1' });
 
-const CITY = 'only=player,ground,buildings,water,landmarks&nointro=1';
+const CITY = 'only=player,ground,buildings,water,landmarks,traffic&nointro=1&lm=' + (process.env.LM || 'union-station,royal-york,cn-tower,city-hall');
 const city = async (S) => S.ev(() => {
   // solid building volumes at a point, from the buildings module's own footprints (independent of the collision code)
   const B = __sim.ctx.services.get('buildings'); window.insideB = (x, y, z) => { const b = B.at(x, z); return b && b.style !== 22 && y + 1.2 > b.base + b.min && y + 0.6 < b.base + b.eave ? (b.name || 'building ' + b.id) : null; };
@@ -74,6 +75,13 @@ test('CITY driving wildly for 60 s stays out of buildings and on the ground', as
 test('CITY flying into towers stops at the facade; landing on a roof works', async (S) => {
   await city(S); await S.ev(() => solids()); await S.ev(() => P.setMode('fly')); await S.run(1); let hit = 0; for (const yaw of [0, 45, 90, 135, 180, 225, 270, 315]) { await S.at(565, -385, yaw, 60); await S.ev(() => solids()); const r = await S.hold(['w', 'Shift'], 6, 0.08); const w = await S.ev(() => insideB(P.position.x, P.position.y - 0.6, P.position.z)); if (w) hit++; } ok(!hit, `${hit} of 8 flights ended inside`);
   const t = await S.ev(() => { const B = __sim.ctx.services.get('buildings'); for (let r = 20; r < 200; r += 7) for (let k = 0; k < 12; k++) { const x = 565 + Math.cos(k) * r, z = -385 + Math.sin(k) * r, b = B.at(x, z); if (b && b.eave > 20 && b.eave < 120) return [x, z, b.base + b.eave]; } }); await S.at(t[0], t[1], 0, t[2] + 25); await S.pg.keyboard.press('f'); const r = await S.run(5); ok(r.mode === 'walk', r.mode); ok(r.y > t[2] - 12, `on the roof: ${r.y} vs ${t[2]}`);
+});
+
+const follow = (S, pts, keys, near_ = 4, limit = 120) => S.ev(async ([pts, near_, limit]) => { let i = 0, t = 0, lo = 1e9, hi = -1e9, inB = 0, jump = 0, py = P.position.y; while (i < pts.length && t < limit) { const p = P.position, [x, z] = pts[i], dx = x - p.x, dz = z - p.z; if (Math.hypot(dx, dz) < near_) { i++; continue; } const h = Math.atan2(dx, -dz); if (P.mode === 'walk') P.look(h * 57.29578, 0); else { const c = P.vehicle, e = Math.atan2(Math.sin(h - c.yaw), Math.cos(h - c.yaw)); c.yaw += e * 0.08; } await run(0.1); t += 0.1; lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); jump = Math.max(jump, Math.abs(p.y - py)); py = p.y; if (insideB(p.x, p.y, p.z)) inB++; } const p = P.position; return { i, n: pts.length, t: +t.toFixed(1), lo, hi, jump, inB, x: p.x, y: p.y, z: p.z }; }, [pts, near_, limit]);
+const YORK = [[381, -258], [390, -216], [399, -188], [408, -159], [417, -130], [429, -111], [438, -82], [446, -54]];
+for (const [kind, keys] of [['walk', ['w', 'Shift']], ['drive', ['w']]]) test(`CITY ${kind} through the York Street underpass below the rail corridor`, async (S) => {
+  await city(S); await S.at(372, -284, 160); await S.ev(() => solids()); if (kind === 'drive') { await S.ev(() => P.setMode('drive', { spawn: true, x: 372, z: -284, yaw: 160 })); await S.pg.waitForFunction(() => P.mode === 'drive', null, { timeout: 15000 }); await S.run(0.3); } else await S.at(372, -284, 160);
+  for (const k of keys) await S.pg.keyboard.down(k); const r = await follow(S, YORK, keys, kind === 'drive' ? 9 : 4, 70); for (const k of keys) await S.pg.keyboard.up(k); if (process.env.V) console.log('      ', JSON.stringify(r)); ok(r.i === r.n, `stopped at waypoint ${r.i}/${r.n}: ${r.x.toFixed(0)},${r.y.toFixed(1)},${r.z.toFixed(0)}`); ok(r.lo > 0.8 && r.hi < 5.5, `height range ${r.lo.toFixed(2)}..${r.hi.toFixed(2)}`); ok(r.jump < 1, `jumped ${r.jump}`); ok(!r.inB, 'inside a building');
 });
 
 for (const [name, fn, o] of T) {

@@ -48,7 +48,7 @@ export default async function create(ctx) {
   const lightDir = V(0, 1, 0), sunDirV = env.sunDir;
   const U = { ...pub, uMie: { value: atm.mie }, uTrans: { value: atm.trans.texture }, uSkyView: { value: atm.view.texture }, uLightDir: { value: lightDir }, uDomeA: { value: null }, uDomeB: { value: null }, uCirrus: { value: tex.cirrus }, uMoonTex: { value: tex.moon },
     uDomeAP: { value: V4() }, uDomeBP: { value: V4() }, uDomeAM: { value: V4() }, uDomeBM: { value: V4() }, uDomeRes: { value: new THREE.Vector2(dome.w, dome.h) }, uDomeMix: { value: 1 }, uCloudSun: { value: V() }, uCloudAmb: { value: V() }, uGround: { value: V() }, uGlow: { value: V() }, uGlowZ: { value: V() }, uDiscSun: { value: V() },
-    uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uCir: { value: V4() }, uFlash: { value: V4() }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uCamPos: { value: camera.position } };
+    uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uCir: { value: V4() }, uFlash: { value: V4() }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uDuskK: { value: 0 }, uCamPos: { value: camera.position } };
 
   // ---- screen pass: far-plane triangle, after all opaque geometry ----
   const VS = 'out vec3 vDir; uniform mat4 uInvP; uniform mat3 uCamM; void main(){ vec4 p=uInvP*vec4(position.xy,1.,1.); vDir=uCamM*(p.xyz/p.w); \n#ifdef USE_REVERSED_DEPTH_BUFFER\ngl_Position=vec4(position.xy,0.,1.);\n#else\ngl_Position=vec4(position.xy,1.,1.);\n#endif\n }';
@@ -126,9 +126,9 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     // city glow: LED white with leftover sodium, brighter with haze
     const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.7, 0.46).multiplyScalar(0.036 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0125 * n); U.uNightK.value = n;
     // cloud lighting
-    const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs);
+    const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs * (useSun ? lerp(0.62, 0.85, smoothstep(20, 2, alt)) : 1));
     const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.7 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
-    U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(1.0, 0, c.over)).addScaledVector(deck, lerp(0.55, 1.35, c.over)); U.uOver.value = c.over;
+    const dusk = smoothstep(4, -4, alt); U.uDuskK.value = 0.3 * smoothstep(2.5, -2, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.34, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.22, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
     // fog / haze
     for (let i = 0; i < 4; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * 1.06); }
     if (c.over > 0.3 && c.key > 0.03) { const w = c.key * 5; pub.uFogCol2.value.addScaledVector(S.deck, w * c.over); }

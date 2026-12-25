@@ -32,7 +32,7 @@ export class Car {
     const P = this.P, env = P.ctx.env, vf = this.vf, av = Math.abs(vf); let thr = I ? I.throttle : 0, brk = I ? I.brake : 1;
     if (I) { if (this.rev) { if (vf > -0.5 && thr > 0.05) this.rev = false; else { const t = thr; thr = brk; brk = t; } } else if (brk > 0.05 && vf < 0.6 && thr < 0.05) { this.rev = true; thr = brk; brk = 0; } }
     this.thr += (thr - this.thr) * (1 - Math.exp(-9 * dt)); this.brk += (brk - this.brk) * (1 - Math.exp(-14 * dt)); this.hand = I ? I.hand : true;
-    const surf = P.surfaceAt(this.x, this.z, this.kind, this.ref), loose = surf === 'grass' || surf === 'dirt' || surf === 'sand' || surf === 'gravel'; this.surface = surf;
+    const surf = P.surfaceAt(this.x, this.z, this.kind, this.ref), loose = surf === 'grass' || surf === 'dirt' || surf === 'sand' || surf === 'gravel' || surf === 'garden' || surf === 'woods' || surf === 'pitch' || surf === 'ballast'; this.surface = surf;
     this.mu = lerp(lerp(1.06, 0.74, clamp(env.wet)), 0.36, clamp(env.snow * 1.15)) * (loose ? 0.72 : 1); this.roll = loose ? 0.055 : lerp(0.013, 0.03, clamp(env.snow));
     const lim = Math.min(0.62, Math.atan(this.L * this.mu * G * 1.25 / Math.max(16, vf * vf)) + 0.012), beta = av > 4 ? clamp(this.slip, -0.5, 0.5) : 0, want = (I ? I.steer : 0) * lim + (vf > 0 ? beta * 0.55 : 0), rate = (1.5 + 3 / (1 + av * 0.12)) * dt;   // + light countersteer help
     this.steer += clamp(want - this.steer, -rate, rate);

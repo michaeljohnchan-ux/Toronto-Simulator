@@ -147,6 +147,10 @@ export class Tower {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const A = P(i, j), B = P(i + 1, j), C = P(i + 1, j + 1), D = P(i, j + 1); if ((i + j + phase) % 2) { T3(A, B, D); T3(B, C, D); } else { T3(A, B, C); T3(A, C, D); } }
     return this;
   }
+  /** podium: shopfront storey, upper wall, parapet roof, two bands */
+  podium(P, h, { up, c = 0xb9bcbb, layer = 'metal_panel', gf = 5.5, shop } = {}) { this.wall(shop || S.shop({ fh: gf, bay: 5.6 }), P, 0, gf, { skirt: true }).wall(up || S.curtain({ fh: 4.4, bay: 1.6, gl: 'grey' }), P, gf, h).roof(P, h, { style: S.plain(c, layer) }).bands(c, P, [gf - 0.3, h - 0.3], 0.6, 0.35, layer); return this; }
+  /** plain condominium shaft: window wall behind wrap-round balconies, louvred plant floors on top. o: y0, h, d (balcony depth), wall, plus balconies() options */
+  shaft(P, o) { const fh = o.fh || 2.95, top = o.top ?? 7, n = Math.floor((o.h - top - o.y0) / fh), core = o.d ? inset(P, o.d) : P, y1 = o.y0 + n * fh; if (!this.far || !o.d) this.wall(o.wall || S.condo({ fh }), core, o.y0, y1); if (o.d) this.balconies(o.ring || P, core, { ...o, wall: o.farWall, y0: o.y0 + fh, fh, n: n - 1 }); else this.cap(P, y1); this.wall(o.mech || S.louvre({ rgb: o.mc ?? 0x9ba0a2, fh: top / 2 }), inset(P, o.mi ?? 2.5), y1, o.h, { cap: {} }); let u = 0, v = 0; for (const p of P) { u += p[0] / P.length; v += p[1] / P.length; } this.lamp(u, v, o.h); return this; }
   tris() { return [this.G.ni / 3, this.A.ni / 3]; }
 }
 
@@ -162,5 +166,5 @@ function mesh(g, mat, rot, cast) {
 export function tower(d) {
   const rot = d.rot ?? GRID_ROT, a = rot * D2R, c = Math.cos(a), s = Math.sin(a), W = (r) => r.map(([u, v]) => [d.x + u * c - v * s, d.z + u * s + v * c]), rings = typeof d.foot[0][0] === 'number' ? [d.foot] : d.foot, g = d.g ?? 5;
   const build = (lod) => (lib, ctx) => { const T = new Tower(lod, d.seed ?? (d.id.length * 31 + d.id.charCodeAt(0)) % 97); d.make(T, lib, ctx); const G = new THREE.Group(), M = mats(ctx); G.name = d.id; if (T.G.ni) G.add(mesh(T.G, M.op, rot, true)); if (T.A.ni && !lod) { const m = mesh(T.A, M.gd, rot, false); m.renderOrder = 2; G.add(m); } if (d.extra) { const h = new THREE.Group(); h.rotation.y = -a; G.add(h); d.extra(lib, ctx, h, lod > 0); } if (ctx.params?.has('lmdebug')) console.warn(`${d.id} lod${lod} opaque ${T.tris()[0]} guard ${T.tris()[1]}`); return G; };
-  return { id: d.id, name: d.name, x: d.x, z: d.z, near: d.near ?? 480, far: 40000, hide: { building: rings.map(W), tree: rings.map(W), sign: rings.map(W), ...(d.hide || {}) }, info: d.info, solids: (d.solid || rings.map(r => [r, 20])).map(([r, h, h0]) => ({ poly: W(r), y0: h0 != null ? g + h0 : -5, y1: g + h })), floors: d.floors?.map(([r, y]) => ({ poly: W(r), y: g + y })), build: build(0), buildFar: build(1), W, _make: d.make };
+  return { id: d.id, name: d.name, x: d.x, z: d.z, ...(d.y != null ? { y: d.y } : {}), near: d.near ?? 480, far: 40000, hide: { building: rings.map(W), tree: rings.map(W), sign: rings.map(W), ...(d.hide || {}) }, info: d.info, solids: (d.solid || rings.map(r => [r, 20])).map(([r, h, h0]) => ({ poly: W(r), y0: h0 != null ? g + h0 : -5, y1: g + h })), floors: d.floors?.map(([r, y]) => ({ poly: W(r), y: g + y })), build: build(0), buildFar: build(1), W, _make: d.make };
 }

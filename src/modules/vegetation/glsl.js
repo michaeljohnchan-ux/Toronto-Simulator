@@ -7,7 +7,7 @@ varying vec2 vFade; flat varying vec4 vPh; flat varying vec3 vSum; flat varying 
 vec3 vegP, vegN;
 float vHash(float x){ return fract(sin(x*127.1)*43758.5453); }
 void vegTint(int tx,float seed){ vec4 p=uPh[tx]; float k=vHash(seed*7.3)-.5; p.y=clamp(p.y+k*.55*step(.02,p.y),0.,1.3); p.z=clamp(p.z+k*.45*step(.02,p.z)*step(p.z,.98),0.,1.); vPh=p;
-  float a=vHash(seed*3.1),b=vHash(seed*5.7),c=vHash(seed*9.1); vec3 v=vec3(1.+(a-.5)*.30,1.+(b-.5)*.16,1.+(a-.5)*-.22)*(.86+.30*c); vSum=uSum[tx]*v; vAutA=mix(uAutA[tx],uAutB[tx],b*.55); vAutB=mix(uAutB[tx],uAutA[tx],c*.45); vBarkC=uBarkC[tx]*(.8+.4*a); vBloom=uBloom[tx]*(.92+.12*c); }
+  float a=vHash(seed*3.1),b=vHash(seed*5.7),c=vHash(seed*9.1); vec3 v=vec3(1.+(a-.5)*.20,1.+(b-.5)*.12,1.+(a-.5)*-.18)*(.86+.30*c); vSum=uSum[tx]*v; vAutA=mix(uAutA[tx],uAutB[tx],b*.55); vAutB=mix(uAutB[tx],uAutA[tx],c*.45); vBarkC=uBarkC[tx]*(.8+.4*a); vBloom=uBloom[tx]*(.92+.12*c); }
 `;
 export const MESH_VERT = COMMON + /* glsl */`
 attribute vec4 aCen; attribute vec4 aMisc; varying vec2 vU;
@@ -52,9 +52,9 @@ void vegFrag(inout vec4 col,vec3 vp){
   if(vLeafV.x<100.){
     float cell=floor(vLeafV.x+.5); if(vPh.w>.01&&vLeafV.y<vPh.w*1.1) cell=14.; vec2 uv=(vec2(mod(cell,4.),3.-floor(cell/4.))+clamp(vU,.004,.996))*.25; dx*=.25; dy*=.25; vec3 A=textureGrad(uLeafA,uv,dx,dy).rgb,B=textureGrad(uLeafB,uv,dx,dy).rgb; float mip=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))*4194304.)),gain=1.+min(mip,5.)*.28;
     float keep=step(vPh.z*1.01,fract(A.g*7.3+vLeafV.y*3.7)),up=cell>13.5&&cell<14.5?1.:smoothstep(0.,1.,vPh.x); float la=A.b*gain*keep*step(1.-up,fract(A.g*3.9+vLeafV.y)*.999+up*.001),tw=B.b*(gain+min(mip,5.)*.18);
-    vec3 fn=normalize(cross(px,py)); float edge=smoothstep(.04,.26,abs(dot(fn,normalize(vp)))); if(max(la,tw)*edge<.5) discard;
+    vec3 fc=cross(px,py); float fl=length(fc),edge=fl>1e-12?smoothstep(.04,.26,abs(dot(fc/fl,normalize(vp)))):0.; if(max(la,tw)*edge<.5) discard;
     vegAO=vLeafV.z; vec2 nt=B.rg*2.-1.;
-    if(la>=.45){ float lum=A.r*1.72; col.rgb=leafColor(lum,A.g,vLeafV.y); if(!gl_FrontFacing) col.rgb=mix(col.rgb,vec3(dot(col.rgb,vec3(.3,.6,.1)))*vec3(1.05,1.1,.95),.30); vegLeaf=1.; vegRough=.60; vegTrans=col.rgb*vec3(1.30,1.22,.42); if(vPh.w>.3&&cell==14.) vegTrans=col.rgb*.8; }
+    if(la>=.45){ float lum=A.r*1.72; col.rgb=leafColor(lum,A.g,vLeafV.y); if(!gl_FrontFacing) col.rgb=mix(col.rgb,vec3(dot(col.rgb,vec3(.3,.6,.1)))*vec3(1.05,1.1,.95),.30); vegLeaf=1.; vegRough=.60; vegTrans=col.rgb*vec3(1.06,1.12,.46); if(vPh.w>.3&&cell==14.) vegTrans=col.rgb*.8; }
     else { col.rgb=vBarkC*.62; nt=vec2(0.); vegRough=.95; vegAO=mix(.55,1.,vegAO); }
     vegNrm=vec3(nt,1.); float sn=uSnow*smoothstep(.15,.75,.5+.5*sin(A.g*40.+vLeafV.y*20.)*.6+vU.y*.3)*(vegLeaf>.5?.75:.55); col.rgb=mix(col.rgb,vec3(.86,.89,.94),sn);
   } else {
@@ -63,7 +63,7 @@ void vegFrag(inout vec4 col,vec3 vp){
   }
 }
 vec3 vegNormal(vec3 N,vec3 vp){
-  if(vegLeaf>.5||vLeafV.x<100.) return normalize(N*vegNrm.z+vec3(vegNrm.xy*.55,0.));
+  if(vegLeaf>.5||vLeafV.x<100.) { vec3 m=N*vegNrm.z+vec3(vegNrm.xy*.45,.02); return dot(m,m)>1e-5?normalize(m):vec3(0.,0.,1.); }
   vec3 q0=dFdx(vp),q1=dFdy(vp); vec2 s0=dFdx(vU),s1=dFdy(vU); vec3 a=cross(q1,N),b=cross(N,q0),T=a*s0.x+b*s1.x,B=a*s0.y+b*s1.y; float m=max(dot(T,T),dot(B,B)); return m<1e-14?N:normalize(N*vegNrm.z-(T*vegNrm.x+B*vegNrm.y)*inversesqrt(m));
 }
 `;
@@ -73,7 +73,7 @@ void tap(vec2 f,vec2 o,float w,inout vec4 A,inout vec4 B){ if(abs(f.x)>.985||abs
 void vegFrag(inout vec4 col,vec3 vp){
   float n=vIgn(gl_FragCoord.xy); if(n>=vFade.x||n<vFade.y) discard; vec4 A=vec4(0.),B=vec4(0.); tap(vF0,vO0,vW.x,A,B); tap(vF1,vO1,vW.y,A,B); tap(vF2,vO2,vW.z,A,B);
   if(A.a<.42-.07*vRot.z) discard; float ia=1./A.a; A.rgb*=ia; B*=ia; vec3 N=normalize(B.xyz*2.-1.+1e-4); vegNrm=vec3(vRot.x*N.x+vRot.y*N.z,N.y,-vRot.y*N.x+vRot.x*N.z); vegAO=clamp(B.w,0.,1.);
-  float lf=smoothstep(.25,.6,A.b); lf*=step(vPh.z*.9,fract(A.g*7.3+vLeafV.y*3.7)*.98+.02*step(vPh.z,.5)); vec3 leaf=leafColor(A.r*1.72,A.g,vLeafV.y); col.rgb=mix(vBarkC*.62,leaf,lf); vegLeaf=lf; vegRough=mix(.95,.68,lf); vegTrans=leaf*vec3(1.30,1.22,.42)*lf;
+  float lf=smoothstep(.25,.6,A.b); lf*=step(vPh.z*.9,fract(A.g*7.3+vLeafV.y*3.7)*.98+.02*step(vPh.z,.5)); vec3 leaf=leafColor(A.r*1.72,A.g,vLeafV.y); col.rgb=mix(vBarkC*.62,leaf,lf); vegLeaf=lf; vegRough=mix(.95,.68,lf); vegTrans=leaf*vec3(1.06,1.12,.46)*lf;
   float sn=uSnow*smoothstep(.1,.7,vegNrm.y+.25)*mix(.55,.72,lf); col.rgb=mix(col.rgb,vec3(.86,.89,.94),sn);
 }
 vec3 vegNormal(vec3 N,vec3 vp){ return normalize((viewMatrix*vec4(vegNrm,0.)).xyz); }
@@ -81,8 +81,8 @@ vec3 vegNormal(vec3 N,vec3 vp){ return normalize((viewMatrix*vec4(vegNrm,0.)).xy
 export const LIGHT = /* glsl */`
 void RE_Direct_Veg(const in IncidentLight directLight,const in vec3 geometryPosition,const in vec3 geometryNormal,const in vec3 geometryViewDir,const in vec3 geometryClearcoatNormal,const in PhysicalMaterial material,inout ReflectedLight reflectedLight){
   float nl=dot(geometryNormal,directLight.direction),occ=mix(.42,1.,vegAO); if(vegLeaf<.01){ vec3 e=directLight.color*saturate(nl)*occ; reflectedLight.directDiffuse+=e*BRDF_Lambert(material.diffuseColor); return; }
-  float wr=saturate((nl+.22)/1.22); vec3 e=directLight.color*wr*occ; reflectedLight.directDiffuse+=e*BRDF_Lambert(material.diffuseColor); reflectedLight.directSpecular+=e*BRDF_GGX(directLight.direction,geometryViewDir,geometryNormal,material)*.5*vegLeaf;
-  float back=saturate(.35-nl*.65),fwd=pow(saturate(-dot(geometryViewDir,directLight.direction)),5.); reflectedLight.directDiffuse+=directLight.color*occ*BRDF_Lambert(vegTrans)*(back*.62+fwd*1.1)*vegLeaf;
+  float wr=saturate((nl+.22)/1.22); vec3 e=directLight.color*wr*occ; reflectedLight.directDiffuse+=e*BRDF_Lambert(material.diffuseColor); vec3 H=directLight.direction+geometryViewDir; float nh=saturate(dot(geometryNormal,H/max(length(H),1e-3))); nh*=nh; nh*=nh; nh*=nh; reflectedLight.directSpecular+=e*nh*.035*vegLeaf;
+  float back=saturate(.35-nl*.65),fwd=pow(saturate(-dot(geometryViewDir,directLight.direction)),5.); reflectedLight.directDiffuse+=directLight.color*occ*BRDF_Lambert(vegTrans)*(back*.46+fwd*.8)*vegLeaf;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Veg
