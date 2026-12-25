@@ -18,7 +18,7 @@ export class Cascades {
     const S = this.size = Math.min(q.shadowMap, 4096), n = this.n = Math.max(1, Math.min(4, q.cascades)), cols = n > 1 ? 2 : 1, rows = Math.ceil(n / 2) || 1; this.tier = tier(q); this.map?.depthTexture?.dispose(); this.map?.dispose();
     const W = cols * S, H = rows * S, rev = this.r.state.buffers.depth.getReversed(); this.W = W; this.H = H;
     this.map = new THREE.WebGLRenderTarget(W, H, { format: THREE.RedFormat, type: THREE.UnsignedByteType, generateMipmaps: false }); const d = this.map.depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType);
-    d.format = THREE.DepthFormat; d.compareFunction = rev ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; d.name = 'sunShadowAtlas'; this.map.scissorTest = true; U.uTsShadow.value = d;
+    d.format = THREE.DepthFormat; d.compareFunction = rev ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; d.name = 'sunShadowAtlas'; this.map.scissorTest = true; U.uTsShadow.value = d; this.r.initRenderTarget(this.map); /* must exist with its compare mode even before the first shadow pass */
     this.casc = Array.from({ length: n }, (_, i) => {
       const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); cam.matrixAutoUpdate = false; const vp = new THREE.Vector4(i % 2, i >> 1, 1, 1);
       const sh = { camera: cam, map: this.map, mapPass: null, mapSize: new THREE.Vector2(S, S), autoUpdate: true, needsUpdate: true, matrix: new THREE.Matrix4(), _ext: new THREE.Vector2(cols, rows), getFrameExtents() { return this._ext; }, getViewportCount: () => 1, getViewport: () => vp, getCamera: () => cam, getFrustum: () => ALWAYS, updateMatrices() { }, isPointLightShadow: false };

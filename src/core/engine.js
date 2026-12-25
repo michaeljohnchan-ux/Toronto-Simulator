@@ -66,7 +66,7 @@ export class Engine {
   }
   step(dt) {
     const { ctx } = this; this.frame++; this.dt = dt; ctx.env.update(dt);
-    for (const [n, m] of this.sorted || []) if (m.update && !m.broken) { try { m.update(dt, ctx); } catch (e) { m.errs = (m.errs || 0) + 1; if (m.errs < 4) console.error(`module ${n} update:`, e); if (m.errs > 60) m.broken = true; } }
+    for (const [n, m] of this.sorted || []) if (m.update && !m.broken) { try { m.update(dt, ctx); } catch (e) { const r = this.renderer; r.setRenderTarget(null); r.autoClear = true; r.shadowMap.enabled = true; /* a crash mid-draw must not leave shared state broken */ m.errs = (m.errs || 0) + 1; if (m.errs < 4) console.error(`module ${n} update:`, e); if (m.errs > 60) m.broken = true; } }
     const p = this.camera.position; ctx.env.uniforms.uCamPos.value.copy(p);
     // depth precision: push the near plane out as the camera climbs
     const g = Math.max(0, p.y - ctx.heightAt(p.x, p.z)), near = this.nearOverride ?? util.clamp(g * 0.012, 0.12, 12); if (Math.abs(near - this.camera.near) > near * 0.05) { this.camera.near = near; this.camera.updateProjectionMatrix(); }

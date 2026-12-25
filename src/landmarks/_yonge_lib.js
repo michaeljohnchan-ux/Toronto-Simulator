@@ -143,7 +143,7 @@ function getScreenMat(ctx) {
   if (screenMat) return screenMat; const [L, P, K] = adAtlas(), m = screenMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.defines = { USE_UV: '' }; m.name = 'screens'; const U = { adL: { value: L }, adP: { value: P }, adK: { value: K }, uTime: ctx.env.uniforms.uTime, uNight: ctx.env.uniforms.uNight };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aScr; varying vec4 vScr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvScr=aScr;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    s.fragmentShader = s.fragmentShader.replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
 uniform sampler2D adL,adP,adK; uniform float uTime,uNight; varying vec4 vScr;
 float ah(float n){return fract(sin(n*91.7+vScr.z*17.3)*43758.5453);}
 vec3 ad(vec2 p,float n){ float asp=vScr.x/vScr.y,i=floor(ah(n)*7.999),kb=1.06+.05*sin(uTime*.23+n); p=(p-.5)/kb+.5; vec2 q=p,dx,dy; if(asp>=1.){ float r=asp/2.; q=(q-.5)*(r>1.?vec2(1.,1./r):vec2(r,1.))+.5; vec2 cell=vec2(mod(i,2.),floor(i/2.)),u=vec2((cell.x+q.x)*.5,1.-(cell.y+1.-q.y)*.25); return textureGrad(adL,u,dFdx(vUv)*vec2(.5,.25),dFdy(vUv)*vec2(.5,.25)).rgb; }
@@ -155,7 +155,7 @@ vec3 ad(vec2 p,float n){ float asp=vScr.x/vScr.y,i=floor(ah(n)*7.999),kb=1.06+.0
   m.customProgramCacheKey = () => 'yscreen'; return ctx.materials.register(m, { wet: false, snow: false, lights: false, shadows: false });
 }
 function screenMesh(ctx, d, list) {
-  const p = [], n = [], u = [], s = [], ix = []; list.forEach((q, i) => { q.seed = i * 1.37 + d.id.length; const k = p.length / 3, wn = [q.n[0] * C18 + q.n[2] * S18, q.n[1], -q.n[0] * S18 + q.n[2] * C18]; q.world = q.c.map(c => { const [x, z] = W(c[0], c[2]); return [x, c[1], z]; }); q.wn = wn;
+  const p = [], n = [], u = [], s = [], ix = []; list.forEach((q, i) => { q.seed = i * 1.37 + (d.id || '').length; const k = p.length / 3, wn = [q.n[0] * C18 + q.n[2] * S18, q.n[1], -q.n[0] * S18 + q.n[2] * C18]; q.world = q.c.map(c => { const [x, z] = W(c[0], c[2]); return [x, c[1], z]; }); q.wn = wn;
     q.world.forEach((c, j) => { p.push(c[0] - d.x, c[1], c[2] - d.z); n.push(...wn); u.push(j === 1 || j === 2 ? 1 : 0, j > 1 ? 1 : 0); s.push(q.w, q.h, q.seed, q.kind === 'ticker' ? 2 : q.kind === 'board' ? 1 : 0); }); q.first = ix.length; ix.push(k, k + 1, k + 2, k, k + 2, k + 3); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('aScr', new THREE.Float32BufferAttribute(s, 4)); g.setIndex(ix); const m = new THREE.Mesh(g, getScreenMat(ctx)); m.name = 'screens'; return m;
 }
