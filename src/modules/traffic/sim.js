@@ -17,7 +17,7 @@ export class Sim {
   // ---- population
   candidates(x, z) {
     if (this.cand && this.candV === this.net.version && Math.hypot(x - this.cx, z - this.cz) < 50 && this.candR === this.R && Math.abs(this.candT - this.ctx.env.time) < 0.25) return; this.cx = x; this.cz = z; this.candV = this.net.version; this.candR = this.R; this.candT = this.ctx.env.time;
-    const d = demand(this.ctx.env.time), L = [], W = []; let w = 0; this.net.edgesNear(x, z, this.R, (e) => { if (e.L < 8) return; const m = (e.n >> 1) * 3, q = Math.hypot(e.p[m] - x, e.p[m + 1] - z) - e.L / 2; if (q > this.R) return; const D = DENS[e.cls], k = (D[0] * d.night + D[1] * d.day + D[2] * d.rush) * (e.fl & 4 ? 0.6 : 1); if (!k) return; for (let s = 0; s < 2; s++) for (let i = 0; i < (s ? e.lb : e.lf); i++) { const l = this.net.lane(e, s, i); if (l.L < 6) continue; const f = q > this.R * 0.6 ? 0.8 : 1; w += k * l.L / 1000 * f * (i === l.n - 1 && l.n > 1 && e.cls > 1 ? 0.75 : 1); L.push(l); W.push(w); } });
+    const d = demand(this.ctx.env.time), L = [], W = []; let w = 0; this.net.edgesNear(x, z, this.R, (e) => { if (e.L < 8) return; const m = (e.n >> 1) * 3, q = Math.hypot(e.p[m] - x, e.p[m + 1] - z) - e.L / 2; if (q > this.R) return; const D = DENS[e.cls], k = (D[0] * d.night + D[1] * d.day + D[2] * d.rush) * (e.fl & 4 ? 0.6 : 1); if (!k) return; for (let s = 0; s < 2; s++) if (!this.net.trap?.has(e.gid * 2 + s)) for (let i = 0; i < (s ? e.lb : e.lf); i++) { const l = this.net.lane(e, s, i); if (l.L < 6) continue; const f = q > this.R * 0.6 ? 0.8 : 1; w += k * l.L / 1000 * f * (i === l.n - 1 && l.n > 1 && e.cls > 1 ? 0.75 : 1); L.push(l); W.push(w); } });
     this.cand = L; this.W = W; this.want = Math.min(this.max, Math.round(w));
   }
   spawnAt(l, s, type, color) {
@@ -40,7 +40,7 @@ export class Sim {
   gate(c, l, q) {
     const net = this.net, B = q.B, K = net.conflicts(q); if (q.free) return true;      // a plain joint, not a junction
     const last = B.cars[B.cars.length - 1]; if (last && last !== c && last.v < 2.5 && last.s - last.len / 2 < Math.max(c.len, q.sb) + 1.5) return false;      // do not block the box
-    const stub = B.L < c.len + 5 || (B.ctl === 4 && !B.stop && B.L < 30); if (!stub && !this.room(c, q, B)) return false;
+    const stub = B.L < c.len + 5 || (B.stop && B.stop.s < c.len + 2) || (B.ctl === 4 && !B.stop && B.L < 30); if (!stub && !this.room(c, q, B)) return false;
     for (const u of B.cars) if (u !== c && u.s - u.len / 2 < q.sb + 1.5 && u.s + u.len / 2 > q.sb - c.len / 2 - 1 - u.v * 1.8) return false;      // somebody passes where this curve joins
     if (stub && !this.through(c, B)) return false;
     const st = l.stop, sig = st?.sig, green = sig ? net.light(sig, st.ph) : null, rtor = sig && c.rtor, ctl = sig || l.ctl === 4 ? 4 : l.ctl;
@@ -62,7 +62,7 @@ export class Sim {
     for (const u of C) if (!(B.stop && u.s > B.stop.s)) e -= u.len + 2.5; for (const o of B.into) for (const u of o.users) if (u !== c && u.lane !== B) e -= u.len + 2.5; return e - c.len > Math.min(q.sb, 8) - 1;
   }
   /** a stub inside a junction (median, split carriageway) is only entered when it can be left again */
-  through(c, B) { if (B.stop && this.net.light(B.stop.sig, B.stop.ph) !== 'g') return B.L > c.len + 1; const n = c.after === B ? c.next2 : null, C = n?.B; if (!C) return true; const u = C.cars[C.cars.length - 1]; if (n.cars.some(o => o !== c && o.v < 1.5)) return false; if (!this.gate(c, B, n)) return false; c.g2 = n; return !(u && u !== c && u.v < 2 && u.s - u.len / 2 < c.len + 1.5); }
+  through(c, B) { if (B.stop && this.net.light(B.stop.sig, B.stop.ph) !== 'g') return B.stop.s > c.len + 1; const n = c.after === B ? c.next2 : null, C = n?.B; if (!C) return true; const u = C.cars[C.cars.length - 1]; if (n.cars.some(o => o !== c && o.v < 1.5)) return false; if (!this.gate(c, B, n)) return false; c.g2 = n; return !(u && u !== c && u.v < 4 && u.s - u.len / 2 < c.len + 1.5); }
   /** is somebody on approach A about to use curve o within gap seconds? */
   coming(A, o, so, gap, c) {
     const f = A.cars.length ? this.lead(A, c) : null; if (f) { const d = A.L - (f.next?.sa || 0) - f.s - f.len / 2; if (f.next === o || !f.next) { const st = A.stop, held = st && f.s + f.len / 2 < st.s + 0.5 && this.net.light(st.sig, st.ph) === 'r'; if (!held && (d + so * 0.5) / Math.max(f.v, d < 6 ? 1.5 : 0.8) < gap && !(f.v < 0.5 && f.wait > 1.5)) return true; } return false; }

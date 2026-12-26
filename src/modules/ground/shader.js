@@ -31,5 +31,5 @@ ${MarkShader}`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=G.m;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(G.n,0.)).xyz);');
   };
-  mat.customProgramCacheKey = () => 'ground9';
+  mat.customProgramCacheKey = () => 'ground12';
 }
