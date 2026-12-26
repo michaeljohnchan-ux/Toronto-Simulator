@@ -4,6 +4,7 @@ import { buildTile, buildCell, undersides, Builder } from './build.js';
 import { buffers } from './geo.js';
 import { TILE, GRID } from './consts.js';
 import * as P from './poly.js';
+import { under } from './under.js';
 let base = '', excl = []; const tiles = new Map(), terr = new Map();
 const T = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, f32: Float32Array };
 async function pack(path) {
@@ -12,11 +13,17 @@ async function pack(path) {
 }
 function terrain(tx, tz) { const k = tx + '_' + tz; if (!terr.has(k)) terr.set(k, pack(`data/terrain/${k}.bin`).then(p => { if (!p) return null; const n = p.meta.n, h = new Float32Array(n * n), d = p.d; for (let j = 0, i = 0; j < n; j++) { let v = 0; for (let c = 0; c < n; c++, i++) { v += d[i]; h[i] = v * 0.02 + p.meta.base; } } return { n, h, step: TILE / (n - 1) }; }).catch(() => null)); return terr.get(k); }
 const sampler = (t, tx, tz) => t ? (x, z) => { const fx = Math.max(0, Math.min(t.n - 1.001, (x - tx * TILE) / t.step)), fz = Math.max(0, Math.min(t.n - 1.001, (z - tz * TILE) / t.step)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * t.n + i, h = t.h; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + t.n] * (1 - u) + h[k + t.n + 1] * u) * v; } : null;
-function tile(tx, tz) { const k = tx + '_' + tz; if (!tiles.has(k)) { tiles.set(k, Promise.all([pack(`data/buildings/${k}.bin`), terrain(tx, tz), pack(`data/storefronts/${k}.bin`).catch(() => null)]).then(([d, t, s]) => { if (!d || !d.id?.length) return null; const o = new Tile(d, tx, tz, excl, sampler(t, tx, tz)); if (s?.x) o.shops = Array.from(s.x, (x, i) => [x / 60, s.z[i] / 60, s.w[i] / 100]); return o; })); } return tiles.get(k); }
+const roads = new Map(), street = (tx, tz) => { const k = tx + '_' + tz; if (!roads.has(k)) roads.set(k, pack(`data/traffic/${k}.bin`).catch(() => null)); return roads.get(k); };
+/** buildings that reach over the tile border stand on the neighbour's ground there */
+async function across(o, tx, tz, own) {
+  const N = new Map(); for (let i = 0; i < o.n; i++) { const b = o.bb; for (const X of [b[i * 4], b[i * 4 + 2]]) for (const Z of [b[i * 4 + 1], b[i * 4 + 3]]) { const a = tx + Math.floor(X / TILE), c = tz + Math.floor(Z / TILE); if (a !== tx || c !== tz) N.set(a + '_' + c, [a, c]); } }
+  if (!N.size) return; for (const [k, [a, c]] of N) N.set(k, sampler(await terrain(a, c), a, c)); o.terrain = (x, z) => { const a = Math.floor(x / TILE), c = Math.floor(z / TILE); return ((a !== tx || c !== tz) && N.get(a + '_' + c) || own)(x, z); };
+}
+function tile(tx, tz) { const k = tx + '_' + tz; if (!tiles.has(k)) { tiles.set(k, Promise.all([pack(`data/buildings/${k}.bin`), terrain(tx, tz), pack(`data/storefronts/${k}.bin`).catch(() => null)]).then(async ([d, t, s]) => { if (!d || !d.id?.length) return null; const o = new Tile(d, tx, tz, excl, sampler(t, tx, tz)); if (t) { await across(o, tx, tz, o.terrain); await under(o, street); } if (s?.x) o.shops = Array.from(s.x, (x, i) => [x / 60, s.z[i] / 60, s.w[i] / 100]); return o; })); } return tiles.get(k); }
 const strip = (b) => ({ g: b.G.ni ? b.G.finish() : null, t: b.T && b.T.ni ? b.T.finish() : null, minY: b.minY, maxY: b.maxY, lamps: new Float32Array(b.lamps), reds: new Float32Array(b.reds || []), err: b.err });
 /** arrays the main thread keeps for picking / collision */
-const query = (t) => { const d = t.d; return { n: t.n, skip: t.skip.slice(), ring0: d.ring0.slice(), vert0: d.vert0.slice(), xz: d.xz.slice(), base: d.base.slice(), min: d.min.slice(), h: d.h.slice(), rh: d.rh.slice(), id: d.id.slice(), style: d.style.slice(), fl: d.fl.slice(), flags: d.flags.slice(), names: d.meta.names || {} }; };
-const qbufs = (q) => [q.skip, q.ring0, q.vert0, q.xz, q.base, q.min, q.h, q.rh, q.id, q.style, q.fl, q.flags].map(a => a.buffer);
+const query = (t) => { const d = t.d; const open = new Uint8Array(t.n); for (const i of t.under?.keys() || []) open[i] = 1; return { n: t.n, open, skip: t.skip.slice(), ring0: d.ring0.slice(), vert0: d.vert0.slice(), xz: d.xz.slice(), base: d.base.slice(), min: d.min.slice(), h: d.h.slice(), rh: d.rh.slice(), id: d.id.slice(), style: d.style.slice(), fl: d.fl.slice(), flags: d.flags.slice(), names: d.meta.names || {} }; };
+const qbufs = (q) => [q.open, q.skip, q.ring0, q.vert0, q.xz, q.base, q.min, q.h, q.rh, q.id, q.style, q.fl, q.flags].map(a => a.buffer);
 
 const jobs = {
   async tile({ tx, tz, lod, q }) { const t = await tile(tx, tz); if (!t) return [null]; const b = buildTile(t, lod), o = strip(b); o.ranges = b.ranges; o.ys = b.ys; o.split = b.split; const X = b.X, tr = [...buffers(o.g), o.lamps.buffer, o.reds.buffer, b.ranges.buffer, b.ys.buffer]; if (X.ni) { o.x = { pos: X.pos.slice(0, X.nv * 3), idx: X.nv > 65535 ? X.idx.slice(0, X.ni) : Uint16Array.from(X.idx.subarray(0, X.ni)), r: b.xr, b: b.xb }; tr.push(o.x.pos.buffer, o.x.idx.buffer, b.xr.buffer, b.xb.buffer); } if (q) { o.q = query(t); tr.push(...qbufs(o.q)); } return [o, tr]; },

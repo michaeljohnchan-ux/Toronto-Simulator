@@ -17,7 +17,7 @@ export class Builder {
   // ---- wall rectangle holding nx * ny cells
   rect(e, s0, s1, v0, v1, nx, ny, o, off = 0) {
     if (s1 - s0 < 0.03 || v1 - v0 < 0.03) return; const B = this.B, G = this.G, cw = (s1 - s0) / nx, ch = (v1 - v0) / ny; let y0 = v0, r0 = 0;
-    if (v0 < 0.05 && !B.v0 && !off) { const sk = this.lod >= 2 ? 1.6 : 0.6; y0 = v0 - sk; r0 = -sk / ch; }
+    if (v0 < 0.05 && !B.v0 && !off) { const sk = this.lod >= 2 && !this.t.under?.has(B.i) ? 1.6 : 0.6; y0 = v0 - sk; r0 = -sk / ch; }
     const w = o.win || [0, 0, 1, 1], c0 = o.c0 || 0; G.mat(o.kind ?? K.PLAIN, o.layer ?? L.concrete, (o.seed ?? B.s8), o.flags || 0, o.rgb || B.wall, o.misc || 0).win(w[0], w[1], w[2], w[3]).csize(cw, ch); G.wall(e, s0, s1, B.base + y0, B.base + v1, B.base, off, [c0, r0 + (o.r0 || 0), c0 + nx, ny + (o.r0 || 0)]);
   }
   plain(e, s0, s1, v0, v1, layer, rgb, kind = K.PLAIN, flags = 0) { this.rect(e, s0, s1, v0, v1, 1, 1, { kind, layer, rgb, flags }); }
@@ -37,16 +37,29 @@ export class Builder {
 
   building(i) {
     const B = this.B = this.t.get(i, this.lod < 4); this.pent = null; if (!B) return; const S = this.S = spec(B), lod = this.lod, top = B.base + B.H + B.rh; if (top > this.maxY) this.maxY = top; if (B.base < this.minY) this.minY = B.base;
-    B.flat = !B.rt || (lod >= 3 && (lod === 4 || B.rh < 1.2)); if (lod >= 3) { this.simple(B, S); if (this.X && B.H > 20) this.mass(B, S, null); return; }
+    B.flat = !B.rt || (lod >= 3 && (lod === 4 || B.rh < 1.2)); if (lod >= 3) { const drawn = this.G.ni; this.simple(B, S); if (lod === 3 && this.G.ni > drawn) this.footing(B); if (this.X && B.H > 20) this.mass(B, S, null); return; }
     if (B.style === 22) { if (this.X) this.X.flat(P.triangulate(B.rings), B.base + B.H - 0.35, true); return this.canopy(B); } const M = this.M = B.flat ? null : roofModel(B, lod <= 1 ? (B.house ? 0.42 : 0.25) : 0);
     if (!B.flat && !M) B.flat = true; this.par = B.flat && lod <= 1 ? S.par : B.flat ? S.par * 0.6 : 0; this.balc = null;
     for (const e of B.edges) { if (e.L < 0.05) continue; this.edge(e); this.gable(e); }
     if (lod <= 1 && B.v0 > 0.4) { this.G.mat(K.SOFFIT, L.concrete, B.s8, 0, mulc(CONC, 0.9)).win(0, 0, 1, 1).csize(1, 1); this.G.flat(P.triangulate(B.rings), B.base + B.v0, true); }
-    this.roof(B, S, M); if (this.X) this.mass(B, S, M);
+    this.footing(B); this.roof(B, S, M); if (this.X) this.mass(B, S, M);
   }
+  /** concrete foundation wherever the ground outside a wall lies below the foot of that wall (cuttings, pits, slopes between corners). 3 cm inside the wall face, so plinths and tunnel portals of the structures module stay in front.
+   *  Where a street runs through below the building (tile.under, see worker) the wall stays open over its width, with a soffit above and abutments along both sides. */
+  footing(B) {
+    if (B.v0 || !this.t.terrain) return; const X = this.X, sk = this.lod >= 2 ? 1.6 : 0.6, U = this.t.under?.get(B.i), y0 = B.base - (U ? 0.6 : sk); let on = false;
+    const put = (e, s0, s1, y, y1, off) => { const G = this.G; if (!on) { on = true; G.mat(K.PLAIN, L.concrete, B.s8, 0, mulc(CONC, 0.86)).win(0, 0, 1, 1).csize(1, 1); } G.wall(e, s0, s1, y - 0.5, y1, B.base, off); if (X) X.wall(e, s0, s1, y - 0.5, y1, B.base); if (y - 0.5 < this.minY) this.minY = y - 0.5; };
+    for (const e of B.edges) { if (e.L < 0.05 || e.cls === 'p') continue; const n = Math.max(1, Math.ceil(e.L / (U ? 0.8 : 2.5))); let s0 = 0, g0 = this.foot(e, 0);
+      for (let i = 1; i <= n; i++) { const s1 = e.L * i / n, g1 = this.foot(e, s1), y = Math.min(g0, g1), m = (s0 + s1) / 2; if (y < y0 + 0.05 && !(U && P.onStreet(U, e.ax + e.dx * m, e.az + e.dz * m))) put(e, s0, s1, y, y0 + 0.06, -0.03); s0 = s1; g0 = g1; } }
+    if (!U) return;
+    for (const [ax, az, bx, bz, hw] of U) for (const d of [1, -1]) { const L0 = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L0 * d, dz = (bz - az) / L0 * d, e = { ax: (d > 0 ? ax : bx) + dz * hw, az: (d > 0 ? az : bz) - dx * hw, dx, dz }, n = Math.ceil(L0 / 1.2);
+      for (let i = 0; i < n; i++) { const s0 = L0 * i / n, s1 = L0 * (i + 1) / n, m = (s0 + s1) / 2, x = e.ax + dx * m, z = e.az + dz * m, y = this.t.ground(x - dz * 0.4, z + dx * 0.4); if (y < y0 && P.inside(x, z, B.poly) && !P.onStreet(U, x + dz * 0.05, z - dx * 0.05)) put(e, s0, s1, y, y0 + 0.06, 0); } }
+    this.G.mat(K.SOFFIT, L.concrete, B.s8, 0, mulc(CONC, 0.9)).win(0, 0, 1, 1).csize(1, 1); this.G.flat(P.triangulate(B.rings), y0, true); if (X) X.flat(P.triangulate(B.rings), y0, true);
+  }
+  foot(e, s) { const x = e.ax + e.dx * s, z = e.az + e.dz * s; return Math.min(this.t.ground(x - e.dz * 0.3, z + e.dx * 0.3), this.t.ground(x - e.dz * 1.2, z + e.dx * 1.2)); }
   /** shadow caster: plain massing into this.X. Only faces turned away from the light are drawn into the shadow map, so flat roofs need no cap; parapets get their inner face. */
   mass(B, S, M) {
-    const X = this.X, y = B.base + B.H, up = B.v0 > 0.4, low = this.lod > 2, par = B.flat && S.par > 0.3 && !low ? S.par : 0, y0 = up ? B.base + B.v0 : B.base - 1.6;
+    const X = this.X, y = B.base + B.H, up = B.v0 > 0.4, low = this.lod > 2, par = B.flat && S.par > 0.3 && !low ? S.par : 0, y0 = up ? B.base + B.v0 : B.base - (this.t.under?.has(B.i) ? 0.6 : 1.6);
     for (const e of B.edges) { if (e.L < 0.05) continue; X.wall(e, 0, e.L, y0, y + par, B.base); if (par) X.ebox(e, 0, e.L, y, y + par - 0.06, -0.15, 0, B.base, 'flrtb'); } if (up) X.flat(P.triangulate(B.rings), y0, true);
     if (M && !low) { const G = this.G; this.G = X; for (const e of B.edges) if (e.L >= 0.05) this.gable(e); emitRoof(X, B, M, y, B.roofK, WHITE, 0); this.G = G; }
     if (this.pent) { const [x, z, a, b, h] = this.pent, bx = B.bx; X.box(x, z, bx.ux, bx.uz, a, b, y, y + h, { skip: 'bt' }); }
@@ -235,7 +248,7 @@ export class Builder {
     const B = this.B, S = this.S, lod = this.lod, H = B.H, Lw = e.L, r = B.r, U = Math.max(1, Math.round(Lw / 5.2)), n = Math.max(1, S.n), fh = (H - g) / n; for (let u = 0; u < U; u++) { const a = Lw * u / U, b = Lw * (u + 1) / U, w = b - a, q = hash(B.id, 100 + u), mir = u % 2, dz = 1.7, d0 = mir ? a : b - dz, d1 = d0 + dz, z0 = mir ? d1 : a, z1 = mir ? b : d0, dark = [58, 58, 60]; this.door(e, d0, d1, g, g + fh, 1.0, { q, type: 1 }); this.windows(e, z0, z1, g, g + fh, 1, 1, S, { w: (z1 - z0) * 0.72, h: fh * 0.7, sill: 0.35 }); for (let j = 1; j < n; j++) { const alt = (j + u) % 2 && r(83) < 0.6; this.windows(e, d0, d1, g + j * fh, g + (j + 1) * fh, 1, 1, S, { w: 0.85, h: 1.7, layer: alt ? L.metal_panel : S.layer, rgb: alt ? dark : B.wall }); this.windows(e, z0, z1, g + j * fh, g + (j + 1) * fh, 1, 1, S, { w: (z1 - z0) * 0.76, h: fh * 0.72, sill: 0.3, layer: alt ? L.metal_panel : S.layer, rgb: alt ? dark : B.wall }); if (lod <= 1 && j === 1 && r(84) < 0.5) { this.box(e, z0 + 0.2, z1 - 0.2, g + fh - 0.15, g + fh, 0, 1.1, CONC, L.concrete, 'k'); this.guard(e, z0 + 0.25, z1 - 0.25, B.base + g + fh, 1.05, 1.05, K.GLASSGUARD, [214, 230, 228], true); } } if (lod === 0) { const x = (d0 + d1) / 2, yg = this.gy(e.ax + e.dx * x - e.dz, e.az + e.dz * x + e.dx); this.steps(e, d0 + 0.2, d1 - 0.2, B.base + g, yg, 0.05); this.box(e, d0 + 0.1, d1 - 0.1, g + 2.75, g + 2.9, 0, 1.0, dark, L.metal_panel, 'k'); if (u) this.box(e, a - 0.12, a + 0.12, 0, H + this.par, 0, 0.12, B.wall, S.layer, 'kb'); } }
   }
   garageEdge(e) { const B = this.B, S = this.S, Lw = e.L, H = B.H, k = S.sid ? K.SIDING : K.PLAIN; if (e === B.fe && Lw > 2.6 && B.area < 90) { const n = Lw > 6.4 ? 2 : 1, w = Math.min(Lw / n - 0.4, n === 1 && Lw > 4.6 ? 4.4 : 2.7), h = Math.min(2.35, H - 0.3); for (let i = 0; i < n; i++) { const a = Lw * i / n, b = Lw * (i + 1) / n, m = (b - a - w) / 2; this.plain(e, a, a + m, B.v0, H, S.layer, B.wall, k); this.plain(e, b - m, b, B.v0, H, S.layer, B.wall, k); this.rect(e, a + m, b - m, B.v0, B.v0 + h, 1, 1, { kind: K.GARAGE, layer: S.layer, rgb: B.wall, misc: [0, 9, 4, 0, 8][B.r(80) * 5 | 0], flags: F.HOME | F.AGED, win: [0.02, 0, 0.98, 0.97] }); this.plain(e, a + m, b - m, B.v0 + h, H, S.layer, B.wall, k); } } else this.plain(e, 0, Lw, B.v0, H, S.layer, B.wall, k); }
-  canopy(B) { const y = B.base + B.H, t = P.triangulate(B.rings), G = this.G; G.mat(K.TAR, L.metal_panel, B.s8, 0, mulc(B.roof, 1.1)).win(0, 0, 1, 1).csize(1, 1); G.flat(t, y); G.mat(K.SOFFIT, L.metal_panel, B.s8, 0, [190, 190, 186]); G.flat(t, y - 0.35, true); for (const e of B.edges) if (e.L > 0.1) this.trim(mixc(B.wall, [150, 150, 150], 0.4), L.metal_panel).ebox(e, 0, e.L, y - 0.35, y, -0.01, 0, B.base, 'klrtb'); if (this.lod > 1) return; const bx = P.minBox(B.poly), s = bx.hl > 7 ? 3 : 2; for (let i = 0; i < s; i++) for (const w of bx.hw > 2 ? [-1, 1] : [0]) { const u = (i / (s - 1) * 2 - 1) * bx.hl * 0.82, v = w * bx.hw * 0.72, x = bx.cx + bx.ux * u - bx.uz * v, z = bx.cz + bx.uz * u + bx.ux * v; if (P.inside(x, z, B.poly)) this.trim([150, 152, 154], L.metal_brushed).cyl(x, z, B.base - 0.5, y - 0.35, 0.11, 0.11, 8, false); } }
+  canopy(B) { const y = B.base + B.H, t = P.triangulate(B.rings), G = this.G; G.mat(K.TAR, L.metal_panel, B.s8, 0, mulc(B.roof, 1.1)).win(0, 0, 1, 1).csize(1, 1); G.flat(t, y); G.mat(K.SOFFIT, L.metal_panel, B.s8, 0, [190, 190, 186]); G.flat(t, y - 0.35, true); for (const e of B.edges) if (e.L > 0.1) this.trim(mixc(B.wall, [150, 150, 150], 0.4), L.metal_panel).ebox(e, 0, e.L, y - 0.35, y, -0.01, 0, B.base, 'klrtb'); if (this.lod > 1) return; const bx = P.minBox(B.poly), s = bx.hl > 7 ? 3 : 2; for (let i = 0; i < s; i++) for (const w of bx.hw > 2 ? [-1, 1] : [0]) { const u = (i / (s - 1) * 2 - 1) * bx.hl * 0.82, v = w * bx.hw * 0.72, x = bx.cx + bx.ux * u - bx.uz * v, z = bx.cz + bx.uz * u + bx.ux * v; if (P.inside(x, z, B.poly)) this.trim([150, 152, 154], L.metal_brushed).cyl(x, z, Math.min(B.base, this.gy(x, z)) - 0.5, y - 0.35, 0.11, 0.11, 8, false); } }
 
   // ------------------------------------------------------------ roofs
   roof(B, S, M) {
@@ -270,7 +283,7 @@ export class Builder {
   // ------------------------------------------------------------ reduced buildings (tile lod 3 and far blocks)
   simple(B, S) {
     const lod = this.lod, G = this.G, y0 = B.base, H = B.H, kind0 = S.kind, far = lod === 4; let p = B.poly; if (!far && (B.area < 38 || (B.style === 17 && B.area < 70))) return; if (!far && p.length > 6) p = P.simplify(p, H > 25 ? 1.5 : 4, H > 25 ? 14 : 8); const rgb = S.kind === K.CONDO ? [206, 205, 200] : B.wall, v0 = B.v0 + (S.gf > 0 ? S.g + S.gf : S.g), top = H + (B.flat && !far ? S.par * 0.6 : 0); const M = B.flat ? null : roofModel(B, 0), balc = B.style === 4 || B.style === 5;
-    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], e = E(a[0], a[1], b[0], b[1]); if (e.L < 0.3) continue; e.k = i; const nx = Math.max(1, Math.round(e.L / S.bay)), sk = far ? 3 : 2;
+    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], e = E(a[0], a[1], b[0], b[1]); if (e.L < 0.3) continue; e.k = i; const nx = Math.max(1, Math.round(e.L / S.bay)), sk = far ? 3 : this.t.under?.has(B.i) ? 0.6 : 2;
       if (S.shed || kind0 === K.PLAIN || e.L < 1.6) { this.B = B; this.rect(e, 0, e.L, B.v0, top, 1, 1, { kind: S.kind === K.CORR ? K.CORR : K.PLAIN, layer: S.layer, rgb }); continue; }
       const ny = Math.max(1, S.n), fh = (H - v0) / ny, r0 = -(v0 - B.v0 + (B.v0 ? 0 : sk)) / fh, r1 = (top - v0) / fh, k = balc && B.r(170 + i) < 0.6 ? K.BALC : kind0; G.mat(k, S.layer, B.s8, S.flags | (B.house || B.style === 11 ? (i & 1 ? F.SPARSE : 0) : 0), rgb, S.misc).win(...S.win).csize(e.L / nx, fh); G.wall(e, 0, e.L, y0 + B.v0 - (B.v0 ? 0 : sk), y0 + top, y0, 0, [0, Math.max(-500, r0), nx, r1]); }
     if (M && !far) { this.S = S; this.M = M; for (const e of B.edges) if (e.r === 0) { this.lod = 3; this.gable(e); } emitRoof(G.win(0, 0, 1, 1).csize(1, 1), B, M, y0 + H, pitchMat(B), WHITE, 0); }

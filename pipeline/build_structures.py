@@ -1,5 +1,6 @@
 """roads() + lidar + Overture -> public/data/structures/<tx>_<tz>.bin (near data), far.bin (simplified decks for the whole city).
-Run after fix_underpasses.py + build_terrain.py.    python3 build_structures.py
+Run after fix_underpasses.py + build_terrain.py. Stage 1 must see the terrain as build_terrain.py wrote it, not after fix_railbeds.py --apply
+(originals: RAW/terrain_before_railbeds); then fix_railbeds.py --apply, stage 2, fix_people_heights.py, tools/fit-lanes.mjs.    python3 build_structures.py
 
 Everything linear is a STRIP: a centre line with a measured left/right extent per station. Neighbouring strips (dual
 carriageways, ramps, parallel tracks) meet at a shared edge, so there are no gaps, no overlaps, and parapets only on free edges.
@@ -11,6 +12,7 @@ from scipy.spatial import cKDTree
 from shapely.strtree import STRtree
 from common import *
 from fix_underpasses import MOTOR, FOOT, orig_dtm, sample
+from build_structures_rails import crossings, regrade, drawn, lift
 
 OUT = DATA / "structures"
 KIND = dict(road=0, gardiner=1, motorway=2, rail=3, foot=4, track=5, subway=6, tramdeck=7, skywalk=8, embedded=9,
@@ -59,14 +61,17 @@ def main():
     runs = []                                   # dict(kind, xz, y, g, el, w, lanes, oneway, grp, way)
     for r in R:
         i = r.i; israil = r["subtype"] == "rail"
-        if r["id"] in skip or not (anyel[i] or israil or Ht.query(shapely.LineString(r["xz"]), predicate="intersects").size): continue
+        if r["id"] in skip or israil and r["cls"] == "unknown" or not (anyel[i] or israil or Ht.query(shapely.LineString(r["xz"]), predicate="intersects").size): continue
         cls, xz, tu, e = r["cls"] or "", r["xz"], r["tunnel"], r["bridge"].copy()
-        if xz[:, 0].min() < -21500 or cls in ("funicular", "monorail"): continue
+        inn = np.ones(len(xz), bool)
+        if israil and xz[:, 0].min() < -21500 and xz[:, 0].max() > -21400: inn = xz[:, 0] > -21500; tu = tu | ~inn       # a line that leaves the map: keep the part inside
+        elif xz[:, 0].min() < -21500: continue
+        if cls in ("funicular", "monorail"): continue
         ind = r["id"] in carve["indoor"]
         if not israil and cls not in MOTOR | FOOT | {"service"}: continue
         yy = r["y"].astype(float)
         if israil and cls == "standard_gauge":     # Union Station: the DTM is guesswork under the train shed, the track grade is not
-            u = (xz[:, 0] > 100) & (xz[:, 0] < 1460) & (np.abs(xz[:, 1] - (-60 - (xz[:, 0] - 100) * .335)) < 110) & ~tu; f = np.interp(xz[:, 0], *UNION); q = u & (np.abs(yy - f) > .35); yy[q] = f[q]; e |= q & (yy - r["ground"] > .4)
+            fx = (xz[:, 0] > 100) & (xz[:, 0] < 1460) & (np.abs(xz[:, 1] - (-60 - (xz[:, 0] - 100) * .335)) < 110) & ~tu; u = (xz[:, 0] > 100) & (xz[:, 0] < 1460) & (np.abs(xz[:, 1] - (-60 - (xz[:, 0] - 100) * .335)) < 110) & ~tu; f = np.interp(xz[:, 0], *UNION); q = u & (np.abs(yy - f) > .35); yy[q] = f[q]; e |= q & (yy - r["ground"] > .4)
         over = np.zeros(len(xz), bool)          # sits on top of an underpass that is not tagged as a bridge
         h = Ht.query(shapely.LineString(xz), predicate="intersects")
         if len(h) and not tu.all() and cls != "steps":
@@ -74,7 +79,7 @@ def main():
             for q in h: over |= shapely.contains(holes[q].buffer(5), pts) & (r["y"] - r["ground"] > -0.5) & ~tu
             # a way that is itself carved is below, not over
             if over.any() and not israil: over &= False
-        grd = israil and cls in ("standard_gauge", "unknown", "subway", "light_rail")
+        grd = israil and cls in ("standard_gauge", "subway", "light_rail")          # "unknown" = disused, planned, under construction, miniature: not drawn
         m = (e | over) & ~tu if not grd else ~tu
         if cls == "tram" and not e.any(): continue
         if cls == "steps": continue
@@ -89,8 +94,9 @@ def main():
             else: k0 = 1 if cls == "motorway" and z_gardiner(mid) else 2 if cls == "motorway" else 0
             nm = style(r, k0, mid); kk = KIND[nm] if nm else k0; w = r["width"]
             if cls == "motorway": w = r["lanes"] * 3.6 + (3.0 if r["sub"] != "link" else 3.4)
-            runs.append(dict(kind=kk, base=k0, xz=c, y=yy[a:b + 1], g=r["ground"][a:b + 1].astype(float), el=ee, w=2.9 if israil else w, lanes=r["lanes"], ow=r["oneway"], id=r["id"], name=r["name"], cls=cls, sub=r["sub"], grp=1 if israil and cls != "tram" else 0, lev=int(r["level"][a:b + 1].max())))
-    tick("runs", len(runs))
+            runs.append(dict(kind=kk, base=k0, xz=c, y=yy[a:b + 1], g=r["ground"][a:b + 1].astype(float), el=ee, w=2.9 if israil else w, lanes=r["lanes"], ow=r["oneway"], id=r["id"], name=r["name"], cls=cls, sub=r["sub"], grp=1 if israil and cls != "tram" else 0, lev=int(r["level"][a:b + 1].max()), fix=fx[a:b + 1] if israil and cls == "standard_gauge" else np.zeros(b - a + 1, bool)))
+    tick("runs", len(runs)); crossings(runs, R, tick); regrade(runs, tick)
+    if "rails" in sys.argv[1:]: pickle.dump(runs, open(RAW / "structures_runs.pkl", "wb"), protocol=5); return
     n = np.array([len(r["xz"]) for r in runs]); I = np.r_[0, np.cumsum(n)]; P = np.concatenate([r["xz"] for r in runs]); Y = np.concatenate([r["y"] for r in runs]); E = np.concatenate([r["el"] for r in runs]); O = np.repeat(np.arange(len(runs)), n)
     kind = np.array([r["kind"] for r in runs]); base = np.array([r["base"] for r in runs]); W = np.array([r["w"] for r in runs])[O]; grp = np.array([r["grp"] for r in runs])
     # tangents, averaged over joints between runs that continue each other
@@ -120,6 +126,7 @@ def main():
     for i in range(len(runs)):
         s_ = slice(I[i], I[i + 1])
         if E[s_].any() and n[i] > 2: ext[s_] = nd.gaussian_filter1d(nd.median_filter(ext[s_], (5, 1), mode="nearest"), 1.2, axis=0, mode="nearest")
+    Y, drop = lift(P, Y, E, O, N_, W, base, tick); X = np.concatenate([r["xing"] for r in runs])
     # ---------------------------------------------------------------- 3. neighbours: shared edges
     A = np.arange(len(P) - 1); A = A[O[A] == O[A + 1]]; segs = shapely.linestrings(np.stack([P[A], P[A + 1]], 1)); St = STRtree(segs)
     reach = 26.0; perp = shapely.linestrings(np.stack([P - N_ * reach, P + N_ * reach], 1)); a, b = St.query(perp, predicate="intersects"); j = A[b]
@@ -164,7 +171,7 @@ def main():
         elif base[i] in (4, 8) and f.any():
             if f.mean() > .7 or n[i] - f.sum() < 3: keep[i] = False
     tick("swallowed", (~keep).sum(), "embedded trams", (kind == 9).sum())
-    ctxd = dict(runs=runs, I=I, P=P, Y=Y, E=E, O=O, kind=kind, base=base, Tn=Tn, N=N_, ext=ext, edge=edge, ye=ye, g=gc_, gmin=gmin, keep=keep, W=W, inroad=inroad, joint=joint, ends=ends, sg=sg, holes=holes, dest=dest)
+    ctxd = dict(runs=runs, I=I, P=P, Y=Y, E=E, O=O, kind=kind, base=base, Tn=Tn, N=N_, ext=ext, edge=edge, ye=ye, g=gc_, gmin=gmin, keep=keep, W=W, inroad=inroad, joint=joint, ends=ends, sg=sg, holes=holes, dest=dest, xing=X, drop=drop)
     pickle.dump(ctxd, open(RAW / "structures_stage1.pkl", "wb"), protocol=5); tick("stage 1 saved")
 
 
@@ -175,5 +182,5 @@ def z_gardiner(m):
 
 if __name__ == "__main__":
     if "2" not in sys.argv[1:]: main()
-    if "1" not in sys.argv[1:]:
+    if "1" not in sys.argv[1:] and "rails" not in sys.argv[1:]:
         import build_structures_emit; build_structures_emit.main()

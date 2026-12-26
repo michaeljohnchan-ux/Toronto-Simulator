@@ -1,5 +1,5 @@
 // Pedestrian behaviour: spawn by place and hour, walk the graph, wait for signals, keep clear of each other and of the player.
-import { along } from './graph.js';
+import { along, level } from './graph.js';
 const bump = (h, c, w) => { let d = Math.abs(h - c); d = Math.min(d, 24 - d); return Math.exp(-(d * d) / (w * w)); }, PI2 = Math.PI * 2;
 const inPoly = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }, inBB = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
 // open squares, in the 18 degree street frame [a0, a1, q0, q1, people at the busiest hour]; Sankofa Square leaves its fountain rows free
@@ -14,7 +14,7 @@ export class Sim {
   }
   refresh(cx, cz, R) {
     const w = this.weights(); this.W = w; this.act.length = 0; this.cum.length = 0; let T = 0, want = 0;
-    for (const e of this.G.edges) { const d = Math.hypot(e.mx - cx, e.mz - cz) - e.L * .5; if (d > R || e.L < 1) continue; let c = 0; for (let i = 0; i < 5; i++) c += e.d[i] * w[i]; if (e.k === 1) c *= .5; if (e.k === 4) c *= .4; c *= Math.min(1.3, e.w / 3.2); e.crowd = c; const n = c * e.L / 100; want += n; T += n * Math.min(1, (25 / Math.max(d, 1)) ** 1.3); this.act.push(e); this.cum.push(T); }
+    for (const e of this.G.edges) { const d = Math.hypot(e.mx - cx, e.mz - cz) - e.L * .5; if (d > R || e.L < 1 || (e.deck && !this.held(e))) continue; let c = 0; for (let i = 0; i < 5; i++) c += e.d[i] * w[i]; if (e.k === 1) c *= .5; if (e.k === 4) c *= .4; c *= Math.min(1.3, e.w / 3.2); e.crowd = c; const n = c * e.L / 100; want += n; T += n * Math.min(1, (25 / Math.max(d, 1)) ** 1.3); this.act.push(e); this.cum.push(T); }
     // places to stand: transit stops, park grass
     const S = this.spots = [], hot = Math.max(...w.slice(0, 3)), sun = w[3] * (this.ctx.env.season === 'summer' ? 1 : .2);
     for (const p of this.ctx.services.get('transit')?.stops || []) { const d = Math.hypot(p.x - cx, p.z - cz); if (d < R && (p.mode !== 'subway' && p.mode !== 'rail')) for (let i = 0; i < 3; i++) if (this.r() < .25 + .75 * hot) S.push([p.x, p.z, 1]); }
@@ -23,11 +23,15 @@ export class Sim {
     for (const [a0, a1, q0, q1, n] of SQUARES) { const m = [(a0 + a1) / 2, (q0 + q1) / 2]; if (Math.hypot(m[0] * C18 + m[1] * S18 - cx, -m[0] * S18 + m[1] * C18 - cz) < R + 20) for (let i = 0; i < n * hot; i++) { const a = a0 + (a1 - a0) * this.r(), b = q0 + (q1 - q0) * this.r(); S.push([a * C18 + b * S18, -a * S18 + b * C18, 0]); } }
     want += S.length; this.total = T; this.want = want; this.at = [cx, cz]; this.ver = this.G.version; this.tAct = 0;
   }
+  /** a deck, landmark floor or the ground within reach of height y, else null */
+  support(x, z, y) { let f = this.ctx.services.get('structures')?.deckAt?.(x, z, y - .4) ?? null; if (f === null || Math.abs(f - y) > 1.6) f = this.floor(x, z, y); if (f === null) { const g = this.ctx.services.get('ground'); f = g?.surfaceY ? g.surfaceY(x, z) : this.ctx.heightAt(x, z); if (!(Math.abs(f - y) < 1)) f = null; } return f; }
+  /** has this bridge path something to stand on all the way? (checked once, when the bridges around it are loaded) */
+  held(e) { if (e.lost !== undefined) return !e.lost; const D = this.ctx.services.get('structures')?.decks; if (!D) return true; for (const k of [0, e.n - 1]) if (!D.t.has(Math.floor(e.p[k * 3] / 1024) + '_' + Math.floor(e.p[k * 3 + 1] / 1024))) return true; let bad = 0; const n = Math.ceil(e.L / 2); for (let i = 0; i <= n; i++) { along(e, 1, e.L * i / n, q); if (this.support(q[0], q[1], level(e, 1, e.L * i / n, this.ctx)) === null) bad++; } e.lost = bad > 0; if (e.lost) e.crowd = 0; return !e.lost; }
   sample() { let a = 0, b = this.cum.length - 1; const x = this.r() * this.total; while (a < b) { const m = (a + b) >> 1; if (this.cum[m] < x) a = m + 1; else b = m; } return this.act[a]; }
   walk(e, arm) { const R = this.ctx.services.get('roads'), s = this.sigs?.[e.sig]; if (!s) return 'w'; if (R?.walkState) { const w = R.walkState(s.id, e.arm); if (w) return w.state; } const u = (this.clock + s.offset) % s.cycle, a = s.split * s.cycle, ph = u < a ? 0 : 1, left = ph ? s.cycle - u : a - u; return s.arms[e.arm]?.p === ph ? 'd' : left > 18 ? 'w' : 'd'; }
   pickNext(a) {
     const e = a.e, N = this.G.nodes.get(a.dir > 0 ? e.b : e.a); if (!N) return null; along(e, a.dir, e.L, q); const hx = q[3], hz = q[4]; let best = null, T = 0; if (a.home === undefined) a.home = 0;
-    for (const f of N.e) { if (f === e || f.L < .2) continue; const d = this.G.nodes.get(f.a) === N ? 1 : -1; along(f, d, Math.min(1, f.L), q); const n0 = N, c = (q[0] - n0.x) * hx + (q[1] - n0.z) * hz, l = Math.hypot(q[0] - n0.x, q[1] - n0.z) || 1, k = c / l; let w = (f.crowd + .6) * (k < -.5 ? .03 : k < .3 ? .35 : 1.6); if (a.jog) w *= 1 + f.d[3] / 12; if (f.k === 4) w *= .35; T += w; if (this.r() * T < w) best = [f, d]; }
+    for (const f of N.e) { if (f === e || f.L < .2 || f.lost) continue; const d = this.G.nodes.get(f.a) === N ? 1 : -1; along(f, d, Math.min(1, f.L), q); const n0 = N, c = (q[0] - n0.x) * hx + (q[1] - n0.z) * hz, l = Math.hypot(q[0] - n0.x, q[1] - n0.z) || 1, k = c / l; let w = (f.crowd + .6) * (k < -.5 ? .03 : k < .3 ? .35 : 1.6); if (a.jog) w *= 1 + f.d[3] / 12; if (f.k === 4) w *= .35; T += w; if (this.r() * T < w) best = [f, d]; }
     return best || [e, -a.dir];
   }
   place(a, e, dir, s) { a.e = e; a.dir = dir; a.s = s; a.next = null; along(e, dir, s, o); const h = Math.max(.15, e.w / 2 - .4); a.lf = (this.r() < .78 ? .15 + .8 * this.r() : -.1 - .7 * this.r()); a.x = o[0] - o[4] * a.lf * h; a.z = o[1] + o[3] * a.lf * h; a.h = Math.atan2(o[3], o[4]); a.y = NaN; a.vx = o[3]; a.vz = o[4]; }
@@ -92,7 +96,7 @@ export class Sim {
         const th = v > .25 ? Math.atan2(a.vx, a.vz) : a.lead && a.lead.v < .1 ? Math.atan2(a.lead.x - a.x, a.lead.z - a.z) : a.held ? Math.atan2(a.hx, a.hz) : a.h; let dh = ((th - a.h + Math.PI) % PI2 + PI2) % PI2 - Math.PI; a.h += dh * (1 - Math.exp(-dt * 6));
         A.clip(a, v > .22 ? (a.jog ? (v > 1.7 ? 'run' : 'walk') : a.gait) : v < .12 ? a.rest : a.cn);
       }
-      if (a.e.deck) along(a.e, a.dir, a.s, q); let y = a.e.deck ? this.ctx.heightAt(q[0], q[1]) + q[2] : ground?.surfaceY ? ground.surfaceY(a.x, a.z) : this.ctx.heightAt(a.x, a.z) + (a.e.k === 1 ? .02 : .15); if (!a.e.deck) { const f = this.floor(a.x, a.z, y); if (f !== null && f > y) y = f; } a.y = Number.isFinite(a.y) ? a.y + (y - a.y) * (1 - Math.exp(-dt * 14)) : y;
+      let y = a.e.deck ? level(a.e, a.dir, a.s, this.ctx) : ground?.surfaceY ? ground.surfaceY(a.x, a.z) : this.ctx.heightAt(a.x, a.z) + (a.e.k === 1 ? .02 : .15); if (!a.e.deck) { const f = this.floor(a.x, a.z, y); if (f !== null && f > y) y = f; } else if (D < 160) { y = this.support(a.x, a.z, y) ?? y; } a.y = Number.isFinite(a.y) ? a.y + (y - a.y) * (1 - Math.exp(-dt * 14)) : y;
       A.draw(a, dt);
     }
   }

@@ -5,7 +5,7 @@ export class Decks {
   constructor() { this.t = new Map(); }
   add(tx, tz, p) {
     const S = strips(p), g = new Map(), put = (x0, z0, x1, z1, v) => { for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = i * 512 + j; let a = g.get(k); if (!a) g.set(k, a = []); a.push(v); } };
-    S.forEach((s, i) => { if (s.kind === K.EMBED) return; for (let j = 0; j < s.n - 1; j++) { if (!s.e[j] && !s.e[j + 1] && s.base !== K.TRACK && s.base !== K.SUBWAY) continue; const w = Math.max(s.l[j], s.r[j], s.l[j + 1], s.r[j + 1]); put(Math.min(s.x[j], s.x[j + 1]) - w, Math.min(s.z[j], s.z[j + 1]) - w, Math.max(s.x[j], s.x[j + 1]) + w, Math.max(s.z[j], s.z[j + 1]) + w, i * 4096 + j); } });
+    S.forEach((s, i) => { if (s.kind === K.EMBED) return; for (let j = 0; j < s.n - 1; j++) { if ((s.sk[j] || !s.e[j] && !s.e[j + 1]) && s.base !== K.TRACK && s.base !== K.SUBWAY) continue; const w = Math.max(s.l[j], s.r[j], s.l[j + 1], s.r[j + 1]); put(Math.min(s.x[j], s.x[j + 1]) - w, Math.min(s.z[j], s.z[j + 1]) - w, Math.max(s.x[j], s.x[j + 1]) + w, Math.max(s.z[j], s.z[j + 1]) + w, i * 4096 + j); } });
     const L = []; if (p.ly) for (let i = 0; i < p.ly.length; i += 3) { const v = []; for (let j = 0; j < 3; j++) v.push(p.lx[i + j] / XQ - 128, p.ly[i + j] / YQ, p.lz[i + j] / XQ - 128); put(Math.min(v[0], v[3], v[6]), Math.min(v[2], v[5], v[8]), Math.max(v[0], v[3], v[6]), Math.max(v[2], v[5], v[8]), -1 - L.length); L.push(v); }
     this.t.set(tx + '_' + tz, { S, g, L });
   }

@@ -76,3 +76,5 @@ function skel(P) {
   const A = area(P); if (Math.abs(sum - A) > 0.02 * A + 0.05) return null;
   return { faces, tmax };
 }
+/** is x,z within the width of one of the streets [ax, az, bx, bz, half width] */
+export function onStreet(U, x, z) { for (const [ax, az, bx, bz, hw] of U) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), px = ax + dx * t - x, pz = az + dz * t - z; if (px * px + pz * pz < hw * hw - 1e-6) return true; } return false; }

@@ -12,6 +12,8 @@ export class Tile {
   constructor(d, tx, tz, excl, terrain, far = 0) {
     this.d = d; this.tx = tx; this.tz = tz; this.ox = tx * TILE; this.oz = tz * TILE; this.terrain = terrain; const n = d.id.length; this.n = n; this.b = new Array(n); this.skip = new Uint8Array(n); this.cells = Array.from({ length: NC * NC }, () => []); const cs = far ? TILE : CELL, nc = far || NC, xs = d.meta.scale ? 1 / d.meta.scale : far ? (far * TILE + 512) / 65536 : 1 / 40; this.xs = xs;
     this.cx = new Float32Array(n); this.cz = new Float32Array(n); this.bb = new Float32Array(n * 4); this.bins = new Map();
+    // a canopy is one thin roof: a stacked upper part with a body of its own is a storey or a tower, not another plate
+    if (d.min) for (let i = 0; i < n; i++) if (d.style[i] === 22 && d.min[i] > 0) { const b = (d.h[i] - d.min[i]) * 0.05; if (b > 2.5) d.style[i] = b > 12 ? 3 : 14; }
     for (let i = 0; i < n; i++) {
       const r = d.ring0[i], v0 = d.vert0[r], v1 = d.vert0[r + 1]; let a = 1e9, b = -1e9, c = 1e9, e = -1e9, sx = 0, sz = 0; for (let k = v0; k < v1; k++) { const x = d.xz[k * 2] * xs - 256, z = d.xz[k * 2 + 1] * xs - 256; sx += x; sz += z; if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > e) e = z; }
       const cx = sx / (v1 - v0), cz = sz / (v1 - v0); this.cx[i] = cx; this.cz[i] = cz; this.bb.set([a, c, b, e], i * 4);

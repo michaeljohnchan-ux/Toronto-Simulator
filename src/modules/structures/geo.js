@@ -1,5 +1,6 @@
 // Growable indexed geometry buffers for the worker. Vertex: pos f32x3, normal i8x4, uv f32x2, colour u8x4 (sRGB-ish linear 0..1; alpha = metal 0..0.5 / glow 1).
 export class Geo {
+  static tag = ''; static rec = false;            // tools/scan-structures.mjs records which part every triangle belongs to
   constructor() { this.cap = 4096; this.n = 0; this.ic = 8192; this.m = 0; this.p = new Float32Array(this.cap * 3); this.no = new Int8Array(this.cap * 4); this.uv = new Float32Array(this.cap * 2); this.c = new Uint8Array(this.cap * 4); this.i = new Uint32Array(this.ic); }
   _grow(a, l) { const b = new a.constructor(l); b.set(a); return b; }
   v(x, y, z, nx, ny, nz, u, v, c) {
@@ -7,7 +8,7 @@ export class Geo {
     const n = this.n++; this.p[n * 3] = x; this.p[n * 3 + 1] = y; this.p[n * 3 + 2] = z; this.no[n * 4] = nx * 127; this.no[n * 4 + 1] = ny * 127; this.no[n * 4 + 2] = nz * 127; this.uv[n * 2] = u; this.uv[n * 2 + 1] = v;
     this.c[n * 4] = Math.min(255, c[0] * 255); this.c[n * 4 + 1] = Math.min(255, c[1] * 255); this.c[n * 4 + 2] = Math.min(255, c[2] * 255); this.c[n * 4 + 3] = (c[3] ?? 0) * 255; return n;
   }
-  t(a, b, c) { if (this.m + 3 > this.ic) this.i = this._grow(this.i, this.ic *= 2); this.i[this.m++] = a; this.i[this.m++] = b; this.i[this.m++] = c; }
+  t(a, b, c) { if (Geo.rec) (this.tg ||= []).push(Geo.tag); if (this.m + 3 > this.ic) this.i = this._grow(this.i, this.ic *= 2); this.i[this.m++] = a; this.i[this.m++] = b; this.i[this.m++] = c; }
   /** a,b,c,d = [x,y,z] counter-clockwise from outside; uv metric (u along ab) unless given */
   q(a, b, c, d, col, uv) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);

@@ -15,6 +15,8 @@ export default async function create(ctx) {
   const drop = (G) => { group.remove(G); G.traverse(m => { if (m.geometry) { m.geometry.dispose(); if (m.userData.own) { m.material.map.dispose(); m.material.dispose(); } } }); };
   const world = (S, ox, oz) => { for (const s of S) for (const q of s.poly) { q[0] += ox; q[1] += oz; } return S; };
   const have = new Set(), refs = new Map(); let farBlocks = null, farDirty = true;
+  // railway trenches: the ground mesh leaves these out, walls and ballast are ours
+  for (const poly of await ctx.loadJSON('data/structures/trenches.json') || []) ctx.exclusions.add({ poly, kinds: ['ground'], id: 'structures' });
   // ---- far silhouettes
   const far = await ctx.loadPack('data/structures/far.bin').catch(() => null); if (!far?.n) { console.warn('structures: no data'); return {}; } for (const t of far.meta.tiles) have.add(t.join('_'));
   run({ type: 'far', pack: far }).then(bl => { farBlocks = bl.filter(b => b.g).map(b => { const m = new THREE.Mesh(geo(b.g), M.far), full = b.g.i; m.position.set(b.bx * 4096, 0, b.bz * 4096); m.updateMatrixWorld(true); m.receiveShadow = true; group.add(m); return { m, full: full.slice(), tag: b.tag, key: null }; }); farDirty = true; }).catch(e => console.error('structures far', e));
