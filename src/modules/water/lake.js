@@ -10,7 +10,8 @@ export class Lake {
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); const m = this.mesh = new THREE.Mesh(g, material); m.name = 'lake'; m.frustumCulled = false; m.renderOrder = 900; m.castShadow = m.receiveShadow = false; m.matrixAutoUpdate = false; m.userData.noAO = true;
     this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.box = new THREE.Box3(); this.k = low ? 1.9 : 2.6; this.R = Array.from({ length: LEVELS }, (_, l) => LEAF * 2 ** l * this.k);
   }
-  update(cam) {
+  update(cam, k = 1) {      // k < 1: coarser grid, for views from inland streets
+    for (let l = 0; l < LEVELS; l++) this.R[l] = LEAF * 2 ** l * this.k * k;
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); this.fr.planes[4].constant = 1e9;   // no far plane
     this.fr.planes[5].constant += 1e9; this.x = cam.position.x; this.y = Math.max(0.1, Math.abs(cam.position.y)); this.z = cam.position.z; this.n = 0; this.near = 1e9; const S = LEAF * 2 ** (LEVELS - 1), i0 = Math.floor(this.x / S), j0 = Math.floor(this.z / S);
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) this.sel((i0 + i) * S, (j0 + j) * S, S, LEVELS - 1);

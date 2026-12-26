@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U as LU } from '../lighting/shared.js';
 /** Half-resolution mirrored view of the big silhouettes for the water shader. Only objects tagged on layer 9 are drawn; tagging re-runs every second. */
-const SKIP = /people|crowd|ped|furniture|traffic|cars|transit|storefront|sign|grass|flower|rain|snow|puddle/i;
+const SKIP = /groundFar|people|crowd|ped|furniture|traffic|cars|transit|storefront|sign|grass|flower|rain|snow|puddle/i;
 const LAYER = 9, V = () => new THREE.Vector3();
 export class Reflection {
   constructor(ctx, D, U, lake) {
@@ -15,7 +15,7 @@ export class Reflection {
         if (!on && !m?.userData?.water && !(Array.isArray(m) ? false : m?.isShaderMaterial && !o.isPoints && !o.isInstancedMesh && o.name === '')) { if (o.isPoints || o.isSprite) on = night; else { const g = o.geometry; if (g) { if (!g.boundingSphere) g.computeBoundingSphere(); let R = g.boundingSphere?.radius ?? 0; const s = o.matrixWorld.getMaxScaleOnAxis(); if (o.isInstancedMesh || o.isBatchedMesh) on = R * s > 2.6 && o.count > 0; else { this.sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const d = Math.max(1, this.sph.center.distanceTo(c) - this.sph.radius); on = o.frustumCulled === false ? R > 20 : this.sph.radius / d > .012; } } } }
         on ? o.layers.enable(LAYER) : o.layers.disable(LAYER); }
       for (const k of o.children) walk(k, f); };
-    const off = (o) => o.traverse(c => c.layers.disable(LAYER)); for (const o of scene.children) { if (SKIP.test(o.name) || SKIP.test(o.children[0]?.name || '')) { if (!o.userData.mirOff || this.tags % 8 === 0) { o.userData.mirOff = true; off(o); } } else walk(o, false); } this.tags = (this.tags || 0) + 1;
+    const ctxQ = this.ctx.quality.reflections, off = (o) => o.traverse(c => c.layers.disable(LAYER)); for (const o of scene.children) { if (SKIP.test(o.name) || (ctxQ < 2 && o.name === 'vegetation') || SKIP.test(o.children[0]?.name || '')) { if (!o.userData.mirOff || this.tags % 8 === 0) { o.userData.mirOff = true; off(o); } } else walk(o, false); } this.tags = (this.tags || 0) + 1;
   }
   pickPlane() { const c = this.ctx.camera, e = c.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l; if (this.D.lakeSDF(c.position.x, c.position.z) > -400) { this.plane = 0; return; } for (const d of [4, 12, 25, 50, 90]) { const w = this.D.inlandAt(c.position.x + fx * d, c.position.z + fz * d); if (w && w.kind !== 2 && Math.hypot(w.fx, w.fz) < .35) { this.plane = w.y; return; } } this.plane = 0; }
   update(dt) {

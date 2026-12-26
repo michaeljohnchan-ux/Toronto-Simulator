@@ -44,7 +44,7 @@ export default async function create(ctx) {
     U.uSunDir.value.copy(ctx.services.get('sky')?.sunLight ? inst.key(ctx.services.get('sky').sunLight) : env.sunDir); const e = scene.environment;
     if (e?.isCubeTexture || e?.isPMREMTexture) { U.uEnv.value = e; U.uEnvI.value.set(scene.environmentIntensity, Math.max(0, (e.mipmaps?.length || 1) - 1)); }
     const mo = env.date.getMonth(); U.uSeason.value = mo > 8 || mo < 3 ? 1 : 0; U.uIce.value = mo > 10 || mo < 3 ? smoothstep(.45, .8, env.snow) : 0;
-    cam.updateMatrixWorld(); lake.update(cam); U.uRevZ.value = renderer.state.buffers.depth.getReversed() ? 1 : 0; inst.reflect?.update(dt); inst.wakes?.update(dt);
+    cam.updateMatrixWorld(); const agl = cam.position.y - ctx.heightAt(cam.position.x, cam.position.z), inlandView = agl < 25 && D.lakeSDF(cam.position.x, cam.position.z) < -350; lake.update(cam, inlandView ? .5 : 1); if (inland.far) inland.far.visible = agl > 20; U.uRevZ.value = renderer.state.buffers.depth.getReversed() ? 1 : 0; inst.reflect?.update(dt); inst.wakes?.update(dt);
   }, key(l) { return inst._k ||= new THREE.Vector3(), inst._k.copy(l.position).sub(l.target.position).normalize(); } };
   return inst;
 }
