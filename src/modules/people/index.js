@@ -42,7 +42,7 @@ export default async function create(ctx) {
   };
   const sim = new Sim(ctx, G, rnd, api);
   ctx.events.on('teleport', () => { while (sim.list.length) sim.kill(sim.list.length - 1); sim.at = [1e9, 0]; });
-  ctx.services.when?.('roads', (R) => R.addObstacles?.((add) => { for (const a of sim.list) if (a.e?.k === 1 && a.dist < 150) add(a.x, a.z, .4, a.vx, a.vz); }));
+  ctx.services.when('roads').then((R) => R.addObstacles?.((add) => { for (const a of sim.list) if (a.e?.k === 1 && a.dist < 150) add(a.x, a.z, .4, a.vx, a.vz); }));
   await dress(look0.season, look0);
   let line = null; const lineup = () => { const [x0, z0, h] = (ctx.params.get('row') || '491,-1513,180').split(',').map(Number), a = h * Math.PI / 180, n = 12; line = looks.map((l, k) => { const p = api.make('casual'); if (!p) return null; const c = k % n, r = Math.floor(k / n), u = (c - (n - 1) / 2) * .85, w = r * 1.5; crowd.static(p.i, l.id, 1, colours(l, rnd)); p.look = l; p.k = k; p.hip = B.J(l.id, 0, 1) * p.sc; p.x = x0 + Math.cos(a) * u - Math.sin(a) * w; p.z = z0 - Math.sin(a) * u - Math.cos(a) * w; p.h = a; p.c = null; api.clip(p, l.tags.has('jog') ? 'run' : l.hold ? `idle+${l.hold}` : ['idle', 'idle2', 'walk', 'talk'][k % 4], true); p.v = 0; return p; }).filter(Boolean); };
   // ---- the player's own body (third person). object: empty group the player module moves (faces -z); the body itself lives in the crowd batch

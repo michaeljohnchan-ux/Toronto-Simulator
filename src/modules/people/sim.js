@@ -1,6 +1,9 @@
 // Pedestrian behaviour: spawn by place and hour, walk the graph, wait for signals, keep clear of each other and of the player.
 import { along } from './graph.js';
 const bump = (h, c, w) => { let d = Math.abs(h - c); d = Math.min(d, 24 - d); return Math.exp(-(d * d) / (w * w)); }, PI2 = Math.PI * 2;
+const inPoly = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }, inBB = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
+// open squares, in the 18 degree street frame [a0, a1, q0, q1, people at the busiest hour]; Sankofa Square leaves its fountain rows free
+const C18 = Math.cos(Math.PI / 10), S18 = Math.sin(Math.PI / 10), SQUARES = [[930, 978, -1294, -1271, 34], [930, 975, -1261, -1249, 18], [540, 650, -1038, -965, 30]];
 const NOWHERE = { k: 3, w: 4, L: 1, deck: false, dead: false }, o = [0, 0, 0, 0, 0], q = [0, 0, 0, 0, 0];
 export class Sim {
   constructor(ctx, G, rnd, api) { Object.assign(this, { ctx, G, r: rnd, api }); this.list = []; this.spots = []; this.act = []; this.cum = []; this.total = 0; this.at = [1e9, 0]; this.ver = -1; this.tAct = 0; this.grid = new Map(); this.sigs = null; this.clock = 0; this.warm = 0; ctx.loadJSON('data/furniture/signals.json').then(d => { this.sigs = d?.signals || []; }); }
@@ -16,7 +19,8 @@ export class Sim {
     const S = this.spots = [], hot = Math.max(...w.slice(0, 3)), sun = w[3] * (this.ctx.env.season === 'summer' ? 1 : .2);
     for (const p of this.ctx.services.get('transit')?.stops || []) { const d = Math.hypot(p.x - cx, p.z - cz); if (d < R && (p.mode !== 'subway' && p.mode !== 'rail')) for (let i = 0; i < 3; i++) if (this.r() < .25 + .75 * hot) S.push([p.x, p.z, 1]); }
     if (sun > .1) for (const t of this.G.tiles.values()) for (let i = 0; i < t.spots.length; i += 2) if (Math.abs(t.spots[i] - cx) < R && Math.abs(t.spots[i + 1] - cz) < R && this.r() < sun * .4) S.push([t.spots[i], t.spots[i + 1], 0]);
-    const gr = this.ctx.services.get('ground'); if (gr?.classAt && hot > .2) for (let i = 0; i < 70; i++) { const a = this.r() * PI2, d = R * Math.sqrt(this.r()) * .8, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (gr.classAt(x, z) === 'plaza' && !this.ctx.exclusions?.has?.('building', x, z)) S.push([x, z, 0]); }
+    const gr = this.ctx.services.get('ground'); if (gr?.classAt && hot > .2) for (let i = 0; i < 70; i++) { const a = this.r() * PI2, d = R * Math.sqrt(this.r()) * .8, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (gr.classAt(x, z) === 'plaza' && !this.solid(x, z, this.ctx.heightAt(x, z))) S.push([x, z, 0]); }
+    for (const [a0, a1, q0, q1, n] of SQUARES) { const m = [(a0 + a1) / 2, (q0 + q1) / 2]; if (Math.hypot(m[0] * C18 + m[1] * S18 - cx, -m[0] * S18 + m[1] * C18 - cz) < R + 20) for (let i = 0; i < n * hot; i++) { const a = a0 + (a1 - a0) * this.r(), b = q0 + (q1 - q0) * this.r(); S.push([a * C18 + b * S18, -a * S18 + b * C18, 0]); } }
     want += S.length; this.total = T; this.want = want; this.at = [cx, cz]; this.ver = this.G.version; this.tAct = 0;
   }
   sample() { let a = 0, b = this.cum.length - 1; const x = this.r() * this.total; while (a < b) { const m = (a + b) >> 1; if (this.cum[m] < x) a = m + 1; else b = m; } return this.act[a]; }
@@ -30,26 +34,32 @@ export class Sim {
   spawn(n, far) {
     const A = this.api, C = this.ctx.camera.position;
     for (let k = 0; k < n; k++) {
-      if (this.list.length >= A.cap - 3) return; if (this.spots.length && this.r() < Math.min(.22, this.spots.length / 40)) { this.wait(far); continue; } const e = this.sample(); if (!e || (e.k === 1 && !far)) continue; const s = this.r() * e.L; along(e, 1, s, o); const d = Math.hypot(o[0] - C.x, o[1] - C.z); if (d > A.R || d < 1.5 || (!far && d < A.R * .82 && A.visible(o[0], this.ctx.heightAt(o[0], o[1]) + 1, o[1]))) continue;
+      if (this.list.length >= A.cap - 3) return; if (this.spots.length && this.still < Math.min(this.spots.length, A.limit * .28) && this.r() < Math.min(.22, this.spots.length / 40)) { this.wait(far); continue; } const e = this.sample(); if (!e || (e.k === 1 && !far)) continue; const s = this.r() * e.L; along(e, 1, s, o); const d = Math.hypot(o[0] - C.x, o[1] - C.z); if (d > A.R || d < 1.5 || (!far && d < A.R * .82 && A.visible(o[0], this.ctx.heightAt(o[0], o[1]) + 1, o[1]))) continue;
       const W = this.W, biz = e.d[1] * W[1], all = e.crowd / Math.min(1.3, e.w / 3.2) + .01, rain = (this.ctx.env.rain || 0) > .15, r = this.r(), stand = e.k !== 1 && e.k !== 4 && e.w > 2.6 && e.d[0] + e.d[2] > 14 && r < .2;
       const kind = rain && this.r() < .5 ? 'rain' : !stand && !rain && this.r() < .5 * e.d[3] * W[3] / all ? 'jog' : this.r() < biz / all ? 'biz' : 'casual';
       if (stand) {
         const m = this.r() < .4 ? 1 : this.r() < .7 ? 2 : 3, side = this.r() < .5 ? -1 : 1, hw = Math.max(.1, e.w / 2 - .4 - (m > 1 ? .42 + .08 * m : 0)), gx = o[0] - o[4] * side * hw, gz = o[1] + o[3] * side * hw, a0 = this.r() * PI2; if (this.busy(gx, gz, 1.3) || !this.standable(gx, gz)) continue;
-        for (let i = 0; i < m; i++) { const a = this.make(kind === 'jog' ? 'casual' : kind); if (!a) return; const t = a0 + i / m * PI2 + (this.r() - .5) * .5, rr = m > 1 ? .42 + .08 * m : 0; a.e = e; a.dir = 1; a.s = s; a.x = gx + Math.sin(t) * rr; a.z = gz + Math.cos(t) * rr; a.y = NaN; a.h = m > 1 ? t + Math.PI + (this.r() - .5) * .4 : Math.atan2(o[4] * side, -o[3] * side) + (this.r() - .5); a.st = 'stand'; a.vx = a.vz = a.v = 0; a.life = 40 + this.r() * 120; a.base = a.look.hold ? 'idle' : m > 1 && i % 2 === 0 ? 'talk' : m > 1 && this.r() < .5 ? 'talk2' : this.r() < .5 ? 'idle' : 'idle2'; A.clip(a, a.base, true); }
-        continue;
+        const fresh = []; for (let i = 0; i < m; i++) { const a = this.make(kind === 'jog' ? 'casual' : kind); if (!a) return; const t = a0 + i / m * PI2 + (this.r() - .5) * .5, rr = m > 1 ? .42 + .08 * m : 0; a.e = e; a.dir = 1; a.s = s; a.x = gx + Math.sin(t) * rr; a.z = gz + Math.cos(t) * rr; a.y = NaN; a.h = m > 1 ? t + Math.PI + (this.r() - .5) * .4 : Math.atan2(o[4] * side, -o[3] * side) + (this.r() - .5); a.st = 'stand'; a.vx = a.vz = a.v = 0; a.life = 40 + this.r() * 120; a.base = a.look.hold ? 'idle' : m > 1 && i % 2 === 0 ? 'talk' : m > 1 && this.r() < .5 ? 'talk2' : this.r() < .5 ? 'idle' : 'idle2'; A.clip(a, a.base, true); fresh.push(a); }
+        fresh.forEach(a => this.settle(a)); continue;
       }
       const a = this.make(kind); if (!a) return; this.place(a, e, this.r() < .5 ? 1 : -1, s); a.st = 'walk'; a.jog = kind === 'jog'; a.want = a.jog ? 2.5 + this.r() * .8 : (a.look.old ? .95 : 1.22) + this.r() * .32; a.v = a.want; A.clip(a, a.jog ? 'run' : a.gait, true); a.life = 1e9;
       if (!a.jog && this.r() < .3) { const b = this.make(this.r() < .12 ? 'kid' : kind); if (b) { b.lead = a; b.side = this.r() < .5 ? 1 : -1; b.e = e; b.dir = a.dir; b.s = a.s; b.x = a.x - o[4] * .6 * b.side; b.z = a.z + o[3] * .6 * b.side; b.h = a.h; b.y = NaN; b.vx = a.vx; b.vz = a.vz; b.st = 'walk'; b.want = b.v = a.want; b.life = 1e9; A.clip(b, b.gait, true); a.want = Math.min(a.want, 1.3); } }
     }
   }
-  standable(x, z) { const c = this.ctx.services.get('ground')?.classAt?.(x, z); return !c || !/road|service|asphalt|water|rail|track|bike|cycle|crosswalk|lane|parking|drive|curb|kerb/i.test(c); }
+  /** walkable landmark floor at street level (squares, steps), else null */
+  floor(x, z, base) { const K = this.ctx.collision; let y = null; if (K) for (const f of K.at(K.floors, x, z)) { if (!inBB(f.bb, x, z) || !inPoly(f.poly, x, z)) continue; const h = f.yAt ? f.yAt(x, z) : f.y; if (h < base + 1.4 && h > base - .6 && (y === null || h > y)) y = h; } return y; }
+  solid(x, z, base) { const K = this.ctx.collision; if (K) for (const s of K.at(K.grid, x, z)) if (inBB(s.bb, x, z) && (s.y0 ?? -1e9) < base + 1.6 && (s.y1 ?? 1e9) > base + .4 && inPoly(s.poly, x, z)) return true; return false; }
+  standable(x, z) { const b = this.ctx.heightAt(x, z); for (let i = 0; i < 4; i++) if (this.solid(x + [.35, -.35, 0, 0][i], z + [0, 0, .35, -.35][i], b)) return false; const c = this.ctx.services.get('ground')?.classAt?.(x, z); return !c || !/road|service|asphalt|water|rail|track|bike|cycle|crosswalk|lane|parking|drive|curb|kerb/i.test(c); }
   /** somebody waiting at a stop, or a small group on the grass */
   wait(far) {
     const [x, z, stop] = this.spots[Math.floor(this.r() * this.spots.length)], A = this.api, C = this.ctx.camera.position, r = this.r, d = Math.hypot(x - C.x, z - C.z); if (d < 2 || (!far && d < A.R * .82 && A.visible(x, this.ctx.heightAt(x, z) + 1, z))) return;
-    const m = stop ? 1 : 1 + Math.floor(r() * 3), a0 = r() * PI2; for (let i = 0; i < m; i++) { const t = a0 + i / m * PI2, rr = stop ? .8 + r() * 2.6 : m > 1 ? .55 : 0, gx = x + Math.sin(t) * rr, gz = z + Math.cos(t) * rr; if (this.busy(gx, gz, .7) || !this.standable(gx, gz)) continue; const a = this.make((this.ctx.env.rain || 0) > .15 ? 'rain' : 'casual'); if (!a) return; a.e = NOWHERE; a.dir = 1; a.s = 0; a.x = gx; a.z = gz; a.y = NaN; a.h = stop ? this.toRoad(gx, gz) + (r() - .5) * .9 : m > 1 ? t + Math.PI + (r() - .5) * .4 : r() * PI2; a.st = 'stand'; a.vx = a.vz = a.v = 0; a.life = 30 + r() * 150; a.base = a.look.hold || m === 1 ? a.rest : i % 2 ? 'talk2' : 'talk'; A.clip(a, a.base, true); }
+    const m = stop ? 1 : 1 + Math.floor(r() * 3), a0 = r() * PI2, fresh = []; this.still++; if (this.busy(x, z, stop ? .7 : 1.6)) return; for (let i = 0; i < m; i++) { const t = a0 + i / m * PI2, rr = stop ? .8 + r() * 2.6 : m > 1 ? .55 : 0, gx = x + Math.sin(t) * rr, gz = z + Math.cos(t) * rr; if (!this.standable(gx, gz)) continue; const a = this.make((this.ctx.env.rain || 0) > .15 ? 'rain' : 'casual'); if (!a) return; a.e = NOWHERE; a.dir = 1; a.s = 0; a.x = gx; a.z = gz; a.y = NaN; a.h = stop ? this.toRoad(gx, gz) + (r() - .5) * .9 : m > 1 ? t + Math.PI + (r() - .5) * .4 : r() * PI2; a.st = 'stand'; a.vx = a.vz = a.v = 0; a.life = 30 + r() * 150; a.base = a.look.hold || m === 1 ? a.rest : i % 2 ? 'talk2' : 'talk'; A.clip(a, a.base, true); fresh.push(a); }
+    fresh.forEach(a => this.settle(a));
   }
   toRoad(x, z) { const n = this.ctx.services.get('roads')?.nearest?.(x, z); return n ? Math.atan2(n.x - x, n.z - z) : this.r() * PI2; }
   make(kind) { const a = this.api.make(kind); if (a) this.list.push(a); return a; }
+  /** make a newcomer visible to near() before the next grid rebuild */
+  settle(a) { const k = Math.floor(a.x / 2.5) * 65536 + Math.floor(a.z / 2.5); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(a); }
   busy(x, z, r) { const l = this.near(x, z); for (const b of l) if ((b.x - x) ** 2 + (b.z - z) ** 2 < r * r) return true; return false; }
   near(x, z) { const L = this._n || (this._n = []); L.length = 0; const a = Math.floor(x / 2.5), b = Math.floor(z / 2.5); for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) { const c = this.grid.get(i * 65536 + j); if (c) for (const p of c) L.push(p); } return L; }
   kill(i) { const a = this.list[i]; this.api.gone(a); a.dead = true; this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
@@ -57,7 +67,7 @@ export class Sim {
     let dt = dt0; this.fr = (this.fr | 0) + 1;
     const A = this.api, C = this.ctx.camera.position, ground = this.ctx.services.get('ground'), P = this.ctx.services.get('player'), r = this.r; this.clock += dt; this.tAct += dt;
     if (!this.G.edges.size) return; const jump = Math.hypot(C.x - this.at[0], C.z - this.at[1]); if (jump > 15 || this.ver !== this.G.version || this.tAct > 4) { if (jump > 150 || this.ver !== this.G.version) this.warm = 3; this.refresh(C.x, C.z, A.R); }
-    const goal = Math.min(A.limit, Math.round(this.want)); if (this.list.length < goal) this.spawn(this.warm > 0 ? goal - this.list.length + 8 : 3, this.warm > 0); if (this.warm > 0) this.warm--;
+    this.still = 0; for (const a of this.list) if (a.e === NOWHERE) this.still++; const goal = Math.min(A.limit, Math.round(this.want)); if (this.list.length < goal) this.spawn(this.warm > 0 ? goal - this.list.length + 8 : 3, this.warm > 0); if (this.warm > 0) this.warm--;
     this.grid.clear(); for (const a of this.list) { const k = Math.floor(a.x / 2.5) * 65536 + Math.floor(a.z / 2.5); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(a); }
     const eyeY = this.ctx.heightAt(C.x, C.z), body = P?.mode === 'walk' && !this.ctx.params?.has('shot') ? P.position : C, solid = body.y - eyeY < 3.2; let over = this.list.length - goal * 1.15;
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -82,7 +92,7 @@ export class Sim {
         const th = v > .25 ? Math.atan2(a.vx, a.vz) : a.lead && a.lead.v < .1 ? Math.atan2(a.lead.x - a.x, a.lead.z - a.z) : a.held ? Math.atan2(a.hx, a.hz) : a.h; let dh = ((th - a.h + Math.PI) % PI2 + PI2) % PI2 - Math.PI; a.h += dh * (1 - Math.exp(-dt * 6));
         A.clip(a, v > .22 ? (a.jog ? (v > 1.7 ? 'run' : 'walk') : a.gait) : v < .12 ? a.rest : a.cn);
       }
-      if (a.e.deck) along(a.e, a.dir, a.s, q); let y = a.e.deck ? this.ctx.heightAt(q[0], q[1]) + q[2] : ground?.surfaceY ? ground.surfaceY(a.x, a.z) : this.ctx.heightAt(a.x, a.z) + (a.e.k === 1 ? .02 : .15); a.y = Number.isFinite(a.y) ? a.y + (y - a.y) * (1 - Math.exp(-dt * 14)) : y;
+      if (a.e.deck) along(a.e, a.dir, a.s, q); let y = a.e.deck ? this.ctx.heightAt(q[0], q[1]) + q[2] : ground?.surfaceY ? ground.surfaceY(a.x, a.z) : this.ctx.heightAt(a.x, a.z) + (a.e.k === 1 ? .02 : .15); if (!a.e.deck) { const f = this.floor(a.x, a.z, y); if (f !== null && f > y) y = f; } a.y = Number.isFinite(a.y) ? a.y + (y - a.y) * (1 - Math.exp(-dt * 14)) : y;
       A.draw(a, dt);
     }
   }
