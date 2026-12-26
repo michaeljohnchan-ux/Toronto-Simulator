@@ -32,6 +32,8 @@ for tx in range(-2, 2):
             if (h[near] > 40).sum() < 3 or (h[near] < 14).sum() >= 10:
                 continue
             a["style"][i], a["fl"][i], a["rt"][i], a["rh"][i], a["flags"][i] = 1, 1, 0, 0, 0
+            a["wall"][3 * i:3 * i + 3] = 112, 114, 116
+            a["roof"][3 * i:3 * i + 3] = 120, 122, 124
             k += 1
         if k:
             out = pack_arrays(m, a)

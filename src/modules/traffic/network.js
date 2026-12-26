@@ -8,8 +8,8 @@ const undelta = (d, k, n) => { const o = new Float64Array(n); let v = 0; for (le
 /** polyline with arc length: p = [x,z,y]*n */
 export class Path {
   constructor(p) { this.p = p; const n = this.n = p.length / 3; this.S = new Float32Array(n); for (let i = 1; i < n; i++) this.S[i] = this.S[i - 1] + Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2]); this.L = this.S[n - 1]; this.h = 0; }
-  /** out = [x, z, y, dx, dz] ; extrapolates past the ends */
-  at(s, o) { const S = this.S, n = this.n, p = this.p; let i = this.h; if (i > n - 2 || S[i] > s) i = 0; while (i < n - 2 && S[i + 1] < s) i++; this.h = i; const a = i * 3, L = S[i + 1] - S[i] || 1e-6, t = (s - S[i]) / L, dx = p[a + 3] - p[a], dz = p[a + 4] - p[a + 1], tc = t < 0 ? 0 : t > 1 ? 1 : t; o[0] = p[a] + dx * t; o[1] = p[a + 1] + dz * t; o[2] = p[a + 2] + (p[a + 5] - p[a + 2]) * tc; o[3] = dx / L; o[4] = dz / L; return o; }
+  /** out = [x, z, y, dx, dz] ; extrapolates past the ends. (S.length, not this.n: a Lane's n is its lane count) */
+  at(s, o) { const S = this.S, n = S.length, p = this.p; let i = this.h; if (i > n - 2 || S[i] > s) i = 0; while (i < n - 2 && S[i + 1] < s) i++; this.h = i; const a = i * 3, L = S[i + 1] - S[i] || 1e-6, t = (s - S[i]) / L, dx = p[a + 3] - p[a], dz = p[a + 4] - p[a + 1], tc = t < 0 ? 0 : t > 1 ? 1 : t; o[0] = p[a] + dx * t; o[1] = p[a + 1] + dz * t; o[2] = p[a + 2] + (p[a + 5] - p[a + 2]) * tc; o[3] = dx / L; o[4] = dz / L; return o; }
 }
 class Lane extends Path { constructor(p, o) { super(p); Object.assign(this, o); this.cars = []; this.nexts = null; } }
 
