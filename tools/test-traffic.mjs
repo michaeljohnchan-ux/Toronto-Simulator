@@ -1,0 +1,43 @@
+// Drives the real traffic simulation (no rendering) through busy places and measures how the vehicles behave.
+//   node tools/test-traffic.mjs [area number | all] [simulated seconds = 240] [hour = 17] [verbose]      with 'all', exit code 1 when a limit is exceeded
+import { world, AREAS } from './traffic-world.mjs';
+const A = process.argv[2] ?? 'all', SEC = +(process.argv[3] || 240), HOUR = +(process.argv[4] || 17), V = !!process.argv[5], dt = 1 / 30, DEG = 180 / Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const SOFT = new Set([13, 14, 21, 28]), WALK = new Set([8, 9, 10, 11, 12, 27, 38, 29]), WET = new Set([0]);
+const box = (c) => { const h = c.len / 2 - 0.08, w = c.wid / 2 - 0.08; return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [c.x + c.dx * h * a - c.dz * w * b, c.z + c.dz * h * a + c.dx * w * b]); };
+const hit = (a, b) => { const P = box(a), Q = box(b); for (const c of [a, b]) for (const [ux, uz] of [[c.dx, c.dz], [-c.dz, c.dx]]) { let p0 = 1e9, p1 = -1e9, q0 = 1e9, q1 = -1e9; for (const [x, z] of P) { const d = x * ux + z * uz; p0 = Math.min(p0, d); p1 = Math.max(p1, d); } for (const [x, z] of Q) { const d = x * ux + z * uz; q0 = Math.min(q0, d); q1 = Math.max(q1, d); } if (p1 < q0 || q1 < p0) return false; } return true; };
+const sum = {}, add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+for (const [name, X, Z] of A === 'all' ? AREAS : [AREAS[+A]]) {
+  const W = await world({ time: HOUR }), { net, sim, ctx } = W; await W.around(X, Z, 520); const G = ctx.services.get('ground'); const surf = await W.surface(); if (!surf) sim.height = (c, o) => { const l = c.lane.conn ? c.lane.B : c.lane; if (l.edge.fl & 3) return o[2]; const g = ctx.heightAt(o[0], o[1]); return Math.abs(g - o[2]) > 0.9 ? o[2] : g; };
+  sim.max = 200; sim.R = 420; sim.hidden = (x, y, z, d) => d > 230; net.t = 1000; sim.populate(X, Z, true); for (let i = 0; i < 300; i++) { net.t += 1 / 15; sim.step(1 / 15); if (i % 7 === 0) { sim.populate(X, Z, false); sim.cull(X, Z); } }
+  const M = {}, ex = {}, note = (k, c, t, w = '') => { add(M, k); (ex[k] ||= []).push([w, `t${t.toFixed(0)} #${c.id} ${c.type} ${c.lane.conn ? 'turn' + c.lane.turn + ' of ' + c.lane.A.edge.name + '>' + c.lane.B.edge.name : 'lane ' + c.lane.edge.name} at ${c.x.toFixed(0)},${c.z.toFixed(0)} v${c.v.toFixed(1)} ${typeof w === 'number' ? w.toFixed(2) : w}`]); };
+  const st = new Map(), pairs = new Map(); let steps = 0, dist = 0, cpu = 0, worst = 0, still = 0, turns = 0, wheel = 0, walk = 0, latA = [], crossRed = 0;
+  for (let k = 0, t = 0; t < SEC; k++, t += dt) {
+    net.t += dt; const t0 = performance.now(); surf?.tick(dt); sim.step(dt); if (k % 7 === 0) { sim.candidates(X, Z); sim.populate(X, Z, false); sim.cull(X, Z); } const q = performance.now() - t0; if (k > 60) { cpu += q; worst = Math.max(worst, q); }
+    const now = new Set();
+    for (const c of sim.cars) {
+      steps++; now.add(c.id); if (c.v < 0.3) still++; const wb = c.dims.wheelbase, rx = c.x - c.dx * wb / 2, rz = c.z - c.dz * wb / 2; let p = st.get(c.id);
+      if (!p) { st.set(c.id, p = { x: c.x, z: c.z, yaw: c.yaw, rx, rz, y: c.y, v: c.v, l: c.lane, cs: 0, still: 0, nodes: [], born: t, turn: 0, jt: 0 }); const d = Math.hypot(c.x - X, c.z - Z); if (k > 3 && d < 200) note('appeared in view', c, t, d); continue; }
+      const mx = c.x - p.x, mz = c.z - p.z, m = Math.hypot(mx, mz), dy = wrap(c.yaw - p.yaw), rmx = rx - p.rx, rmz = rz - p.rz, rm = Math.hypot(rmx, rmz); dist += m;
+      if (m > Math.max(c.v, p.v) * dt * 1.6 + 0.12) note('position jump', c, t, m); if (Math.abs(dy) > Math.max(0.03, c.v * dt / wb * 1.0)) note('heading jump', c, t, Math.abs(dy) * DEG); if (Math.abs(c.y - p.y) > 0.12 + c.v * dt * 0.25) note('height jump', c, t, c.y - p.y);
+      if (rm > 0.05) { const sl = Math.abs(Math.atan2(rmx * c.dz - rmz * c.dx, rmx * c.dx + rmz * c.dz)); if (sl > 0.12) note('sideways slip (rear axle > 7 deg)', c, t, sl * DEG); const sa = Math.abs(Math.atan2(wb * dy, rm)); if (sa > 0.75 && c.v > 0.8) note('steering beyond 43 deg', c, t, sa * DEG); }
+      const la = c.v * Math.abs(dy) / dt; if (c.v > 2 && la > 4.5) note('lateral acceleration > 4.5', c, t, la);
+      if (c.a < -7 && c.v > 1) note('panic braking', c, t, c.a);
+      if (c.lane !== p.l) { if (c.lane.conn) { turns++; p.turn = 0; } if (p.l.conn && !c.lane.conn) { p.nodes.push([c.lane.from, t]); if (p.nodes.filter(q => q[0] === c.lane.from && t - q[1] < 60).length > 1) note('went round in a loop', c, t); }
+      }
+      const f = c.s + c.len / 2, l = c.lane; if (!l.conn && l.stop) { if (p.sl === l && p.sf <= l.stop.s && f > l.stop.s && !c.rtor) { const ph = net.phase(l.stop.sig), red = ph.phase !== l.stop.ph || ph.state === 'r'; crossRed++; if (red) note('ran a red light', c, t, ph.left); } p.sl = l; p.sf = f; }
+      if (c.v < 0.2) { p.still += dt; if (l.conn && net.conflicts(l).some(k => !k.zip)) { p.jt += dt; if (p.jt > 6 && p.jt - dt <= 6) note('stopped > 6 s inside the junction', c, t); } if (p.still > 60 && p.still - dt <= 60 && !(l.stop && net.light(l.stop.sig, l.stop.ph) === 'r')) note('stood still > 60 s', c, t); if (p.still > 120 && p.still - dt <= 120) note('stood still > 120 s', c, t); } else { p.still = 0; if (!l.conn || c.v > 1) p.jt = 0; }
+      if (k % 6 === c.id % 6 && c.v > 0.5 && !(l.edge.fl & 3)) { const hw = c.wid / 2 - 0.12; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { wheel++; const x = c.x + c.dx * wb / 2 * a - c.dz * hw * b, z = c.z + c.dz * wb / 2 * a + c.dx * hw * b, g = G.codeAt(x, z); if (WALK.has(g) || SOFT.has(g)) { walk++; note(l.conn ? `wheel off the road in a turn (${l.turn})` : 'wheel off the road in lane', c, t, 'code' + g); } } }
+      Object.assign(p, { x: c.x, z: c.z, yaw: c.yaw, rx, rz, y: c.y, v: c.v, l: c.lane });
+    }
+    for (const [id, p] of st) if (!now.has(id)) { const d = Math.hypot(p.x - X, p.z - Z); if (d < 200) note('vanished in view', { id, type: '', lane: p.l, x: p.x, z: p.z, v: p.v }, t, d); st.delete(id); }
+    if (k % 6 === 0) { const C = sim.cars; for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) { const a = C[i], b = C[j], dx = a.x - b.x, dz = a.z - b.z, r = (a.len + b.len) / 2; if (dx * dx + dz * dz > r * r || Math.abs(a.y - b.y) > 2.5) continue; if (hit(a, b)) { const key = a.id < b.id ? a.id + '_' + b.id : b.id + '_' + a.id; if (!pairs.has(key)) { pairs.set(key, 0); note('vehicles overlapping (pairs)', a, t, `with #${b.id} ${b.lane.conn ? 'turn' + b.lane.turn : 'lane'} ${b.lane.edge.name}`); } pairs.set(key, pairs.get(key) + 6 * dt); } } }
+  }
+  M['overlap seconds'] = Math.round([...pairs.values()].reduce((a, b) => a + b, 0)); const hours = steps * dt / 3600;
+  console.log(`\n== ${name}: ${sim.cars.length} cars, ${turns} junctions crossed, ${(dist / 1000).toFixed(1)} km, mean ${(dist / (steps * dt) * 3.6).toFixed(1)} km/h, standing ${(still / steps * 100).toFixed(0)}%, off-road wheels ${(walk / wheel * 100).toFixed(2)}%, step ${(cpu / (SEC / dt)).toFixed(3)} ms (worst ${worst.toFixed(1)})`);
+  for (const k of Object.keys(M).sort()) { console.log(`  ${String(M[k]).padStart(6)}  ${k}`); add(sum, k, M[k]); if (V && ex[k]) { ex[k].sort((a, b) => (typeof b[0] === 'number' ? Math.abs(b[0]) - Math.abs(a[0]) : 0)); const seen = new Set(); let n = 0; for (const [, s] of ex[k]) { const u = s.match(/#\d+/)[0]; if (seen.has(u)) continue; seen.add(u); if (n++ < 7) console.log('           ' + s); } } }
+  add(sum, 'vehicle hours', hours); add(sum, 'junctions crossed', turns); add(sum, 'stop lines crossed', crossRed); add(sum, 'cpu', cpu / (SEC / dt)); add(sum, 'n');
+}
+console.log('\n== total', JSON.stringify(sum, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v, 1));
+// Limits per vehicle hour, for the 8 areas together (single areas differ too much, so they are not judged): guards against getting worse, set somewhat above what the current code reaches (the zero lines are absolute wishes with room for one odd case)
+const LIMIT = { 'heading jump': 0.05, 'position jump': 0.02, 'height jump': 0.02, 'ran a red light': 0.03, 'vanished in view': 0.02, 'lateral acceleration > 4.5': 0.4, 'panic braking': 3, 'steering beyond 43 deg': 13, 'vehicles overlapping (pairs)': 0.4, 'overlap seconds': 1.2, 'stopped > 6 s inside the junction': 1.5, 'stood still > 120 s': 0.25, 'wheel off the road in lane': 160 };
+const over = A !== 'all' ? [] : Object.entries(LIMIT).filter(([k, l]) => (sum[k] || 0) > Math.max(1, l * sum['vehicle hours'])); for (const [k, l] of over) console.log(`LIMIT EXCEEDED: ${k}: ${sum[k]}, allowed ${Math.max(1, l * sum['vehicle hours']).toFixed(1)}`); if (!over.length) console.log(A === 'all' ? 'ok' : 'single area: limits not applied'); process.exitCode = over.length ? 1 : 0;

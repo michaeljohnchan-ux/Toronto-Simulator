@@ -11,21 +11,45 @@ export class Path {
   /** out = [x, z, y, dx, dz] ; extrapolates past the ends. (S.length, not this.n: a Lane's n is its lane count) */
   at(s, o) { const S = this.S, n = S.length, p = this.p; let i = this.h; if (i > n - 2 || S[i] > s) i = 0; while (i < n - 2 && S[i + 1] < s) i++; this.h = i; const a = i * 3, L = S[i + 1] - S[i] || 1e-6, t = (s - S[i]) / L, dx = p[a + 3] - p[a], dz = p[a + 4] - p[a + 1], tc = t < 0 ? 0 : t > 1 ? 1 : t; o[0] = p[a] + dx * t; o[1] = p[a + 1] + dz * t; o[2] = p[a + 2] + (p[a + 5] - p[a + 2]) * tc; o[3] = dx / L; o[4] = dz / L; return o; }
 }
-class Lane extends Path { constructor(p, o) { super(p); Object.assign(this, o); this.cars = []; this.nexts = null; } }
+class Lane extends Path { constructor(p, o) { super(p); Object.assign(this, o); this.cars = []; this.nexts = null; this.into = []; this.sbm = 0; this.gh = []; this.tw = null; } }
+const GRIP = 2.3;       // comfortable sideways acceleration in bends, m/s2
+/** drop points that hardly matter, then round every corner with the largest arc that fits (radius by speed). p = [x,z,y]* */
+function rounded(p, spd) {
+  const n = p.length / 3; if (n < 3) return p; const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const st = [[0, n - 1]];
+  while (st.length) { const [a, b] = st.pop(), ax = p[a * 3], az = p[a * 3 + 1], dx = p[b * 3] - ax, dz = p[b * 3 + 1] - az, L = dx * dx + dz * dz || 1e-9; let m = -1, w = 1; for (let i = a + 1; i < b; i++) { const t = clamp(((p[i * 3] - ax) * dx + (p[i * 3 + 1] - az) * dz) / L), d = Math.max(Math.hypot(p[i * 3] - ax - dx * t, p[i * 3 + 1] - az - dz * t) / 0.18, Math.abs(p[i * 3 + 2] - p[a * 3 + 2] - (p[b * 3 + 2] - p[a * 3 + 2]) * t) / 0.12); if (d > w) { w = d; m = i; } } if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); } }
+  const q = []; for (let i = 0; i < n; i++) if (keep[i]) q.push([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]); const m = q.length, o = [...q[0]], R0 = clamp(spd * spd / 1.8, 9, 160), L = []; for (let i = 1; i < m; i++) L.push(Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]) || 1e-6);
+  const H = new Float64Array(m); for (let i = 1; i < m - 1; i++) { const ax = (q[i][0] - q[i - 1][0]) / L[i - 1], az = (q[i][1] - q[i - 1][1]) / L[i - 1], bx = (q[i + 1][0] - q[i][0]) / L[i], bz = (q[i + 1][1] - q[i][1]) / L[i]; H[i] = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)); }
+  for (let i = 1; i < m - 1; i++) {
+    const a = q[i - 1], c = q[i], b = q[i + 1], th = H[i], want = R0 * Math.tan(Math.min(th, 2.6) / 2), sh = (e, j) => e === 0 || e === m - 1 ? 0.92 : clamp(H[i] / (H[i] + H[e] + 1e-9), 0.2, 0.8), T = Math.min(want, L[i - 1] * sh(i - 1), L[i] * sh(i + 1)); if (th < 0.02 || T < 0.05) { o.push(...c); continue; }
+    arc(o, [c[0] + (a[0] - c[0]) * T / L[i - 1], c[1] + (a[1] - c[1]) * T / L[i - 1], c[2] + (a[2] - c[2]) * T / L[i - 1]], c, [c[0] + (b[0] - c[0]) * T / L[i], c[1] + (b[1] - c[1]) * T / L[i], c[2] + (b[2] - c[2]) * T / L[i]], th, T);
+  }
+  o.push(...q[m - 1]); return new Float64Array(o);
+}
+/** circular arc from a to b with tangents meeting in c (both T away); appended to o including both ends */
+function arc(o, a, c, b, th, T, step = 1.1) { const k = 4 / 3 * Math.tan(th / 4) / Math.tan(th / 2), n = clamp(Math.ceil(T * 2 / step), Math.ceil(th / 0.16), 40), l = o.length; for (let i = l && Math.hypot(o[l - 3] - a[0], o[l - 2] - a[1]) < 0.02 ? 1 : 0; i <= n; i++) { const t = i / n, u = 1 - t, w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t; for (let j = 0; j < 3; j++) o.push(w0 * a[j] + w1 * (a[j] + (c[j] - a[j]) * k) + w2 * (b[j] + (c[j] - b[j]) * k) + w3 * b[j]); } }
+/** sharpest places of a path: [[s, radius]], one entry per bend below rMax. */
+function bendsOf(P, rMax) { const out = [], a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0]; if (P.S.length < 3) return out; let cur = null; for (let s = 0.75; s < P.L - 0.75; s += 1) { P.at(s - 0.75, a); P.at(s + 0.75, b); const w = Math.abs(Math.atan2(a[3] * b[4] - a[4] * b[3], a[3] * b[3] + a[4] * b[4])), R = 1.5 / Math.max(w, 1e-4); if (R < rMax) { if (!cur) out.push(cur = [s, R, s]); else { cur[1] = Math.min(cur[1], R); cur[2] = s; } } else if (cur && s - cur[2] > 2) cur = null; } P.h = 0; return out; }
 
 export class Network {
   constructor(ctx) { this.ctx = ctx; this.tiles = new Map(); this.nodes = new Map(); this.grid = new Map(); this.sig = new Map(); this.sigGrid = new Map(); this.version = 0; this.t = 0; }
   async init() {
-    const d = await this.ctx.loadJSON('data/furniture/signals.json');
+    const d = await this.ctx.loadJSON('data/furniture/signals.json'), F = await this.ctx.loadPack('data/traffic/fit.bin').catch(() => null); this.fit = F?.id.length ? new Map(Array.from(F.id, (g, i) => [g, i])) : null; this.fitD = F; this.gone = new Map(); for (let i = 0, k = 0; i < (F?.tile?.length || 0); i += 3) { this.gone.set(F.tile[i] + '_' + F.tile[i + 1], new Set(F.drop.subarray(k, k + F.tile[i + 2]))); k += F.tile[i + 2]; }      // tools/fit-lanes.mjs: lanes moved onto the asphalt that is drawn
     for (const s of d?.signals || []) { this.sig.set(s.id, s); const k = ck(Math.floor(s.x / CELL), Math.floor(s.z / CELL)); if (!this.sigGrid.has(k)) this.sigGrid.set(k, []); this.sigGrid.get(k).push(s); }
+    this.joinSignals();
+  }
+  /** Signals less than 45 m apart belong to one divided junction and run on one controller. The signal objects are shared with the lamps and people. */
+  joinSignals() {
+    const done = new Set(); for (const a of this.sig.values()) { if (done.has(a)) continue; done.add(a); const Q = [a]; for (const s of Q) for (const b of this.signalsNear(s.x, s.z, 45)) { if (done.has(b)) continue; let same = 0; for (const p of s.arms) for (const q of b.arms) { const d = Math.abs(((p.h - q.h) % 180 + 270) % 180 - 90); if (d < 25) same += p.p === q.p ? 1 : -1; } if (!same) continue;
+      done.add(b); Q.push(b); b.cycle = s.cycle; b.split = same > 0 ? s.split : 1 - s.split; b.offset = same > 0 ? s.offset : s.offset - s.split * s.cycle; } }
   }
   async load(tx, tz, signal) {
     const [d, pk] = await Promise.all([this.ctx.loadPack(`data/traffic/${tx}_${tz}.bin`, signal), this.ctx.loadPack(`data/traffic/p${tx}_${tz}.bin`, signal), this.ctx.terrain.load(tx, tz)]); if (!d) return null;
-    const T = { tx, tz, edges: [], e0: d.meta.e0, parked: pk }, x0 = tx * TILE, z0 = tz * TILE, X = undelta(d.px, 0.05, d.px.length), Z = undelta(d.pz, 0.05, d.pz.length), Y = undelta(d.py, 0.02, d.py.length); let o = 0;
+    const T = { tx, tz, edges: [], e0: d.meta.e0, parked: pk, gone: this.gone?.get(tx + '_' + tz) }, x0 = tx * TILE, z0 = tz * TILE, X = undelta(d.px, 0.05, d.px.length), Z = undelta(d.pz, 0.05, d.pz.length), Y = undelta(d.py, 0.02, d.py.length); let o = 0;
     for (let i = 0; i < d.ep.length; i++) {
       const n = d.ep[i], p = new Float64Array(n * 3); for (let k = 0; k < n; k++) { p[k * 3] = x0 + X[o + k]; p[k * 3 + 1] = z0 + Z[o + k]; p[k * 3 + 2] = Y[o + k]; } o += n;
       const e = new Path(p); Object.assign(e, { gid: d.meta.e0 + i, a: d.nid[d.ea[i]], b: d.nid[d.eb[i]], cls: d.ec[i], lf: d.el[i] >> 4, lb: d.el[i] & 15, fl: d.ef[i], spd: d.es[i] / 3.6, name: d.meta.names[d.en[i]], hw: d.ew[i] * 0.05, sh: d.eh[i] * 0.05, trim: [d.et[i * 2] * 0.2, d.et[i * 2 + 1] * 0.2], ctl: [d.ek[i] & 15, d.ek[i] >> 4], pk: pk?.pk[i] || 0, n0: d.el[i] >> 4, stops: null, lanes: null, T, dead: false, seen: 0 });
       if (e.pk && e.cls >= 2 && e.cls <= 3) { if (e.pk & 1 && e.lf > 1) e.lf--; if (e.lb ? e.pk & 2 && e.lb > 1 : e.pk & 2 && e.lf > 1) e.lb ? e.lb-- : e.lf--; }      // curb lane taken by parking
+      { const k = this.fit?.get(e.gid); if (k !== undefined) { const F = this.fitD, n = F.n[k]; e.lf = n >> 4; e.lb = n & 15; const w = F.w[k] / 50; e.fit = [F.c[k] / 10 + (e.lb - e.lf) * w / 2, w]; } }
       T.edges.push(e); for (const [id, end] of [[e.a, 0], [e.b, 1]]) { let N = this.nodes.get(id); if (!N) this.nodes.set(id, N = { id, l: [], x: 0, z: 0, conns: new Map(), clr: false }); N.l.push([e, end]); N.x = p[end ? n * 3 - 3 : 0]; N.z = p[end ? n * 3 - 2 : 1]; this.reset(N); }
       const seen = new Set(); for (let k = 0; k < n - 1; k++) { const ax = p[k * 3], az = p[k * 3 + 1], bx = p[k * 3 + 3], bz = p[k * 3 + 4], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 40); for (let q = 0; q <= m; q++) seen.add(ck(Math.floor((ax + (bx - ax) * q / m) / CELL), Math.floor((az + (bz - az) * q / m) / CELL))); } e.cells = seen; for (const c of seen) { if (!this.grid.has(c)) this.grid.set(c, []); this.grid.get(c).push(e); }
     }
@@ -37,44 +61,70 @@ export class Network {
     this.tiles.delete(T.tx + '_' + T.tz); for (const e of T.edges) { e.dead = true; for (const c of e.cells) { const l = this.grid.get(c); l.splice(l.indexOf(e), 1); if (!l.length) this.grid.delete(c); } for (const id of [e.a, e.b]) { const N = this.nodes.get(id); if (!N) continue; N.l = N.l.filter(q => q[0] !== e); this.reset(N); if (!N.l.length) this.nodes.delete(id); } } this.version++;
   }
   /** topology around a node changed: drop its turn curves */
-  reset(N) { for (const c of N.conns.values()) c.dead = true; N.conns.clear(); for (const [e] of N.l) if (e.lanes) for (const d of e.lanes) for (const l of d) l.nexts = null; }
+  reset(N) { for (const c of N.conns.values()) { c.dead = true; const I = c.B.into, i = I.indexOf(c); if (i >= 0) I.splice(i, 1); } N.conns.clear(); for (const [e] of N.l) if (e.lanes) for (const d of e.lanes) for (const l of d) l.nexts = null; }
 
   /** lane i (0 = leftmost) of edge e in direction dir (0 a->b, 1 b->a) */
   lane(e, dir, i) {
     if (!e.lanes) { e.lanes = [[], []]; for (let d = 0; d < 2; d++) { const n = d ? e.lb : e.lf; for (let k = 0; k < n; k++) e.lanes[d].push(this._mk(e, d, k, n)); } } return e.lanes[dir][i];
   }
-  offset(e, dir, i) { const w = LW[e.cls], n = dir ? e.lb : e.lf; let o; if (!e.lb) { o = (i - (n - 1) / 2) * w; if (e.n0 > n && e.pk < 3) o += (e.pk & 1 ? -1 : 1) * w / 2; if (e.cls >= 4 && e.hw > 2.9 && e.pk && e.pk < 3) o += e.pk & 1 ? -0.9 : 0.9; } else { o = (i + 0.5) * w; if (e.cls >= 4 && e.pk) o = clamp(e.hw - 3.25, e.cls === 4 ? 1.45 : 0.75, o); else if (e.cls >= 5) o = Math.min(o, e.hw * 0.5); } return dir ? o - e.sh : o + e.sh; }     // metres right of travel, from the mapped centreline
+  offset(e, dir, i) { if (e.fit) return (dir ? -e.fit[0] : e.fit[0]) + (i + 0.5) * e.fit[1]; const w = LW[e.cls], n = dir ? e.lb : e.lf; let o; if (!e.lb) { o = (i - (n - 1) / 2) * w; if (e.n0 > n && e.pk < 3) o += (e.pk & 1 ? -1 : 1) * w / 2; if (e.cls >= 4 && e.hw > 2.9 && e.pk && e.pk < 3) o += e.pk & 1 ? -0.9 : 0.9; } else { o = (i + 0.5) * w; if (e.cls >= 4 && e.pk) o = clamp(e.hw - 3.25, e.cls === 4 ? 1.45 : 0.75, o); else if (e.cls >= 5) o = Math.min(o, e.hw * 0.5); } return dir ? o - e.sh : o + e.sh; }     // metres right of travel, from the mapped centreline
+  /** A ramp's mapped line runs into the middle of the main carriageway. -> [start, end] of {p: main edge, need, side}: there the ramp keeps to the outer lane instead. */
+  ramp(e) {
+    const o = [0, 0, 0, 0, 0], q = [0, 0, 0, 0, 0]; return [e.a, e.b].map((id, end) => { const N = this.nodes.get(id); if (!N || e.L < 60) return null; const S = (x, d) => end ? x.L - d : d; let m = null; e.at(S(e, 2), o);
+      for (const [x, xe] of N.l) { if (x === e || xe !== end || x.lb || x.lf <= e.lf || x.L < 60 || !(x.cls <= 1 || x.fl & 4)) continue; x.at(S(x, 2), q); if (o[3] * q[3] + o[4] * q[4] > 0.9 && (!m || x.lf > m.lf)) m = x; } if (!m) return null;
+      const f = (d) => { m.at(S(m, d), q); e.at(S(e, d), o); return (o[0] - q[0]) * -q[4] + (o[1] - q[1]) * q[3]; }, side = Math.sign(f(45)) || 1, need = (m.lf - e.lf) / 2 * LW[m.cls] + m.sh * side; return { m, side, need, sh: (d) => d > 150 || d > m.L ? 0 : side * Math.max(0, need - side * f(d)) }; });
+  }
   _mk(e, d, k, n) {
     const P = e.p, N = e.n, off = this.offset(e, d, k), t0 = e.trim[d], t1 = e.trim[1 - d], L = e.L, q = [], a = [0, 0, 0, 0, 0], sg = d ? -1 : 1, S0 = d ? L - t0 : t0, S1 = d ? t1 : L - t1;
     const push = (x, z, y, nx, nz) => q.push(x + nx * off, z + nz * off, y), end = (s) => { e.h = 0; e.at(s, a); push(a[0], a[1], a[2], -a[4] * sg, a[3] * sg); };
     end(S0); for (let j = 1; j < N - 1; j++) { const i = d ? N - 1 - j : j, s = e.S[i]; if ((s - S0) * sg < 0.4 || (S1 - s) * sg < 0.4) continue; let ax = P[i * 3] - P[i * 3 - 3], az = P[i * 3 + 1] - P[i * 3 - 2], bx = P[i * 3 + 3] - P[i * 3], bz = P[i * 3 + 4] - P[i * 3 + 1]; const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1; ax /= la; az /= la; bx /= lb; bz /= lb; let mx = ax + bx, mz = az + bz; const lm = Math.hypot(mx, mz) || 1; mx /= lm; mz /= lm; const c = Math.max(0.5, mx * ax + mz * az); push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], -mz * sg / c, mx * sg / c); } end(S1);
-    const l = new Lane(new Float64Array(q), { edge: e, dir: d, i: k, n, spd: e.spd, turn: 0, node: d ? e.a : e.b, from: d ? e.b : e.a, ctl: e.ctl[d ? 0 : 1], stop: null, gate: null });
-    if (l.L < 0.01) l.L = 0.01; for (const s of e.stops || []) if (s.dir === d && s.sig) { const at = clamp(s.s - t0, 0, l.L); if (!l.stop || at < l.stop.s) l.stop = { s: Math.max(0.5, at - 0.4), sig: s.sig, ph: s.ph, arm: s.arm }; } return l;
+    let R = null; if (!d && !e.lb && (e.fl & 4 || e.cls <= 1) && (R = this.ramp(e)) && (R[0] || R[1])) {      // resample the ends and slide them onto the outer lane
+      const P = new Path(new Float64Array(q)), o = [0, 0, 0, 0, 0]; q.length = 0; const m = Math.ceil(P.L / 6); for (let i = 0; i <= m; i++) { const s = P.L * i / m, x = (R[0] ? R[0].sh(s + t0) : 0) + (R[1] ? R[1].sh(P.L - s + t1) : 0); P.at(s, o); q.push(o[0] - o[4] * x, o[1] + o[3] * x, o[2]); } } else R = null;
+    const l = new Lane(rounded(q, e.spd), { edge: e, dir: d, i: k, n, spd: e.spd, turn: 0, node: d ? e.a : e.b, from: d ? e.b : e.a, ctl: e.ctl[d ? 0 : 1], stop: null, gate: null });
+    if (l.L < 0.01) l.L = 0.01; for (const s of e.stops || []) if (s.dir === d && s.sig) { const at = clamp(s.s - t0, 0, l.L); if (!l.stop || at < l.stop.s) l.stop = { s: Math.max(0.5, at - 0.4), sig: s.sig, ph: s.ph, arm: s.arm }; }
+    l.bends = bendsOf(l, e.spd * e.spd / GRIP).map(b => [b[0], Math.max(2.2, Math.sqrt(GRIP * b[1])), b[2]]);
+    if (R?.[0] && k === (R[0].side > 0 ? n - 1 : 0)) this.twin(l, () => { const m = R[0].m; return this.lane(m, 0, R[0].side > 0 ? m.lf - 1 : 0); }); return l;
   }
+  /** l and its main lane start on top of each other (an exit): cars on one see cars on the other as long as they overlap */
+  twin(l, f) { queueMicrotask(() => { const m = f(); if (!m) return; const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0]; let e = 0; for (let s = 0; s < Math.min(l.L, m.L, 150); s += 3) { l.at(s, a); m.at(s, b); if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 2.4) break; e = s; } l.tw = { l: m, e }; m.tw = { l, e }; l.sbm = Math.max(l.sbm, e); m.sbm = Math.max(m.sbm, e); }); }
   /** possible continuations of a lane: [{lane: turn curve, to: lane, w: weight}] */
   next(l) {
     if (l.nexts) return l.nexts; const N = this.nodes.get(l.node), out = l.nexts = []; if (!N) return out; const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0]; l.h = 0; l.at(l.L, a); const cand = [];
-    for (const [e, end] of N.l) { const dir = end ? 1 : 0, n = dir ? e.lb : e.lf; if (!n) continue; if (e === l.edge && dir !== l.dir) { if (N.l.length === 1) cand.push([e, dir, n, 2, 0]); continue; } if (e === l.edge) continue; const q = this.lane(e, dir, 0); q.h = 0; q.at(0, b); const c = a[3] * b[3] + a[4] * b[4], s = a[3] * b[4] - a[4] * b[3]; cand.push([e, dir, n, Math.atan2(s, c), RANK[e.cls]]); }
+    for (const [e, end] of N.l) { const dir = end ? 1 : 0, n = dir ? e.lb : e.lf; if (!n) continue; if (e === l.edge) continue; const q = this.lane(e, dir, 0); q.h = 0; q.at(0, b); const c = a[3] * b[3] + a[4] * b[4], s = a[3] * b[4] - a[4] * b[3]; const g = Math.atan2(s, c); if (Math.abs(g) < 2.4) cand.push([e, dir, n, g, RANK[e.cls]]); }      // no U-turns; dead ends simply end
     const th = l.edge.cls === 0 || l.edge.fl & 4 ? 0.12 : 0.6; let str = cand.filter(c => Math.abs(c[3]) < 0.75); if (str.length > 1) { const nm = str.find(c => c[0].name && c[0].name === l.edge.name); if (nm) str = [nm]; else str = [str.reduce((p, c) => Math.abs(c[3]) < Math.abs(p[3]) ? c : p)]; }
     const hasR = cand.some(c => c[3] > th && !str.includes(c)), hasL = cand.some(c => c[3] < -th && !str.includes(c));
     for (const c of cand) { const [e, dir, n, ang, rk] = c, S = str.includes(c), i = l.i, last = l.n - 1; let to = -1, w = 1;
       if (S) { to = n === l.n ? i : l.n < n ? Math.min(n - 1, i + (hasL ? 0 : 0) + (i === last ? n - l.n : 0)) : i < n ? i : -1; if (to < 0 && l.n > n) { to = n - 1; } w = 6; if (l.n > 2 && ((hasL && i === 0) || (hasR && i === last))) w = 2; }
       else if (ang > 0) { if (i === last) { to = n - 1; w = 1.2; } } else if (i === 0) { to = 0; w = 1.1; }
-      if (to < 0) continue; if (rk < 0) w *= 0.05; else if (rk < RANK[l.edge.cls]) w *= 0.35 + 0.1 * rk; if (e.cls === 0 || e.fl & 4) w = S ? 5 : 1.6; out.push({ lane: this.conn(N, l, this.lane(e, dir, to), S ? 0 : ang > 0 ? 1 : -1), to: e.lanes[dir][to], w }); }
+      if (to < 0) continue; if (rk < 0) w *= 0.05; else if (rk < RANK[l.edge.cls]) w *= 0.35 + 0.1 * rk; if (e.cls === 0 || e.fl & 4) w = S ? 5 : 1.6; const o = this.nodes.get(dir ? e.a : e.b); if (o && o.l.length === 1) w *= e.L < 250 ? 0.002 : 0.1; const q = this.conn(N, l, this.lane(e, dir, to), S ? 0 : ang > 0 ? 1 : -1); const b = e.lanes[dir][to]; if (b.L < 10 && (b.ctl === 1 || b.ctl === 3)) w *= 0.1; if (q.R < 4.6) w *= q.R < 3 ? 0.02 : 0.15; out.push({ lane: q, to: e.lanes[dir][to], w }); }
     if (!out.length && cand.length) { const c = cand.reduce((p, q) => Math.abs(q[3]) < Math.abs(p[3]) ? q : p), to = Math.min(c[2] - 1, l.i); out.push({ lane: this.conn(N, l, this.lane(c[0], c[1], to), Math.abs(c[3]) < 0.75 ? 0 : Math.sign(c[3])), to: c[0].lanes[c[1]][to], w: 1 }); }
     return out;
   }
   conn(N, A, B, turn) {
     const key = A.edge.gid * 32 + A.dir * 16 + A.i + ':' + (B.edge.gid * 32 + B.dir * 16 + B.i); let c = N.conns.get(key); if (c) return c;
-    const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0]; A.h = 0; A.at(A.L, a); B.h = 0; B.at(0, b); const d = Math.max(0.3, Math.hypot(b[0] - a[0], b[1] - a[1])), dot = a[3] * b[3] + a[4] * b[4], k = d * (dot > 0.9 ? 0.33 : dot > -0.5 ? 0.39 : 0.7), n = clamp(Math.ceil(d / (turn ? 1.4 : 4)), 2, 14), q = [];
-    for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t, w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t; q.push(w0 * a[0] + w1 * (a[0] + a[3] * k) + w2 * (b[0] - b[3] * k) + w3 * b[0], w0 * a[1] + w1 * (a[1] + a[4] * k) + w2 * (b[1] - b[4] * k) + w3 * b[1], a[2] * u + b[2] * t); }
-    c = new Lane(new Float64Array(q), { edge: A.edge, conn: true, turn, A, B, N, users: new Set(), conf: null, node: B.node, spd: turn ? clamp(Math.sqrt(2.6 * Math.max(4, d / Math.max(0.2, Math.acos(clamp(dot, -1, 1))))), 3.5, 14) : Math.min(A.spd, B.spd), stop: null, dead: false }); if (dot > 0.93) c.spd = Math.min(A.spd, B.spd); N.conns.set(key, c); return c;
+    // The curve may begin before the end of A (sa) and end inside B (sb), so that it is as wide as the junction allows.
+    const a = [0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0], q = []; let ma = Math.min(A.L * 0.45, A.stop ? Math.max(0, A.L - A.stop.s + 1.2) : A.ctl === 1 || A.ctl === 3 ? 4 : 30), mb = Math.min(B.L * 0.45, B.stop ? Math.max(0, B.stop.s - 7) : 30), sa = 0, sb = 0; A.at(A.L, a); B.at(0, b);
+    const meet = () => { const dx = b[0] - a[0], dz = b[1] - a[1], c = a[3] * b[4] - a[4] * b[3]; return Math.abs(c) < 1e-3 ? null : [(dx * b[4] - dz * b[3]) / c, (a[3] * dz - a[4] * dx) / c]; }, ang = () => Math.atan2(a[3] * b[4] - a[4] * b[3], a[3] * b[3] + a[4] * b[4]), v = Math.min(A.spd, B.spd), link = A.edge.cls <= 1 || A.edge.fl & 4 || B.edge.fl & 4; let th = ang(), m = meet(); const fast = link && Math.abs(th) < 0.9;
+    { const two = (l, m) => th < -0.3 && l.edge.lf && l.edge.lb ? 4 : m; var ca = two(A, 14), cb = two(B, 14); if (!fast && Math.abs(th) > 0.5) { ma = Math.min(ma, ca); mb = Math.min(mb, cb); } }      // a left turn must not cut across the opposite lanes
+    const corner = Math.abs(th) > 0.3 && m && m[0] + Math.min(ma, ca) > 1 && m[1] + Math.min(mb, cb) > 1;
+    if (corner) { const R = fast ? clamp(v * v / GRIP, 14, 70) : turn > 0 ? 8.5 : turn < 0 ? 12 : 16, c = fast ? 30 : 0, T = R * Math.tan(Math.min(Math.abs(th), 2.6) / 2); sa = clamp(T - m[0], 0, Math.min(ma, c || ca)); sb = clamp(T - m[1], 0, Math.min(mb, c || cb)); }
+    else { const dx = b[0] - a[0], dz = b[1] - a[1], off = Math.abs(dz * a[3] - dx * a[4]), R = clamp(v * v / 1.7, 14, 90), need = clamp(Math.max(Math.sqrt(6 * off * R), R * Math.abs(th)), 0, 46) - (dx * a[3] + dz * a[4]); if (off > 0.08 || Math.abs(th) > 0.03) { const mc = A.n > 1 && A.n !== B.n ? 0 : ma; sa = clamp(need / 2, 0, mc); sb = clamp(need - sa, 0, mb); sa = clamp(need - sb, 0, mc); } }
+    A.at(A.L - sa, a); B.at(sb, b); th = ang(); m = meet(); const abs = Math.abs(th);
+    if (corner && m && m[0] > 0.4 && m[1] > 0.4 && abs > 0.2 && abs < 2.7) { const T = Math.min(m[0], m[1], (fast ? 70 : 22) * Math.tan(abs / 2)), y = (f) => a[2] + (b[2] - a[2]) * f, P = [a[0] + a[3] * m[0], a[1] + a[4] * m[0], y(0.5)], la = m[0] - T, lb = m[1] - T, L = la + lb + 1.6 * T; q.push(a[0], a[1], a[2]); arc(q, [a[0] + a[3] * la, a[1] + a[4] * la, y(la / L)], P, [b[0] - b[3] * lb, b[1] - b[4] * lb, y(1 - lb / L)], abs, T, 0.9); if (lb > 0.02) q.push(b[0], b[1], b[2]); }
+    else { const d = Math.max(0.3, Math.hypot(b[0] - a[0], b[1] - a[1])), k = d * (abs < 0.6 ? 0.38 : abs < 2 ? 0.45 : 0.7), n = clamp(Math.ceil(d / 1.4), 2, 28); for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t, w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t; q.push(w0 * a[0] + w1 * (a[0] + a[3] * k) + w2 * (b[0] - b[3] * k) + w3 * b[0], w0 * a[1] + w1 * (a[1] + a[4] * k) + w2 * (b[1] - b[4] * k) + w3 * b[1], a[2] * u + b[2] * t); } }
+    c = new Lane(new Float64Array(q), { edge: A.edge, conn: true, turn, A, B, N, sa, sb, users: new Set(), conf: null, node: B.node, spd: v, stop: null, bends: null, dead: false, R: 1e4 }); for (const e of bendsOf(c, 400)) c.R = Math.min(c.R, e[1]); c.spd = Math.min(v, Math.max(2.4, Math.sqrt(GRIP * c.R))); N.conns.set(key, c); B.into.push(c); B.sbm = Math.max(B.sbm, sb + 0.01); return c;
   }
   /** turn curves of the same node that cross or merge with c: [{c, s: my arc length at the conflict, so: theirs}] */
   conflicts(c) {
     const N = c.N; if (!N.allDone) { N.allDone = true; for (const [e, end] of N.l) { const dir = end ? 0 : 1, n = dir ? e.lb : e.lf; for (let i = 0; i < n; i++) this.next(this.lane(e, dir, i)); } for (const q of N.conns.values()) q.conf = null; }
-    if (c.conf) return c.conf; const out = c.conf = []; for (const o of N.conns.values()) { if (o === c || o.A === c.A) continue; let bd = 2.1 * 2.1, s = -1, so = -1; for (let i = 0; i < c.n; i++) for (let j = 0; j < o.n; j++) { const d = (c.p[i * 3] - o.p[j * 3]) ** 2 + (c.p[i * 3 + 1] - o.p[j * 3 + 1]) ** 2; if (d < bd) { if (s < 0) { s = c.S[i]; so = o.S[j]; } bd = d; } }
-      if (s < 0) for (let i = 0; i < c.n - 1 && s < 0; i++) for (let j = 0; j < o.n - 1; j++) if (cross(c.p, i * 3, o.p, j * 3)) { s = c.S[i]; so = o.S[j]; break; } if (s >= 0) out.push({ c: o, s, so }); } return out;
+    if (c.conf) return c.conf; const out = c.conf = []; for (const o of N.conns.values()) { if (o === c || o.A === c.A) continue; let s = -1, so = -1, s1 = -1; for (let i = 0; i < c.n; i++) for (let j = 0; j < o.n; j++) if ((c.p[i * 3] - o.p[j * 3]) ** 2 + (c.p[i * 3 + 1] - o.p[j * 3 + 1]) ** 2 < 5.76) { if (s < 0) s = c.S[i]; if (so < 0 || o.S[j] < so) so = o.S[j]; if (o.S[j] > s1) s1 = o.S[j]; }
+      if (s < 0) for (let i = 0; i < c.n - 1 && s < 0; i++) for (let j = 0; j < o.n - 1; j++) if (cross(c.p, i * 3, o.p, j * 3)) { s = c.S[i]; so = o.S[j]; s1 = o.S[j + 1]; break; } if (s < 0 && o.B === c.B) { s = c.L; so = o.L; } let zip = false; if (o.B === c.B) { s1 = o.L; c.A.at(c.A.L, ca); o.A.at(o.A.L, cb); zip = ca[3] * cb[3] + ca[4] * cb[4] > 0.9; } if (s >= 0) out.push({ c: o, s, so, s1, zip }); }
+    c.free = out.every(k => k.zip); c.zips = out.filter(k => k.zip).map(k => { let s = k.s; if (s < 3) for (let w = 0; w < 60; w += 2) { const a = c.A.L - c.sa - w, b = k.c.A.L - k.c.sa - w; if (a < 0 || b < 0) break; c.A.at(a, ca); k.c.A.at(b, cb); if (Math.hypot(ca[0] - cb[0], ca[1] - cb[1]) > 2.4) break; s = -w; } return { c: k.c, s }; });      // s: where the two get too close to be side by side (< 0: already on the approach)
+         // lanes that join like a zip need no right of way
+    c.bs = 1e9; for (let i = 0; i < c.n && c.sb > 1 && c.bs > 1e8; i++) for (let u = 0; u < c.sb; u += 1) { c.B.at(u, cb); if (Math.hypot(c.p[i * 3] - cb[0], c.p[i * 3 + 1] - cb[1]) < 2.4) { c.bs = c.S[i]; break; } }      // where it gets too close to the start of the lane it joins
+    if (c.bs < 1e8) for (const z of c.zips) z.s = Math.min(z.s, c.bs);
+    c.sib = []; for (const o of c.A.nexts || []) if (o.lane !== c) { let e = 0; const q = o.lane, sh = c.sa - q.sa; for (let u = 0; u < c.L; u += 1) { c.at(u, ca); const w = u - sh; if (w > q.L) break; if (w < 0) c.A.at(c.A.L - q.sa + w, cb); else q.at(w, cb); if (Math.hypot(ca[0] - cb[0], ca[1] - cb[1]) > 2.6) break; e = u; } c.sib.push({ c: q, e }); }      // curves leaving the same lane share its first e metres
+    return out;
   }
 
   // ---- signals. Timing agreed with the furniture module: phase 0 green, amber 4 s, all red 2 s, then phase 1.
@@ -119,5 +169,5 @@ export class Network {
   }
 }
 const PH = [0, 1].flatMap(p => ['g', 'y', 'r'].map(s => ({ phase: p, state: s, left: 0 })));
-const cross = (p, i, q, j) => { const ax = p[i], az = p[i + 1], bx = p[i + 3], bz = p[i + 4], cx = q[j], cz = q[j + 1], dx = q[j + 3], dz = q[j + 4], o = (x1, z1, x2, z2, x3, z3) => (x2 - x1) * (z3 - z1) - (z2 - z1) * (x3 - x1); return o(ax, az, bx, bz, cx, cz) * o(ax, az, bx, bz, dx, dz) < 0 && o(cx, cz, dx, dz, ax, az) * o(cx, cz, dx, dz, bx, bz) < 0; };
+const ca = [0, 0, 0, 0, 0], cb = [0, 0, 0, 0, 0], cross = (p, i, q, j) => { const ax = p[i], az = p[i + 1], bx = p[i + 3], bz = p[i + 4], cx = q[j], cz = q[j + 1], dx = q[j + 3], dz = q[j + 4], o = (x1, z1, x2, z2, x3, z3) => (x2 - x1) * (z3 - z1) - (z2 - z1) * (x3 - x1); return o(ax, az, bx, bz, cx, cz) * o(ax, az, bx, bz, dx, dz) < 0 && o(cx, cz, dx, dz, ax, az) * o(cx, cz, dx, dz, bx, bz) < 0; };
 class Heap { constructor() { this.k = []; this.v = []; this.n = 0; this.key = 0; } push(k, v) { let i = this.n++; while (i > 0) { const p = (i - 1) >> 1; if (this.k[p] <= k) break; this.k[i] = this.k[p]; this.v[i] = this.v[p]; i = p; } this.k[i] = k; this.v[i] = v; } pop() { const r = this.v[0]; this.key = this.k[0]; const k = this.k[--this.n], v = this.v[this.n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= this.n) break; if (c + 1 < this.n && this.k[c + 1] < this.k[c]) c++; if (this.k[c] >= k) break; this.k[i] = this.k[c]; this.v[i] = this.v[c]; i = c; } this.k[i] = k; this.v[i] = v; return r; } }
