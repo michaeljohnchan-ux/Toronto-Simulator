@@ -1,0 +1,23 @@
+[
+ {
+  "what": "Plans, setbacks and heights of the Financial District towers (hand-modelled from sections of the massing)",
+  "source": "City of Toronto 3D Massing 2026 (multipatch)",
+  "url": "https://open.toronto.ca/dataset/3d-massing/",
+  "licence": "Open Government Licence - Toronto",
+  "author": "City of Toronto"
+ },
+ {
+  "what": "Ground elevations and roof checks",
+  "source": "NRCan High Resolution Digital Elevation Model Mosaic (1 m lidar)",
+  "url": "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b",
+  "licence": "Open Government Licence - Canada",
+  "author": "Natural Resources Canada"
+ },
+ {
+  "what": "Building names and footprints",
+  "source": "Overture Maps Foundation 2026-12-16.0",
+  "url": "https://overturemaps.org",
+  "licence": "ODbL 1.0",
+  "author": "OpenStreetMap contributors, Overture Maps Foundation"
+ }
+]

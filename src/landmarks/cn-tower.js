@@ -148,7 +148,7 @@ export default {
     const g = b.build(m); g.add(strobes()); return g;
   },
   update(dt, ctx, g) {
-    led.update(dt); const cp = ctx.camera.position; if (g.userData.inn) g.userData.inn.visible = cp.y > 325 && cp.y < 372 && Math.hypot(cp.x - AX, cp.z - AZ) < 60; const c = g.userData.cars; if (!c) return; const t = ctx.env.elapsed;
+    led.update(dt); const cp = ctx.camera.position; if (g.userData.inn) g.userData.inn.visible = cp.y > 325 && cp.y < 372 && Math.hypot(cp.x - AX, cp.z - AZ) < 60; const inPod = cp.y > 340 && cp.y < 349.5 && Math.hypot(cp.x - AX, cp.z - AZ) < 23.5; if (inPod !== !!g.userData.near) { g.userData.near = inPod; ctx.engine.nearOverride = inPod ? 0.2 : undefined; } const c = g.userData.cars; if (!c) return; const t = ctx.env.elapsed;
     for (let i = 0; i < 6; i++) { const T = 166, p = (t + i * 47.3) % T, u = p < 58 ? p / 58 : p < 83 ? 1 : p < 141 ? 1 - (p - 83) / 58 : 0, k = u * u * (3 - 2 * u), y = 8 + k * 333, s = shaft(y), v = (LEG[i >> 1] + 60) * D2R, l = i & 1 ? 2.17 : -2.17, r = s.va - 0.35;
       _q.setFromAxisAngle(_up, Math.PI / 2 - v); _p.set(Math.cos(v) * r - Math.sin(v) * l, y, Math.sin(v) * r + Math.cos(v) * l); c.setMatrixAt(i, _m.compose(_p, _q, _one)); }
     c.instanceMatrix.needsUpdate = true;

@@ -39,7 +39,6 @@ export default async function create(ctx) {
     flowAt(x, z) { const i = D.inlandAt(x, z); return i ? [i.fx, i.fz] : [0, 0]; },
   };
   ctx.services.provide('water', service);
-  if (ctx.params.has('wtest')) (await import('./debug.js')).default(ctx, D);
   const inst = { busy: true, reflect: new Reflection(ctx, D, U, lake), service, lake, inland, mats, update(dt) {
     const cam = camera; inland.update(cam.position); inst.busy = !W.ready || inland.busy; U.uCam.value.copy(cam.position); U.uTime.value = (U.uTime.value + dt) % 7200; W.update(dt, ctx, cam.position); U.uWvAni.value = W.aniso || 1;
     U.uSunDir.value.copy(ctx.services.get('sky')?.sunLight ? inst.key(ctx.services.get('sky').sunLight) : env.sunDir); const e = scene.environment;

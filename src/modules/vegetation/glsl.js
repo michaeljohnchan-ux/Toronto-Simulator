@@ -13,7 +13,9 @@ export const MESH_VERT = COMMON + /* glsl */`
 attribute vec4 aCen; attribute vec4 aMisc; varying vec2 vU;
 void vegMain(){
   float code=iB.w+.5; int tx=int(mod(code,32.)); float seed=iB.z,cy=cos(iA.w),sy=sin(iA.w); vec3 S=vec3(iB.x,iB.y,iB.x),q=position*32.,c=aCen.xyz*32.; float flex=aMisc.z/255.,rnd=aMisc.y/255.; bool leaf=aMisc.x<100.;
-  float gs=pow(S.x*S.x*S.y,1./3.); vegP=c*S+(q-c)*(leaf?mix(gs,min(gs,1.35)*.35+.65,.72):S.x);
+  float gs=pow(S.x*S.x*S.y,1./3.); vec4 Mo=uMod[int(code/32.)]; vec3 cs=c*S; float clr=0.;
+  if(Mo.z>0.){ float Ht=Mo.w*S.y,b=Mo.z; clr=max(b*S.y,min(2.8,.42*Ht)); cs.y=c.y<b?c.y*(c.y>0.?clr/b:S.y):clr+(c.y-b)/(Mo.w-b)*(Ht-clr); }      // pruned street form: branches start 2.5-3 m up
+  vegP=cs+(q-c)*(leaf?mix(gs,min(gs,1.35)*.35+.65,.72):S.x); if(leaf&&clr>0.) vegP.y=max(vegP.y,clr-.30+.35*rnd);
   vec2 dv=vec2(cy*vegP.x+sy*vegP.z,-sy*vegP.x+cy*vegP.z); vegP.xz=dv; vegN=vec3(cy*normal.x+sy*normal.z,normal.y,-sy*normal.x+cy*normal.z);
   float w=length(uWind); vec2 wd=uWind/max(w,.01); float gust=.55+.45*sin(uTime*.43+dot(iA.xz,wd)*-.045+seed*2.)*sin(uTime*.17+iA.x*.013); float h=max(vegP.y,0.),ph=seed*40.+aCen.w*6.28;
   float bend=w*w*.00016*h*h/(3.+h*.35)*gust*(1.+.3*sin(uTime*(1.5-.03*h)+seed*9.)); float br=flex*w*.009*(.4+gust)*sin(uTime*(1.9+aCen.w)+ph);

@@ -130,12 +130,13 @@ void main(){
   // --- skyline: trace a handful of facets through the mirrored view
   if(uReflP.y>.001&&abs(vW.y-vH-uReflP.x)<.35&&ice<.95){
     vec4 q0=uReflM*vec4(P.x,uReflP.x,P.y,1.); vec2 u0=q0.xy/q0.w; float D=3000.; if(all(lessThan(abs(u0-.5),vec2(.5)))){ float z=textureLod(uReflD,u0,0.).r; if(uRevZ>.5?z>1.e-6:z<.999999){ vec4 h=uReflI*vec4(u0*2.-1.,uRevZ>.5?z:z*2.-1.,1.); D=clamp(distance(h.xyz/h.w,vW),3.,20000.); } }
-    vec3 acc=vec3(0.); float wS=0.,j=ign(gl_FragCoord.xy); vec2 pv=vec2(0.); vec2 across=vec2(-vh.y,vh.x); float fp=0.; float sc=sqrt(vc),sm=sa*.72;
+    vec3 acc=vec3(0.); float wS=0.,j=ign(gl_FragCoord.xy); vec2 pv=vec2(0.); vec2 across=vec2(-vh.y,vh.x); float fp=0.; float sc=sqrt(vc),sm=sa*mix(.72,.6,uNight);
     for(int i=0;i<RSAMP;i++){ float x=(float(i)+j)/float(RSAMP); float t=(x-.5)*2.; t=t*(1.05+1.15*t*t*t*t); // stratified gaussian quantile
       float ta=t*sm,tc=(fract(j*7.31+float(i)*.618)-.5)*1.6*sc; vec2 s=-sl+vh*ta+across*tc; vec3 n=normalize(vec3(s.x,1.,s.y)); float w=max(dot(n,V),0.); if(w<=0.) continue; vec3 r=reflect(-V,n); r.y=max(abs(r.y),.0008); r=normalize(r);
       vec4 q=uReflM*vec4(vW.x+r.x*D,uReflP.x+r.y*D,vW.z+r.z*D,1.); vec2 u=q.xy/q.w; vec3 c; vec2 e=min(u,1.-u); float in1=q.w>0.?smoothstep(0.,.03,min(e.x,e.y+.015)):0.;
       float spread=2.*sa*2.4/float(RSAMP)*D/(dist+D)*uReflP.w; float lod=clamp(log2(max(spread*1.2,.5)),0.,5.); 
-      c=envAt(r,.12); if(in1>0.) c=mix(c,textureLod(uRefl,clamp(u,.001,.999),lod).rgb,in1); acc+=min(c,vec3(24.))*w; wS+=w; }
+      c=envAt(r,.12); if(in1>0.){ vec3 m=textureLod(uRefl,clamp(u,.001,.999),lod).rgb; m*=1.+uNight*4.5*smoothstep(.035,.30,max(m.r,m.g)); c=mix(c,m,in1); } // lamps and windows are far brighter than the tone-compressed facades: give the streaks that range back
+      acc+=min(c,vec3(24.))*w; wS+=w; }
     if(wS>0.) sky=mix(sky,acc/wS,uReflP.y*(1.-smoothstep(.0,1.,rough*rough*.8)*.35)); }
   // --- upwelling light
   float cs=1.; /*CLOUDSHADOW*/
@@ -148,7 +149,7 @@ void main(){
 #else
   float n1=fbm(P*.018),n2=fbm(P*.11); float open=smoothstep(600.,7000.,F);
   float beach=sd<0.?.0:mix(sd*.07,sd*.028,open)*(.75+.5*n1); float wall=.7+7.*smoothstep(0.,14.,sd); depth=mix(wall,max(beach,.02),smoothstep(.25,.6,soft)); depth=max(depth,.02);
-  Rinf=mix(vec3(.0035,.0165,.0185),vec3(.0022,.0135,.0205),open); Rinf=mix(Rinf,vec3(.030,.034,.017),clamp(turb*(.75+.6*n1),0.,1.)*.85); Rinf*=.85+.35*n1; K=mix(mix(vec3(.75,.42,.50),vec3(.40,.16,.17),open),vec3(1.1,.8,1.1),clamp(turb,0.,1.)); 
+  Rinf=mix(vec3(.0040,.0100,.0108),vec3(.0024,.0086,.0128),open); Rinf=mix(Rinf,vec3(.030,.034,.017),clamp(turb*(.75+.6*n1),0.,1.)*.85); Rinf*=.85+.35*n1; K=mix(mix(vec3(.75,.42,.50),vec3(.40,.16,.17),open),vec3(1.1,.8,1.1),clamp(turb,0.,1.)); 
   bott=mix(vec3(.38,.33,.24),vec3(.085,.10,.045),smoothstep(.40,.62,n2*.6+n1*.4)*smoothstep(.4,2.,depth)); if(soft<.3) bott=vec3(.09,.10,.07);
 #endif
   float pth=depth*(1.+1./max(.66+.34*cE,.3)); vec3 T=exp(-K*pth); col=(Rinf*3.1416*(1.-T)+bott*T*.55)*Eo*1.; 

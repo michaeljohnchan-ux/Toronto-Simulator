@@ -37,7 +37,7 @@ export function decks(ax, az) {
   const w = (P) => P.map(p => [p[0] + ax, p[1] + az]), solids = [], N = 24;
   for (const [r, y0, y1] of [[21.95, Y1 - 0.4, 344], [22.6, Y2 - 0.2, 349]]) for (let i = 0; i < N; i++) solids.push({ poly: w(ring(r - 0.05, r + 0.9, i / N * Math.PI * 2, (i + 1.02) / N * Math.PI * 2, 2)), y0, y1, noTop: true });
   solids.push({ poly: w(circle(CORE, 24)), y0: 338, y1: 349, noTop: true });
-  return { solids, floors: [{ poly: w(circle(22.7, 48)), y: Y1 }, { poly: w(circle(22.7, 48)), y: Y2 }] };
+  return { solids, floors: [{ poly: w(circle(22.7, 48)), y: Y1, indoor: true }, { poly: w(circle(22.7, 48)), y: Y2, indoor: true }] };
 }
 let done = false;
 export function interactions(ctx, ax, az, groundY) {

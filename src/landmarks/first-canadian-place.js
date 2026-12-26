@@ -5,8 +5,8 @@ const C0 = [[-29.1, -22.9], [-24.5, -22.9], [-24.5, -27.5], [24.5, -27.5], [24.5
 const EX = [[-154.9, -37.2], [-145.6, -37.2], [-145.6, -53], [-114.3, -53], [-114.3, -37.2], [-105.1, -37.2], [-105.1, -8.8], [-114.3, -8.8], [-114.3, 7], [-145.6, 7], [-145.6, -8.8], [-154.9, -8.8]].map(([u, v]) => [u, v + 23]);
 const EAST = [[44.3, -27.6], [96.6, -27.6], [96.6, 35], [44.3, 35]];
 const POD = [[-93, -38.3], [-60.4, -38.3], [-60.4, -31.3], [44.3, -31.3], [44.3, 28.4], [-55.4, 28.4], [-55.4, -6], [-93, -6]];
-const WHITE = 0xe9e9e6, G = 9.4;
-const main = S.curtain({ fh: 3.78, bay: 1.53, win: [.09, .43, .91, .97], rgb: WHITE, solid: true, gl: 'dark', fr: 'WHITE', layer: 'metal_panel', seed: 11 });
+const WHITE = 0xf1f1ee, G = 9.4;
+const main = S.curtain({ fh: 3.78, bay: 1.53, win: [.13, .5, .87, .95], rgb: WHITE, solid: true, gl: 'dark', fr: 'WHITE', layer: 'metal_panel', seed: 11 });
 const corner = S.curtain({ fh: 3.78, bay: 1.53, win: [0, .3, 1, 1], rgb: 0x4a3f36, gl: 'bronze', fr: 'BRONZE', seed: 13 });
 const lob = S.lobby({ fh: 9.4, bay: 3.06, gl: 'clear', fr: 'LGREY', rgb: 0xdedcd6 });
 const podW = S.curtain({ fh: 4.2, bay: 3.06, win: [.03, .2, .97, .96], rgb: 0xeeeeea, solid: true, gl: 'grey', fr: 'WHITE', seed: 21 });

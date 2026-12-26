@@ -3,10 +3,10 @@
 import { fin, S, K, F, rect, inset, outset, fix, plaza, doors, planter, beacons, mast } from './_fin_kit.js';
 const P = [[-19.35, -14.8], [-15.3, -14.8], [-15.3, -18.8], [-11.3, -18.8], [-11.3, -22.8], [-7.3, -22.8], [-7.3, -26.8], [-3.3, -26.8], [-3.3, -30.8], [.7, -30.8], [.7, -34.7], [4.7, -34.7], [4.7, -38.8], [15.3, -38.8], [15.3, -34.7], [19.35, -34.7],
   [19.35, 14.8], [15.2, 14.8], [15.2, 18.8], [11.2, 18.8], [11.2, 22.8], [7.2, 22.8], [7.2, 26.8], [3.2, 26.8], [3.2, 30.8], [-.8, 30.8], [-.8, 34.8], [-4.8, 34.8], [-4.8, 38.8], [-15.4, 38.8], [-15.4, 34.8], [-19.35, 34.8]];
-const NY = [233.6, 241.4, 249.2, 257, 264.8, 273], TOP = 284, G = 9.6, RED = 0x9c5444;
+const NY = [233.6, 241.4, 249.2, 257, 264.8, 273], TOP = 284, G = 9.6, RED = 0xb0604c;
 // plan with the notch cut 4 m deep and widening by 6.2 m per step: east face centred on v = -9.9, west face on v = 10
 const cut = (h) => { const o = []; P.forEach((p, i) => { o.push(p); if (i === 15) o.push([19.35, -9.9 - h], [15.3, -9.9 - h], [15.3, -9.9 + h], [19.35, -9.9 + h]); if (i === 31) o.push([-19.35, 10 + h], [-15.35, 10 + h], [-15.35, 10 - h], [-19.35, 10 - h]); }); return o; };
-const gran = S.curtain({ fh: 3.92, bay: 1.62, win: [.13, .34, .87, .98], rgb: RED, layer: 'granite_dark', solid: true, gl: 'bronze', fr: 'BRONZE', seed: 17 });
+const gran = S.curtain({ fh: 3.92, bay: 1.62, win: [.2, .44, .8, .95], rgb: RED, layer: 'granite_dark', solid: true, gl: 'bronze', fr: 'BRONZE', seed: 17 });
 const pier = S.plain(RED, 'granite_dark'), glassy = S.curtain({ fh: 3.92, bay: 1.35, win: [0, .16, 1, 1], gl: 'bronze', fr: 'BRONZE', rgb: 0x5b352c, seed: 19 });
 // 44 King West: stepped limestone slab, King Street front at v = 61.7
 const K0 = [[-71.3, -8.8], [-26, -8.8], [-26, 61.7], [-71.3, 61.7]], K1 = [[-67.5, -5], [-39.7, -5], [-39.7, 12.3], [-26.3, 12.3], [-26.3, 61.7], [-67.5, 61.7]], K2 = [[-67.4, -5], [-39.7, -5], [-39.7, 12.3], [-43.5, 12.3], [-43.5, 44.3], [-26.3, 44.3], [-26.3, 61.7], [-67.5, 61.7]],
@@ -22,7 +22,7 @@ export default fin({
   lights: [[-58, 66, 15, 70, 24], [-46, 66, 15, 70, 24], [-34, 66, 15, 70, 24], [-10, 63, 14, 60, 22], [8, 63, 14, 60, 22], [0, -62, 14, 60, 22]],
   make(T) {
     // granite shaft; the short returns of each step stay solid stone like the real corner piers
-    const st = (i, e) => e.L < 4.6 ? S.curtain({ fh: 3.92, bay: 4.1, win: [.24, .34, .76, .98], rgb: RED, layer: 'granite_dark', solid: true, gl: 'bronze', fr: 'BRONZE', seed: 17 }) : gran;
+    const st = (i, e) => e.L < 4.6 ? S.curtain({ fh: 3.92, bay: 4.1, win: [.3, .44, .7, .95], rgb: RED, layer: 'granite_dark', solid: true, gl: 'bronze', fr: 'BRONZE', seed: 17 }) : gran;
     T.wall(S.lobby({ fh: 10, bay: 2.7, win: [.12, .02, .88, .86], rgb: RED, layer: 'granite_dark', gl: 'bronze', fr: 'BRONZE' }), P, 4, 29.3); T.wall(st, P, 29.3, NY[0]);
     for (let k = 0; k < 6; k++) { const h = 3.1 + 3.1 * k, R = cut(h), y1 = NY[k + 1] ?? TOP - 1.4; T.wall((i, e) => { const m = [e.ax + e.dx * e.L / 2, e.az + e.dz * e.L / 2]; return Math.abs(Math.abs(m[0]) - 15.33) < .1 && e.L > 5 && Math.abs(Math.abs(m[1]) - 10) < .3 ? glassy : e.L < 4.6 && Math.abs(Math.abs(m[0]) - 17.3) < .2 && Math.abs(m[1]) < 30 ? pier : st(i, e); }, R, NY[k], y1);
       // ledge at the foot of each step

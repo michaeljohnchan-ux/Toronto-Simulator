@@ -18,7 +18,7 @@ function awning(b, s, d, l) {
   for (const [x, o] of [[x0, 1], [x1, 0]]) { const q = [[x, y0, z0], [x, y0, p], [x, y1, z0], [x, y1, z0]]; b.quad(o ? q : [q[1], q[0], q[3], q[3]], mul(col, .9), M.FABRIC); b.box(x - .012, x + .012, y0 - .02, y0 + .005, z0, p, [90, 90, 90], M.METAL); }
 }
 function chair(b, x, z, rot, col) { const c = Math.cos(rot), s = Math.sin(rot), t = (px, pz) => [x + px * c - pz * s, z + px * s + pz * c], w = .2, e = (a0, a1, y0, y1, c0, c1) => { const [xa, za] = t(a0, c0), [xb, zb] = t(a1, c1); b.box(Math.min(xa, xb), Math.max(xa, xb), y0, y1, Math.min(za, zb), Math.max(za, zb), col, M.METAL); };
-  e(-w, w, .43, .46, -w, w); e(-w, w, .5, .85, w - .03, w); e(-w, -w + .03, 0, .43, -w, w); e(w - .03, w, 0, .43, -w, w); }
+  e(-w, w, .43, .46, -w, w); e(-w, w, .6, .85, w - .03, w); e(-w, -w + .03, .43, .6, w - .03, w); e(w - .03, w, .43, .6, w - .03, w); for (const q of [-w, w - .03]) for (const k of [-w, w - .03]) e(q, q + .03, 0, .43, k, k + .03); }
 function patio(b, s, d, l, curb) {
   const r = (k) => hash(s.seed, k), W = Math.max(3.4, l.W - .4), z0 = curb ? s.walk + .35 : Math.max(1.2, s.walk - 2.7), z1 = curb ? z0 + 2.1 : Math.max(z0 + 1.3, s.walk - .7); if (z1 - z0 < 1.2) return; const metal = [22, 22, 24], wood = [120, 78, 44], um = rgb(['#b3151d', '#1f4a33', '#e9e2d0', '#1f2f55', '#d9a62f'][r(70) * 5 | 0]), ch = r(71) < .5 ? metal : [150, 60, 30]; let yb = 0;
   if (curb) { b.box(-W / 2, W / 2, -.1, .14, z0, z1, wood, M.WOOD); yb = .14; b.box(-W / 2, W / 2, .14, .95, z1 - .3, z1, mul(wood, .8), M.WOOD); for (let i = 0; i < W / .4; i++) b.box(-W / 2 + .06 + i * .4, -W / 2 + .36 + i * .4, .95, 1.2 + .2 * r(80 + i), z1 - .27, z1 - .03, [22, 52 + 20 * r(90 + i), 16], M.FABRIC); }

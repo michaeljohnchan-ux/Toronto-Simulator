@@ -36,7 +36,7 @@ ${close ? 'if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012);' : ''}${glass ? 'dif
 material.clearcoat*=vVM.z*(1.-vSalt)${close ? '*(gl_FrontFacing?1.:0.)' : ''};
 #endif`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=vVA.a; reflectedLight.indirectSpecular*=mix(vVA.a*vVA.a,1.,.25);')
-      .replace('#include <emissivemap_fragment>', `{ int k=int(vVE+.5); vec3 e=vec3(0.); float on=vVQ.x; if(k==1) e=vec3(1.,.93,.8)*13.*on; else if(k==11) e=vec3(1.,.97,.93)*5.*on; else if(k==2||k==3) e=vec3(1.,.02,.012)*(on*(k==3?7.:1.2)+vVQ.y*1.); else if(k==4||k==5) e=vec3(1.,.36,.02)*7.*on; else if(k==6) e=vec3(1.,.95,.88)*4.*on; else if(k==7) e=vec3(1.,.02,.02)*16.*on; else if(k==8) e=vec3(.03,.12,1.)*18.*on; else if(k==9) e=vec3(1.,.82,.45)*(.15+1.6*uNightV)*on; else if(k==10) e=diffuseColor.rgb*.25*uNightV; totalEmissiveRadiance+=e*uLamp; }`);
+      .replace('#include <emissivemap_fragment>', `{ int k=int(vVE+.5); vec3 e=vec3(0.); float on=vVQ.x; if(k==1) e=vec3(1.,.93,.8)*13.*on; else if(k==11) e=vec3(1.,.97,.93)*5.*on; else if(k==2||k==3) e=vec3(1.,.02,.012)*(on*(k==3?2.6:.7)+vVQ.y*.6); else if(k==4||k==5) e=vec3(1.,.3,.01)*3.5*on; else if(k==6) e=vec3(1.,.95,.88)*4.*on; else if(k==7) e=vec3(1.,.02,.02)*16.*on; else if(k==8) e=vec3(.03,.12,1.)*18.*on; else if(k==9) e=vec3(1.,.82,.45)*(.15+1.6*uNightV)*on; else if(k==10) e=diffuseColor.rgb*.25*uNightV; totalEmissiveRadiance+=e*uLamp; }`);
     if (glass) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ float b=diffuseColor.a, sp=clamp(max(totalSpecular.r,max(totalSpecular.g,totalSpecular.b))
 #ifdef USE_CLEARCOAT
 +max(clearcoatSpecularIndirect.g,clearcoatSpecularDirect.g)*.05
