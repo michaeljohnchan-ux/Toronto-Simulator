@@ -13,7 +13,7 @@ function build(lib, lod) {
     const T = rect(-HW, -HL, HW, HL); k.prism('white', T, Y0, Y1, { cap: 'roof', floor: 'under' }); k.prism('white', rect(-9, -18, 8, 14), Y1, Y1 + 2.4, { cap: 'roof' });
     if (!lod) { k.loop(T, (a, b) => pixels(k, a, b, Y0, Y1)); for (let i = 0; i < 120; i++) { const e = -HW + 1 + k.rnd() * (HW * 2 - 4), s = -HL + 1 + k.rnd() * (HL * 2 - 5), w = 1.3 * (1 + (k.rnd() * 2 | 0)), l = 1.3 * (1 + (k.rnd() * 2 | 0)); k.quad('black', [e, Y0 - 0.03, s], [e + w, Y0 - 0.03, s], [e + w, Y0 - 0.03, s + l], [e, Y0 - 0.03, s + l]); }
       for (let i = 0; i < 6; i++) for (const e of [-7, 7]) { const s = -30 + i * 13; k.cyl('lamp', e, Y0 - 0.12, s, 0.45, 0.45, 0.1, 10, { floor: true }); } k.light(8, 42, 28, 34, 0xfff2dc, 1.6); k.light(8, 42, -20, 34, 0xfff2dc, 1.6); }
-    for (const [fe, fs, he, hs, c] of LEGS) { const f = [fe, G - 0.4, fs], h = [he, Y0, hs], q = (t) => f.map((v, i) => v + (h[i] - v) * t), sg = lod ? 5 : 14; k.limb(c, q(0.09), q(0.9), 0.48, 0.48, sg); k.limb('steel', f, q(0.09), 0.16, 0.48, sg); k.limb('steel', q(0.9), h, 0.48, 0.2, sg); }
+    for (const [fe, fs, he, hs, c] of LEGS) { const f = [fe, G - 0.4, fs], h = [he, Y0, hs], q = (t) => f.map((v, i) => v + (h[i] - v) * t), sg = lod ? 5 : 14; if (lod) { k.limb(c, f, h, 0.45, 0.45, 4); continue; } k.limb(c, q(0.09), q(0.9), 0.48, 0.48, sg); k.limb('steel', f, q(0.09), 0.16, 0.48, sg); k.limb('steel', q(0.9), h, 0.48, 0.2, sg); }
     // circulation core in red and the glazed stair tying the box to the older building
     k.prism('red', rect(-6, 10.2, 1.5, 17), G - 1, Y0); k.wall('glassw', [1.6, 17], [1.6, 10.2], G, Y0); 
     // 1957/1963 brick building below

@@ -95,37 +95,26 @@ export const paving = (lib, key, metres, draw, { px = 1024, rough = 0.88, offset
 /** speckle a canvas so flat colours read as aggregate */
 export function grain(g, px, a = 10, seed = 5) { const d = g.getImageData(0, 0, px, px), p = d.data; let s = seed; for (let i = 0; i < p.length; i += 4) { s = (Math.imul(s, 1103515245) + 12345) >>> 0; const n = ((s >>> 16) / 65536 - 0.5) * 2 * a; p[i] += n; p[i + 1] += n; p[i + 2] += n; } g.putImageData(d, 0, 0); }
 
-/** Water (or ice) sheet with a real planar reflection of the landmark's own meshes. reflect(objects) then call .update(ctx) every frame. */
+/** Dark glossy pool (ice in winter). A lit sign standing behind it is mirrored analytically: the reflected ray is intersected with the sign's plane and smeared
+ *  into vertical streaks, one per letter. sign: {x, z (world origin of the frame), a (frame angle), v (plane), u0 (first centre), step, n, y0 (foot)}, colors: THREE.Color[13] shared with the sign */
 export class Pool {
-  constructor(lib, y) {
-    const { ctx } = lib; this.ctx = ctx; this.y = y; this.on = false; this.cam = new THREE.PerspectiveCamera(); this.cam.layers.set(7); this.rt = null; this.n = 0; const e = ctx.env.uniforms;
-    this.U = { tR: { value: null }, mR: { value: new THREE.Matrix4() }, uHas: { value: 0 }, uIce: { value: 0 }, uTime: e.uTime, uWind: e.uWind, uSkyColor: e.uSkyColor, uHorizonColor: e.uHorizonColor, uNight: e.uNight };
-    const m = this.mat = new THREE.MeshStandardMaterial({ color: 0x39494b, roughness: 0.08, metalness: 0 });
-    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pP; varying vec4 pR; uniform mat4 mR;').replace('#include <project_vertex>', '#include <project_vertex>\npP=(modelMatrix*vec4(transformed,1.)).xyz; pR=mR*vec4(pP,1.);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 pP; varying vec4 pR; uniform sampler2D tR; uniform float uHas,uIce,uTime,uNight; uniform vec3 uSkyColor,uHorizonColor; uniform vec2 uWind; vec2 pN;\n${HASH}`)
-        .replace('#include <map_fragment>', `{vec2 q=pP.xz; float t=uTime; float e=.05; vec2 a=q*1.6+vec2(t*.5,t*.3), b=q*3.7-vec2(t*.6,-t*.45); float h=cn(a)+.5*cn(b); pN=vec2(cn(a+vec2(e,0.))+.5*cn(b+vec2(e,0.))-h,cn(a+vec2(0.,e))+.5*cn(b+vec2(0.,e))-h)/e*.011*(1.-uIce);
+  constructor(lib, y, sign, colors) {
+    const { ctx } = lib, e = ctx.env.uniforms; this.ctx = ctx; this.y = y; this.U = { uIce: { value: 0 }, uTime: e.uTime, uNight: e.uNight, pS: { value: new THREE.Vector4(sign.x, sign.z, Math.cos(sign.a), Math.sin(sign.a)) }, pQ: { value: new THREE.Vector4(sign.v, sign.u0, sign.step, sign.y0) }, uC: { value: colors } };
+    const m = this.mat = new THREE.MeshStandardMaterial({ color: 0x2b383a, roughness: 0.07, metalness: 0 });
+    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pP;').replace('#include <project_vertex>', '#include <project_vertex>\npP=(modelMatrix*vec4(transformed,1.)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 pP; uniform float uIce,uTime,uNight; uniform vec4 pS,pQ; uniform vec3 uC[13]; vec2 pN;\n${HASH}`)
+        .replace('#include <map_fragment>', `{vec2 q=pP.xz; float t=uTime,e=.05; vec2 a=q*1.6+vec2(t*.5,t*.3), b=q*3.7-vec2(t*.6,-t*.45); float h=cn(a)+.5*cn(b); pN=vec2(cn(a+vec2(e,0.))+.5*cn(b+vec2(e,0.))-h,cn(a+vec2(0.,e))+.5*cn(b+vec2(0.,e))-h)/e*.011*(1.-uIce);
  vec2 g=abs(fract(q/1.2)-.5); diffuseColor.rgb*=1.-.12*step(.485,max(g.x,g.y));
  float sc=0.; for(int i=0;i<4;i++){float an=float(i)*1.7+.4; vec2 r=mat2(cos(an),-sin(an),sin(an),cos(an))*q; r.y+=sin(r.x*.35+float(i))*1.2; sc=max(sc,(1.-smoothstep(.0,.05,abs(fract(r.y*.9+cn(r*.4)*2.)-.5)))*step(.35,cn(r*.8+float(i)*9.)));}
- vec3 ice=mix(vec3(.66,.74,.78),vec3(.86,.89,.9),cn(q*.5)*.6+cn(q*3.)*.3+sc*.45); diffuseColor.rgb=mix(diffuseColor.rgb,ice,uIce);}`)
+ vec3 ice=mix(vec3(.50,.58,.62),vec3(.72,.76,.78),cn(q*.5)*.6+cn(q*3.)*.3+sc*.45); diffuseColor.rgb=mix(diffuseColor.rgb,ice,uIce);}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.32,uIce);')
-        .replace('#include <opaque_fragment>', `{vec3 V=normalize(cameraPosition-pP); float fr=.03+.97*pow(1.-clamp(V.y,0.,1.),4.); vec2 uvR=pR.xy/pR.w+pN*(1.-uIce*.9); vec4 r=texture2D(tR,uvR); r.rgb=max(r.rgb,0.); float k=uHas*step(0.,pR.w)*smoothstep(.0,.02,r.r+r.g+r.b); /* not alpha: lighting keeps its AO share there */ outgoingLight=mix(outgoingLight,r.rgb,k*clamp(fr*1.25+.06,0.,1.)*mix(1.,.35,uIce));}
-#include <opaque_fragment>`); };
-    m.customProgramCacheKey = () => 'cvpool'; ctx.materials.register(m, { snow: false, wet: false });
+        .replace('#include <emissivemap_fragment>', `{vec3 V=normalize(cameraPosition-pP), N=normalize(vec3(pN.x*2.2,1.,pN.y*2.2)), R=reflect(-V,N); vec2 d=pP.xz-pS.xy, ax=vec2(pS.z,-pS.w), az=vec2(pS.w,pS.z); float rv=dot(R.xz,az), D=(pQ.x-dot(d,az))/rv; if(D>0.){
+ float u=dot(d,ax)+D*dot(R.xz,ax), y=pP.y+D*R.y-pQ.w, fr=.04+.96*pow(1.-clamp(V.y,0.,1.),4.), w=.18+D*.012; vec3 c=vec3(0.);
+ for(int i=0;i<9;i++){float cu=i<7?pQ.y+float(i)*pQ.z:i==7?7.35:-20.2; float x=abs(u-cu); c+=uC[i]*(1.-smoothstep(1.3-w,1.3+w,x));}
+ float sm=smoothstep(-.8,.5,y)*(1.-smoothstep(2.2,3.4+D*.10,y)); totalEmissiveRadiance+=c*sm*fr*uNight*mix(.85,.25,uIce);}}`); };
+    m.customProgramCacheKey = () => 'cvpool2'; ctx.materials.register(m, { snow: false, wet: false });
   }
-  reflect(o) { o.traverse(m => { if (m.isMesh && m.material !== this.mat) m.layers.enable(7); }); return this; }
-  update(center, dist = 260) {
-    const { ctx } = this, c = ctx.camera, r = ctx.renderer, winter = ctx.env.season === 'winter'; this.U.uIce.value = winter ? 1 : 0; const go = (ctx.quality.reflections > 0) && !winter && c.position.y > this.y + 0.1 && Math.hypot(c.position.x - center[0], c.position.z - center[1]) < dist && c.position.y < this.y + 120; this.U.uHas.value = go && this.rt ? 1 : 0; if (!go) return;
-    if (this.n++ % 2 && this.rt) return;
-    if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, generateMipmaps: false }); this.U.tR.value = this.rt.texture; }
-    if (this.n % 120 === 1) ctx.scene.traverse(o => { if (o.isLight) o.layers.enable(7); });
-    const v = this.cam, M = new THREE.Matrix4().makeScale(1, -1, 1); M.elements[13] = 2 * this.y; c.updateMatrixWorld();
-    const p = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), d = new THREE.Vector3(0, 0, -1).transformDirection(c.matrixWorld), u = new THREE.Vector3(0, 1, 0).transformDirection(c.matrixWorld); p.y = 2 * this.y - p.y; d.y *= -1; u.y *= -1; v.position.copy(p); v.up.copy(u); v.lookAt(p.clone().add(d)); v.near = c.near; v.far = 1500; v.updateMatrixWorld(); v.projectionMatrix.copy(c.projectionMatrix); v.projectionMatrixInverse.copy(c.projectionMatrixInverse);
-    // oblique near plane so nothing under the water shows up
-    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.y).applyMatrix4(v.matrixWorldInverse), cp = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = v.projectionMatrix.elements, q = new THREE.Vector4((Math.sign(cp.x) + e[8]) / e[0], (Math.sign(cp.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cp.multiplyScalar(2 / cp.dot(q)); 
-    this.U.mR.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(v.matrixWorldInverse);
-    e[2] = cp.x; e[6] = cp.y; e[10] = cp.z + 1; e[14] = cp.w;
-    const old = r.getRenderTarget(), auto = r.shadowMap.autoUpdate, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), bg = ctx.scene.background; this.mat.visible = false; ctx.scene.background = null; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); try { r.render(ctx.scene, v); } finally { r.setRenderTarget(old); r.setClearColor(cc, ca); r.shadowMap.autoUpdate = auto; ctx.scene.background = bg; this.mat.visible = true; } this.U.uHas.value = 1;
-  }
+  update() { this.U.uIce.value = this.ctx.env.season === 'winter' ? 1 : 0; }
 }
 /** night lights: [[x,y,z (world), range, color, intensity]] */
 export const nightLights = (ctx, key, L) => ctx.services.when('lighting').then(s => { try { for (const [x, y, z, range = 14, color = 0xffd2a0, intensity = 1] of L) s.addLight({ x, y, z, range, color, intensity, nightOnly: true }); } catch (e) { console.warn('lights', key, e.message); } });

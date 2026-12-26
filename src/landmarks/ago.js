@@ -17,7 +17,7 @@ function facade(k) {
   for (let j = 0; j <= 6; j++) for (let i = 0; i < n; i += 2) { const a = pt(E(i), j, -0.05), b = pt(E(i + 2), j, -0.05), h = j === 1 ? 0.16 : 0.06; k.quad('steel', [b[0], b[1] - h, b[2]], [a[0], a[1] - h, a[2]], [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]]); k.beam('fir', pt(E(i), j, 0.7), pt(E(i + 2), j, 0.7), 0.3, 0.22); }
   // sculpture gallery behind the glass: glowing fir floor and wall
   for (let i = 0; i < 30; i++) { const a = -62 + 148 * i / 30, b = a + 148 / 30, za = -35.6; k.quad('floor', [a, 26.6, nose(a) + 0.8], [a, 26.6, za], [b, 26.6, za], [b, 26.6, nose(b) + 0.8]); k.quad('soffit', [b, 24.25, nose(b) + 1], [b, 24.25, za - 1.5], [a, 24.25, za - 1.5], [a, 24.25, nose(a) + 1]); }
-  k.wall('gallery', [86, -35.7], [-62, -35.7], 26.5, 40.6);
+  k.wall('gallery', [70, -35.7], [-62, -35.7], 26.5, 39.6);
 }
 function stair(k, cx, cz, y0, y1, r, key, turns, a0) { const n = k.lod ? 10 : 44, w = 2.1; for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, f = (t, rr, dy) => { const a = a0 + t * turns * 6.2832, q = rr * (1 + 0.12 * Math.sin(t * 9)); return [cx + Math.cos(a) * q, y0 + (y1 - y0) * t + dy, cz + Math.sin(a) * q]; }; for (const [rr, s] of [[r, 1], [r - w, -1]]) { const p = [f(t0, rr, -0.5), f(t1, rr, -0.5), f(t1, rr, 1.5), f(t0, rr, 1.5)]; k.quad(key, ...p); k.quad(key, p[1], p[0], p[3], p[2]); } const b = [f(t0, r, -0.5), f(t0, r - w, -0.5), f(t1, r - w, -0.5), f(t1, r, -0.5)]; k.quad(key, ...b); k.quad(key, b[3], b[2], b[1], b[0]); } }
 function build(lib, lod) {
