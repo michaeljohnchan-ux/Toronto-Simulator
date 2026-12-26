@@ -43,11 +43,13 @@ export class Rail {
   }
 }
 
-export const LANDING = { x: 538, z: -378.5, yaw: 238, pitch: 11 };      // north sidewalk of Front Street: Union Station across the road, CN Tower above it
-const FRONT = [[2250, 28, 3000], [1760, 46, 2150], [1420, 105, 1300], [1330, 178, 600], [1335, 190, 0], [1300, 168, -430], [1190, 128, -700], [1035, 90, -662], [880, 54, -549], [772, 34, -458], [662, 17, -404], [590, 9.5, -381], [556, 7.6, -375.5]];
+/** Where every visit starts: the north lawns of Olympic Island, the whole skyline across the harbour. Chosen because it is light: 40 % of the triangles of South Bay, half of Front Street, and there in half the time
+    (node tools/perf-spots.mjs compares places). Do not move it downtown: slow computers never got past loading there. */
+export const LANDING = { x: 905, z: 2138, yaw: 342, pitch: 5 };
+/** first visit: low over the lake, across the islands, down onto the lawn. Stays out of the city, which is still loading */
 export function introKeys(end) {
-  const L = [[200, 90, 200], [200, 100, 0], [210, 120, -150], [180, 130, -260], [130, 130, -300], [60, 130, -240], [0, 130, -120], [0, 135, -40], [0, 140, 0], [0, 150, 0], [0, 150, 0], [0, 145, 0], [0, 140, 0]], T = [0, 4.2, 8.4, 11.6, 14, 15.9, 17.6, 19, 20.9, 22.6, 24.9, 26.9, 28.3];
-  const k = FRONT.map((p, i) => ({ p, look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 600; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 29.8 }); return k;
+  const P = [[2050, 34, 3700], [1720, 52, 3130], [1370, 64, 2670], [1080, 46, 2370], [945, 22, 2210]], L = [[300, 120, 0], [260, 130, -100], [240, 140, -200], [240, 140, -250], [240, 140, -280]], T = [0, 4, 7.4, 10.4, 12.6];
+  const k = P.map((p, i) => ({ p: [p[0], Math.max(p[1], end.y + 6), p[2]], look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 1800; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 14.6 }); return k;
 }
 /** short drop-in for returning visitors */
 export function dropKeys(end) {
