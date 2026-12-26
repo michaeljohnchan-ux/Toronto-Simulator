@@ -21,7 +21,7 @@ export class Director {
 
   update(dt, s) {
     this.t += dt; this.s = s; const Q = this.queue; for (let i = Q.length - 1; i >= 0; i--) if (Q[i][0] <= this.t) { const f = Q[i][1]; Q[i] = Q[Q.length - 1]; Q.pop(); f(); }
-    this.traffic(dt); this.transit(dt); this.move(dt); if ((this.k = (this.k || 0) + 1) % 6) return;
+    this.traffic(dt); this.transit(dt); this.people(dt); this.boats(dt); this.move(dt); if ((this.k = (this.k || 0) + 1) % 6) return;
     this.nature(); this.city(); this.crossings(); this.clocks();
   }
 
@@ -70,6 +70,18 @@ export class Director {
     for (const [v, r] of this.trans) if (r.mark !== this.mark) { for (const e of r.E) e?.remove(); this.trans.delete(v); }
   }
 
+  // ---- walkers of the `people` service: how many are about (crowd bed) and the footsteps of whoever passes close by
+  people(dt) {
+    const s = this.s, P = this.c.services.get('people'); if (!P?.near) return; const W = this.walkers ||= new Map(); if ((this.pt = (this.pt || 0) - dt) <= 0) { this.pt = 0.5; let L = null; try { L = P.near(s.x, s.z, 32); } catch { } s.people = L ? L.length : null; W.clear(); if (L && !s.cabin && s.h < 12) for (const a of L) if (hyp(a.x - s.x, a.z - s.z) < 8 && W.size < 4) W.set(a, { x: a.x, z: a.z, d: Math.random() * 0.7 }); }
+    for (const [a, w] of W) { const m = hyp(a.x - w.x, a.z - w.z); w.x = a.x; w.z = a.z; if (m > 1) continue; w.d += m; if (w.d > 0.72) { w.d = 0; this.e.play(s.snow > 0.35 ? 'step_snow' : s.wet > 0.45 ? 'step_wet' : 'step_concrete', { x: a.x, y: (a.y ?? s.ground) + 0.1, z: a.z, spl: 55, pitch: 0.92 + Math.random() * 0.2 }); } }
+  }
+  // ---- `boats` service: island ferries (engine, departure horn) and the nearest motor boats
+  boats(dt) {
+    const B = this.c.services.get('boats'), s = this.s; if (!B || (this.bt = (this.bt || 0) + dt) < 0.1) return; const h = this.bt; this.bt = 0; const E = this.boatE ||= new Map(), run = (o, x, y, z, v, near, spl, pitch, big) => {
+      let r = E.get(o); const d = hyp(x - s.x, z - s.z); if (d > near) { if (r) { r.e.remove(); E.delete(o); } return; } if (!r) E.set(o, r = { x, z, v, e: this.e.emitter('ferry_engine', { spl, ref: 12, size: big ? 14 : 4 }) }); const e = r.e; e.vx = (x - r.x) / h; e.vz = (z - r.z) / h; if (hyp(e.vx, e.vz) > 30) e.vx = e.vz = 0; r.x = e.x = x; e.y = y; r.z = e.z = z; e.gain = big ? 0.5 + Math.min(1, v / 5) : clamp(v / 6, 0.15, 1.3); e.pitch = pitch + v * 0.03; if (big && v > 0.6 && r.v <= 0.6) this.e.play('ferry_horn', { x, y: y + 8, z, spl: 112, ref: 8, roll: 18 }); r.v = v; };
+    for (const f of B.ferries || []) { const p = f.object?.position; if (p) run(f, p.x, p.y + 2, p.z, Math.abs(f.v || 0), 700, 72, 0.85, true); } for (const b of B.list || []) if (b.k === 'motor' || b.k === 'taxi' || b.k === 'tour') run(b, b.x, 0.6, b.z, Math.abs(b.v || 0), 260, 68, b.k === 'tour' ? 0.9 : 1.5, false);
+  }
+
   // ---- things that travel through (sirens, aircraft, skateboarders): straight or accelerating paths
   mover(name, o, life, step) { const e = this.e.emitter(name, { prio: 2, ...o }); this.movers.push({ e, life, t: 0, step }); return e; }
   move(dt) { const M = this.movers; for (let i = M.length - 1; i >= 0; i--) { const m = M[i], e = m.e; m.t += dt; e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt; e.fade = Math.min(1, m.t / 4, (m.life - m.t) / 4); m.step?.(e, m.t, dt); if (!m.step?.ownGain) e.gain = Math.max(0, e.fade) * (e.g0 ?? 1); if (m.t > m.life) { e.remove(); M.splice(i, 1); } } }
@@ -92,7 +104,7 @@ export class Director {
     fx('drum', fair && s.season !== 'winter' && s.hour > 11.5 && s.hour < 23 && at(YDS, 420), 'buckets', { x: YDS[0] - 20, y: s.groundAt(YDS[0], YDS[1]) + 0.8, z: YDS[1] + 24, spl: 76, ref: 4, size: 2, prio: 3 });
     fx('game', s.month >= 3 && s.month <= 8 && s.rain < 0.3 && s.hour > 18.8 && s.hour < 22.4 && at(DOME, 1500), 'stadium', { x: DOME[0], y: 45, z: DOME[1], spl: 88, ref: 70, size: 90, air: 0.006, prio: 2 });
     if (this.due('siren', 70, 210)) this.siren(); if (s.hour > 6.8 && s.hour < 23 && this.due('plane', 160, 380)) this.plane(); if (this.due('heli', 500, 1300)) this.heli();
-    if (at(FERRY, 2600) && s.hour > 6.5 && s.hour < 23.5 && this.due('ferry', 240, 620)) E.play('ferry_horn', { x: FERRY[0], y: 9, z: FERRY[1], spl: 112, ref: 8, roll: 18 });
+    if (!this.c.services.get('boats')?.ferries?.length && at(FERRY, 2600) && s.hour > 6.5 && s.hour < 23.5 && this.due('ferry', 240, 620)) E.play('ferry_horn', { x: FERRY[0], y: 9, z: FERRY[1], spl: 112, ref: 8, roll: 18 });
     for (const m of MARINAS) if (at(m, 260) && s.wind > 2.5 && this.due('halyard', 3, 14)) E.play('halyard', { x: m[0] + rnd(-60, 60), y: 7, z: m[1] + rnd(-30, 30), spl: 74, ref: 2, pitch: rnd(0.85, 1.15) });
     if (urb > 0.3 && s.f.mass > 2) { if (this.due('door', 18 / urb, 70 / urb)) E.play('car_door', { ...this.spot(12, 60, 0.8, 1), spl: 80, ref: 2, pitch: rnd(0.9, 1.1) }); if (this.due('hole', 14 / urb, 60 / urb)) E.play('manhole', { ...this.spot(15, 70, 0, 0.1), spl: 78, ref: 3, pitch: rnd(0.9, 1.1) }); }
     if (fair && ped * urb > 0.25 && s.season !== 'winter' && s.h < 40 && this.due('skate', 60, 200)) { const p = this.spot(24, 42, 0.1, 0.2), u = Math.random() < 0.5 ? 1 : -1, a = rnd(3.5, 5.5) * u, e = this.mover('skateboard', { ...p, vx: EX * a, vz: EZ * a, spl: 70, ref: 3, pitch: Math.abs(a) / 4 }, 13); e.x -= e.vx * 6; e.z -= e.vz * 6; if (Math.random() < 0.6) this.later(6, () => E.play('skate_pop', { x: e.x, y: e.y, z: e.z, spl: 82, ref: 2 })); }

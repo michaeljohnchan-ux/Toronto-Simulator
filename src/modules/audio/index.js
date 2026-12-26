@@ -25,6 +25,7 @@ export default async function create(ctx) {
       const ac = new AC({ latencyHint: 'interactive' }), lite = ctx.quality.name === 'low'; E = new AudioEngine(ac, { url: ctx.url, max: lite ? 28 : 48, hrtf: lite ? 4 : 12, volumes: vols, muted }); ac.resume?.().catch(() => { }); if (!await E.bank.init()) return;
       try { const p = await ctx.loadPack('audio/map.bin'); if (p) field = new Field(p); } catch (e) { console.warn('audio map', e); } beds = new Beds(E); dir = new Director(E, ctx, field); self = new Self(E, ctx); E.occluder = occlude;
       for (const n of ['steps', 'ui', 'transit', 'signals', 'city', 'birds']) await E.bank.load(n);
+      for (const k in SPACES) { await new Promise(r => setTimeout(r, 150)); E.ir(k); }       // build the rooms now, one at a time, not on first use
     })();
   }
   const gesture = () => { start(); if (E?.ac.state === 'running') for (const k of ['pointerdown', 'keydown', 'touchend']) removeEventListener(k, gesture, true); };

@@ -11,7 +11,7 @@ for (let i = 0; i < a.length; i += 2) { const k = a[i].replace(/^--/, ''); if (k
 const ROOT = path.resolve(import.meta.dirname, '..'), out = path.join(ROOT, '.shots'); fs.mkdirSync(out, { recursive: true });
 const slots = [0, 1, 2].map(i => `/tmp/claude-0/s/782012760130/scratchpad/shot.lock${i}`); let mine = null;
 const alive = p => { try { process.kill(p, 0); return true; } catch { return false; } };
-while (!mine) { for (const s of slots) { try { fs.writeFileSync(s, String(process.pid), { flag: 'wx' }); mine = s; break; } catch { try { if (!alive(+fs.readFileSync(s, 'utf8'))) fs.unlinkSync(s); } catch { } } } if (!mine) await new Promise(r => setTimeout(r, 500)); }
+while (!mine) { for (const s of slots) { try { fs.writeFileSync(s, String(process.pid), { flag: 'wx' }); mine = s; break; } catch { try { if (!alive(+fs.readFileSync(s, 'utf8'))) fs.unlinkSync(s); } catch { } } } if (!mine) await new Promise(r => setTimeout(r, +o.poll || 500)); }
 const free = () => { try { fs.unlinkSync(mine); } catch { } }; process.on('exit', free); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 const t0 = Date.now(), b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--js-flags=--max-old-space-size=3500'] });
 setTimeout(() => { console.log('HARD TIMEOUT'); process.exit(2); }, (+o.wait + 60 + o.cam.length * 60) * 1000).unref();

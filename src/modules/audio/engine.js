@@ -50,9 +50,10 @@ export class AudioEngine {
   setVolume(b, v) { v = clamp(+v || 0, 0, 1.5); this.volumes[b] = v; const n = b === 'master' ? this.master : this.bus[b]; if (n) n.gain.setTargetAtTime(v, this.ac.currentTime, 0.05); if (b === 'ambience') this.bus.inner.gain.setTargetAtTime(v, this.ac.currentTime, 0.05); }
   setMuted(m) { this.muted = !!m; this.out.gain.setTargetAtTime(m ? 0 : 1, this.ac.currentTime, 0.04); }
   setWall(hz, db) { if (Math.abs(hz - this.wHz) < 20 && Math.abs(db - this.wDb) < 0.2) return; this.wHz = hz; this.wDb = db; const t = this.ac.currentTime; this.wall.frequency.setTargetAtTime(clamp(hz, 80, 20000), t, 0.18); this.wallG.gain.setTargetAtTime(dB(db), t, 0.18); }
+  ir(name) { return this.irs[name] ||= impulse(this.ac, SPACES[name]); }
   setSpace(name, wet = SPACES[name]?.wet ?? 0) {
     const t = this.ac.currentTime; if (name !== this.space && SPACES[name] && t >= (this.revT || 0)) {
-      this.revT = t + 1.6; this.space = name; this.irs[name] ||= impulse(this.ac, SPACES[name]); const o = this.rev[this.ri], n = this.rev[this.ri ^= 1]; if (n.on) this.send.disconnect(n.c); n.c.buffer = this.irs[name]; this.send.connect(n.c); n.on = true; o.g.gain.setTargetAtTime(0, t, 0.25); this.wet = -1; }
+      this.revT = t + 1.6; this.space = name; this.ir(name); const o = this.rev[this.ri], n = this.rev[this.ri ^= 1]; if (n.on) this.send.disconnect(n.c); n.c.buffer = this.irs[name]; this.send.connect(n.c); n.on = true; o.g.gain.setTargetAtTime(0, t, 0.25); this.wet = -1; }
     if (Math.abs(wet - this.wet) > 0.004) { this.wet = wet; this.rev[this.ri].g.gain.setTargetAtTime(wet, t, 0.25); }
     const idle = this.rev[this.ri ^ 1]; if (idle.on && t > (this.revT || 0) + 1.5) { this.send.disconnect(idle.c); idle.on = false; }
   }
@@ -66,7 +67,7 @@ export class AudioEngine {
   }
   /** Starts a source. o: {e (emitter), x,y,z, bus, spl, ref, gain, pitch, pan, near, when, at, dur, atk, rel} */
   _voice(src, o) {
-    const ac = this.ac, h = !o.flat && this.nH < this.maxH && o.hr !== false, c = this._chain(h), t = Math.max(ac.currentTime, o.when || 0), v = { c, o, src: ac.createBufferSource(), cal: src.cal, t0: t, end: 0, level: -99, fc: 0, gn: -1, sn: -1, rt: 0, occ: 0, occN: 0, loop: src.loop, dead: false };
+    const ac = this.ac, h = !o.flat && this.nH < this.maxH && o.hr !== false, c = this._chain(h), t = Math.max(ac.currentTime, o.when || 0), v = { c, o, src: ac.createBufferSource(), cal: src.cal, t0: t, end: 0, level: -99, fc: 0, gn: -1, sn: -1, rt: 0, occ: o.occK || 0, occN: o.occK || 0, loop: src.loop, dead: false };
     if (h) this.nH++; const s = v.src; s.buffer = src.b; if (src.loop) { s.loop = true; s.loopStart = src.a; s.loopEnd = src.z; } s.connect(c.lp); c.p.connect(this.bus[o.bus || 'world']); c.s.connect(this.send); this.voices.add(v);
     this._place(v, t, true); const at = o.atk ?? (src.loop ? 0.08 : 0); const G = c.g.gain; G.cancelScheduledValues(0); if (at) { G.setValueAtTime(0, t); G.setTargetAtTime(v.gn, t, at / 3); } else G.setValueAtTime(v.gn, t);
     if (src.loop) s.start(t, src.a + (o.at ?? Math.random() * src.dur) % src.dur); else s.start(t, src.off, src.dur); if (o.dur) this._stop(v, t + o.dur, o.rel ?? 0.02); s.onended = () => this._free(v); return v;
@@ -106,7 +107,7 @@ export class AudioEngine {
   /** Looping source that moves. Keeps existing when silent; the engine lends real voices to the loudest. Set x,y,z,vx,vz,gain,pitch,on; call remove(). */
   emitter(name, o = {}) { const e = { name, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, gain: 1, pitch: 1, on: true, voice: null, level: -99, bus: 'world', ...o }; e.e = e; e.remove = () => { e.on = false; if (e.voice) this._cut(e.voice); this.emitters.delete(e); }; this.emitters.add(e); return e; }
   _assign() {
-    const A = this.order; A.length = 0; for (const e of this.emitters) { if (!e.on || e.gain <= 0) { if (e.voice) this._cut(e.voice); continue; } e.level = this._level(e, e.voice?.occ || 0) + (e.voice ? 3 : 0) + (e.prio || 0); if (e.flat ? e.level > 8 : this.audible(e.level)) A.push(e); else if (e.voice) this._cut(e.voice); }
+    const A = this.order; A.length = 0; for (const e of this.emitters) { if (!e.on || e.gain <= 0) { if (e.voice) this._cut(e.voice); continue; } if (e.voice) e.occK = e.voice.occ; else if (e.occK) e.occK = Math.max(0, e.occK - 0.008);   /* a muted source remembers its wall for a while */ e.level = this._level(e, e.occK || 0) + (e.voice ? 3 : 0) + (e.prio || 0); if (e.flat ? e.level > 8 : this.audible(e.level)) A.push(e); else if (e.voice) this._cut(e.voice); }
     A.sort((a, b) => b.level - a.level); let shots = 0; for (const v of this.voices) if (!v.o.e) shots++; const K = Math.max(8, this.max - 4 - Math.min(shots, 18));
     for (let i = K; i < A.length; i++) if (A[i].voice) this._cut(A[i].voice);
     for (let i = 0, n = 0; i < Math.min(K, A.length) && n < 3 && this.voices.size < this.max; i++) { const e = A[i]; if (e.voice && !e.voice.dead) { this.bank.touch(e.name); continue; } const s = this.bank.pick(e.name); if (s) { e.voice = this._voice(s, e); n++; } }
