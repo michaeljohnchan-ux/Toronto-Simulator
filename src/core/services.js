@@ -32,13 +32,16 @@ export class Collision {
   removeKey(key) { this.keys.get(key)?.forEach(([m, k, s]) => m.get(k)?.delete(s)); this.keys.delete(key); }
   at(map, x, z) { return map.get(Math.floor(x / this.cell) * 65536 + Math.floor(z / this.cell)) || []; }
 }
+const NONE = [];
 /** Areas where generic content must not appear because a landmark or other bespoke model replaces it.
  *  add({poly:[[x,z],...], kinds:['building','tree','furniture','sign','ground']}). Generators call has(kind,x,z). Loaded from src/landmarks/*.js footprints before modules start. */
 export class Exclusions {
-  constructor() { this.list = []; }
+  constructor() { this.list = []; this.g = new Map(); this.seen = 0; }
   add(e) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of e.poly) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } this.list.push({ kinds: ['building'], ...e, bb: [a, c, b, d] }); }
+  /** areas by 256 m square, so that a query looks only at its neighbourhood */
+  near(x, z) { for (; this.seen < this.list.length; this.seen++) { const e = this.list[this.seen], b = e.bb; for (let i = Math.floor(b[0] / 256); i <= Math.floor(b[2] / 256); i++) for (let j = Math.floor(b[1] / 256); j <= Math.floor(b[3] / 256); j++) { const k = (i + 512) * 1024 + j + 512; let a = this.g.get(k); if (!a) this.g.set(k, a = []); a.push(e); } } return this.g.get((Math.floor(x / 256) + 512) * 1024 + Math.floor(z / 256) + 512) || NONE; }
   has(kind, x, z) {
-    for (const e of this.list) { const b = e.bb; if (x < b[0] || x > b[2] || z < b[1] || z > b[3] || !e.kinds.includes(kind)) continue;
+    for (const e of this.near(x, z)) { const b = e.bb; if (x < b[0] || x > b[2] || z < b[1] || z > b[3] || !e.kinds.includes(kind)) continue;
       let c = false; const p = e.poly; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; if (c) return true; }
     return false;
   }

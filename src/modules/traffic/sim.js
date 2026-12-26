@@ -86,7 +86,7 @@ export class Sim {
   }
 
   step(dt) {
-    this.t += dt; this.tick = (this.tick | 0) + 1; const net = this.net; for (const c of this.cars) { c.og = 1e9; c.ov = 0; } this.obstacles();
+    this.t += dt; this.tick = (this.tick | 0) + 1; const net = this.net; for (const c of this.cars) { c.og = 1e9; c.ov = 0; c.keep(); } this.obstacles();
     for (const l of this.active) { if (!l.cars.length) { this.active.delete(l); continue; } const C = l.cars; for (let k = 0; k < C.length; k++) this.think(C[k], l, k ? C[k - 1] : null, dt); }
     for (let i = this.cars.length - 1; i >= 0; i--) { const c = this.cars[i]; c.move(dt); if (c.gone) this.remove(c); } void net;
   }
@@ -126,7 +126,11 @@ export class Sim {
 }
 
 export class Vehicle {
-  constructor() { this.ref = 0; this.id = 0; this.position = { x: 0, y: 0, z: 0 }; this.dims = null; }
+  constructor() { this.ref = 0; this.id = 0; this.position = { x: 0, y: 0, z: 0 }; this.dims = null; this.w = { x: 0, y: 0, z: 0, dx: 0, dz: 0, yaw: 0, pitch: 0, roll: 0, steer: 0, spin: 0, seed: 0, dims: null }; this.px = this.py = this.pz = this.pw = this.pp = this.pr = this.ps = 0; }
+  /** remember the pose before a step, so that frames between two steps can be drawn smoothly */
+  keep() { this.px = this.x; this.py = this.y; this.pz = this.z; this.pw = this.yaw; this.pp = this.pitch + this.grade; this.pr = this.roll; this.ps = this.steer; }
+  /** the pose at part k (0..1) of the way through the last step of h seconds */
+  view(k, h) { const w = this.w; w.x = this.px + (this.x - this.px) * k; w.y = this.py + (this.y - this.py) * k; w.z = this.pz + (this.z - this.pz) * k; let a = this.yaw - this.pw; if (a > Math.PI) a -= 6.283185307; else if (a < -Math.PI) a += 6.283185307; w.yaw = this.pw + a * k; w.dx = this.dx; w.dz = this.dz; w.pitch = this.pp + (this.pitch + this.grade - this.pp) * k; w.roll = this.pr + (this.roll - this.pr) * k; w.steer = this.ps + (this.steer - this.ps) * k; w.spin = this.spin - this.v * h * (1 - k) / this.dims.wheelRadius; w.seed = this.seed; w.dims = this.dims; return w; }
   init(sim, lane, s, type, len, wid, color, v) {
     this.sim = sim; this.id = sim.id++; this.lane = lane; this.s = s; this.type = type; this.dims = TYPES[type]; this.len = len; this.wid = wid; this.color = color; this.v = v; this.a = 0; const r = sim.r, big = len > 7; this.k0 = big ? 0.86 + 0.1 * r() : 0.92 + 0.26 * r(); this.T = 1.05 + 0.7 * r(); this.s0 = 1.7 + 1.1 * r(); this.am = big ? 1.1 : 1.5 + 0.9 * r(); this.pause = 0.7 + r();
     this.old = null; this.lat = this.lat0 = this.latS = 0; this.latD = 1; this.fx = this.fz = this.bx = this.bz = this.rb = this.tilt = this.lean = 0; this.next = this.next2 = this.after = null; this.grant = this.grant2 = this.g2 = null; this.held = []; this.pass = null; this.rtor = false; this.wait = 0; this.stuck = 0; this.arrive = 0; this.lc = r() * 3; this.ind = 0; this.indT = 0; this.gone = false; this.alive = true; this.spin = r() * 6; this.steer = 0; this.pitch = this.roll = this.pv = this.rv = 0; this.yaw = 0; this.y = NaN; this.og = 1e9; this.ov = 0; this.seed = r(); this.driver = 1; this.drivable = !TYPES[type].service; this.brake = 0; this.gap = 1e9; this.dirt = r() * r(); this.dx = 0; this.dz = -1; this.plan();
@@ -155,11 +159,11 @@ export class Vehicle {
     if (snap) { this.lane.at(this.s - h2, o2); bx = o2[0] - o2[4] * lat; bz = o2[1] + o2[3] * lat; this.rb = o2[2]; } else { bx = this.bx; bz = this.bz; } let dx = fx - bx, dz = fz - bz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L; bx = fx - dx * wb; bz = fz - dz * wb;
     const mx = fx - this.fx, mz = fz - this.fz, mm = Math.hypot(mx, mz); if (snap) { this.steer = Math.atan2(dx * o1[4] - dz * o1[3], dx * o1[3] + dz * o1[4]); } else { if (mm > 0.01) { const st = clamp(Math.atan2(dx * mz - dz * mx, dx * mx + dz * mz), -0.7, 0.7); this.steer += (st - this.steer) * Math.min(1, dt * 10); } this.rb += (ref - this.rb) * Math.min(1, mm / wb); }
     const yaw = Math.atan2(dx, -dz); let w = yaw - this.yaw; w = snap ? 0 : Math.atan2(Math.sin(w), Math.cos(w)); const side = clamp(w / Math.max(dt, 1e-3), -1.5, 1.5) * this.v; this.fx = fx; this.fz = fz; this.bx = bx; this.bz = bz; this.yaw = yaw; this.dx = dx; this.dz = dz; this.x = (fx + bx) / 2; this.z = (fz + bz) / 2;
-    const ex = this.x - this.sim.cx, ez = this.z - this.sim.cz, far = !snap && ex * ex + ez * ez > 25600, n = this.sim.tick + this.id;      // beyond 160 m: every fourth step, carried along the slope between
-    if (snap || (far ? n % 4 === 0 : mm > 1e-4 || n % 30 === 0)) {
+    const ex = this.x - this.sim.cx, ez = this.z - this.sim.cz, r2 = ex * ex + ez * ez, every = r2 < 4900 ? 1 : r2 < 25600 ? 2 : 5, far = !snap && every > 1, n = this.sim.tick + this.id;      // beyond 70 m: every second step, beyond 160 m every fifth, carried along the slope between
+    if (snap || (far ? n % every === 0 : mm > 1e-4 || n % 30 === 0)) {
       const t = D.track / 2, px = -dz * t, pz = dx * t; let y, gp, rl; if (S) { const a = S(fx + px, fz + pz, ref, br), b = S(fx - px, fz - pz, ref, br), c = S(bx + px, bz + pz, this.rb, br), d = S(bx - px, bz - pz, this.rb, br); y = (a + b + c + d) / 4; gp = Math.atan2(a + b - c - d, 2 * wb); rl = Math.atan2(a + c - b - d, 4 * t); } else { y = (ref + this.rb) / 2; gp = Math.atan2(ref - this.rb, wb); rl = 0; }
       this.ty = y; this.tg = clamp(gp, -0.3, 0.3); this.tl = clamp(rl, -0.12, 0.12); } else if (far) this.ty += Math.tan(this.tg) * this.v * dt;
-    if (snap || !(this.y === this.y)) { this.y = this.ty; this.grade = this.tg; this.tilt = this.tl; } else { const k = 1 - Math.exp(-dt * 22); this.y += Math.tan(this.grade) * this.v * dt; this.y += (this.ty - this.y) * k; this.grade += (this.tg - this.grade) * k; this.tilt += (this.tl - this.tilt) * k; } const p = this.position; p.x = this.x; p.y = this.y; p.z = this.z;
+    if (snap || !(this.y === this.y)) { this.y = this.ty; this.grade = this.tg; this.tilt = this.tl; } else { const k = 1 - Math.exp(-dt * 22); this.y += Math.tan(this.grade) * this.v * dt; this.y += (this.ty - this.y) * k; this.grade += (this.tg - this.grade) * k; this.tilt += (this.tl - this.tilt) * k; } const p = this.position; p.x = this.x; p.y = this.y; p.z = this.z; if (snap) this.keep();
     if (!snap) { const soft = this.len > 7 ? 0.6 : 1, tp = clamp(this.a * 0.004 * soft, -0.012, 0.008), tr = clamp(side * 0.004 * soft, -0.014, 0.014); this.pv += ((tp - this.pitch) * 60 - this.pv * 9) * dt; this.pitch += this.pv * dt; this.rv += ((tr - this.lean) * 60 - this.rv * 9) * dt; this.lean += this.rv * dt; this.roll = this.lean + this.tilt; const b = this.a < -0.5 || (this.v < 0.3 && this.a <= 0.05); this.brake = b ? 0.25 : this.brake - dt; }
   }
 }

@@ -98,6 +98,7 @@ export default async function create(ctx) {
 
   // ---- service, available at once (glslFog gets the sky's haze as soon as that module is up) ----
   const service = {
+    /** a mesh drawn only into the shadow maps, see Cascades.slot */ shadowSlot: (o) => casc.slot(o),
     addLight: (p) => lights.add(p), addLights: (k, a) => lights.addMany(k, a), removeKey: (k) => lights.removeKey(k), get lightCount() { return lights.count; }, get activeLights() { return lights.active.length; },
     get glslFog() { return fogGlsl() + '\n#ifndef TS_APPLYFOG\n#define TS_APPLYFOG\nvec3 applyFog(vec3 c,vec3 worldPos){ return tsFog(c,worldPos); }\n#endif\n'; }, get uniforms() { return uniforms(); },
     depthMaterial(mat) { const d = new THREE.MeshDepthMaterial({ map: mat.map, alphaMap: mat.alphaMap, alphaTest: mat.alphaTest, side: THREE.DoubleSide }), src = mat.userData.ownCompile || mat.onBeforeCompile;

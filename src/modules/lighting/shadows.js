@@ -10,7 +10,7 @@ const EVERY = [1, 1, 3, 7], EVERY_LOW = [1, 3, 5, 7], BACK = 3200;
 export class Cascades {
   constructor(ctx) {
     this.ctx = ctx; this.r = ctx.renderer; this.frame = 0; this.dir = V().set(0, 1, 0); this.want = V().set(0, 1, 0); this.on = false; this.scale = 1; this.list = []; this.pool = []; this.stats = { casters: 0, drawn: 0 };
-    this.root = { visible: true, layers: { test: () => false }, children: [], isMesh: false }; this.origin = V();
+    this.slots = []; this.root = { visible: true, layers: { test: () => false }, children: [], isMesh: false }; this.origin = V();
     const sm = this.r.shadowMap; this.orig = sm.render; sm.render = (lights, scene, camera) => { this.orig.call(sm, lights, scene, camera); if (scene === ctx.scene) this.render(camera); };
     this.build(ctx.quality);
   }
@@ -47,10 +47,12 @@ export class Cascades {
       const top = z + BACK + R, o = V().set(0, 0, 0).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(L, top); cam.matrixWorld.makeBasis(right, up, L).setPosition(o); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.matrix.copy(cam.matrixWorld); cam.matrixWorldAutoUpdate = false;
       c.right = right.clone(); c.up = up.clone(); c.L = L.clone(); c.top = top;
       if (!collected) { this.collect(); collected = true; }
+      this.ctx.events.emit('shadow:cascade', c);      // shadow-only casters (see slot()) pick what this cascade needs
       const out = this.root.children; out.length = 0; const minR = c.i ? texel * (this.tier ? 1.6 : 2.5) : 0;
       for (let i = 0; i < this.list.length; i++) { const e = this.list[i]; if (e.r < 1e8) { if (e.r < minR) continue; const px = right.x * e.x + right.y * e.y + right.z * e.z - x, py = up.x * e.x + up.y * e.y + up.z * e.z - y; if (Math.abs(px) > R + e.r || Math.abs(py) > R + e.r) continue; const pz = L.x * e.x + L.y * e.y + L.z * e.z; if (pz - e.r > top || pz + e.r < top - range) continue; } out.push(e.o); }
+      for (const o of this.slots) if (o.userData.cascade === c.i) { o.visible = true; out.push(o); }
       drawn += out.length; const S = this.size; this.map.scissor.set((c.i % 2) * S, (c.i >> 1) * S, S, S);
-      this.orig.call(r.shadowMap, [c.light], this.root, main);
+      this.orig.call(r.shadowMap, [c.light], this.root, main); for (const o of this.slots) o.visible = false;
     }
     if (collected) { this.stats.casters = this.list.length; this.stats.drawn = drawn; } this.force = false; this.root.children.length = 0; this.write(pos, rev);
   }
@@ -62,6 +64,8 @@ export class Cascades {
       set(k + 2, c.L.x * z, c.L.y * z, c.L.z * z, rev ? 1 - (c.top - c.L.dot(O)) / c.range : (c.top - c.L.dot(O)) / c.range); set(k + 3, (c.i % 2) / cols, (c.i >> 1) / rows, 0, c.texel); }
     set(21, O.x, O.y, O.z, 1 / this.size); set(29, this.n, 0.0075, this.casc[0].range, 0);
   }
+  /** o is drawn only into shadow maps, and only into cascade o.userData.cascade (null = not now); set it on the 'shadow:cascade' event */
+  slot(o) { o.visible = false; o.castShadow = true; o.frustumCulled = false; o.userData.cascade = null; this.slots.push(o); }
   collect() {
     const L = this.list, P = this.pool; L.length = 0; let k = 0; const c = V();
     const add = (o) => { let e = P[k]; if (!e) P[k] = e = { o: null, x: 0, y: 0, z: 0, r: 0 }; k++; e.o = o; const g = o.geometry;

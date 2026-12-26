@@ -21,7 +21,7 @@ export default async function create(ctx) {
   const curVP = new THREE.Matrix4(), rot = new THREE.Matrix4(), pos = new THREE.Vector3(), W = V2(), sunV = new THREE.Vector3();
   let M = {};
   const gov = new Governor(ctx), size = () => { renderer.getDrawingBufferSize(W); const cap = photo ? 99e6 : [1.1e6, 2.1e6, 3.7e6, 8.4e6][tier(ctx.quality)]; R.scale = Math.min(1, Math.sqrt(cap / (W.x * W.y))) * gov.scale; /* pixel budget per level: retina and 4K screens render below native and are scaled up by the last pass */ W.set(Math.max(2, Math.round(W.x * R.scale)), Math.max(2, Math.round(W.y * R.scale))); };
-  function build() {
+  function build() { const old = M; M = {}; if (Object.keys(old).length) requestAnimationFrame(() => requestAnimationFrame(() => { for (const k in old) old[k].dispose(); }));      // the new passes take over the compiled programs of the old ones first
     size(); const w = W.x, h = W.y, q = ctx.quality; T = tier(q); taa = params.has('taa') ? params.get('taa') !== '0' : q.taa; aoOn = q.ao && params.get('ao') !== '0'; free(); const w2 = Math.ceil(w / 2), h2 = Math.ceil(h / 2);
     const scn = makeRT(w, h, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, name: 'hdr' }); const d = scn.depthTexture = new THREE.DepthTexture(w, h, renderer.state.buffers.depth.getReversed() ? THREE.FloatType : THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter;
     rt = { w, h, scn, res: makeRT(w, h), alt: taa ? makeRT(w, h) : null, tmp: null, half: makeRT(w2, h2), ao: aoOn ? [0, 1].map(() => makeRT(w2, h2, { format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })) : null, exp: [0, 1].map(() => makeRT(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })), down: [], up: [], ldr: taa && R.scale === 1 ? null : makeRT(w, h, { type: THREE.UnsignedByteType }), shaft: T > 0 ? makeRT(w / 4, h / 4) : null };
@@ -33,7 +33,7 @@ export default async function create(ctx) {
     u.tDepth.value = d; u.uRes.value.set(w, h); R.snap = 3; R.hist = 0; ctx.services.get('lighting')?.setSSR(ssrOn()); U.uTsPrev.value = rt.half.texture;
   }
   const ssrOn = () => params.get('ssr') !== '0' && T >= 2;
-  function free() { if (!rt) return; for (const k in rt) for (const t of [].concat(rt[k])) if (t?.isWebGLRenderTarget) { t.depthTexture?.dispose(); t.dispose(); } for (const k in M) M[k].dispose(); rt = null; }
+  function free() { if (!rt) return; for (const k in rt) for (const t of [].concat(rt[k])) if (t?.isWebGLRenderTarget) { t.depthTexture?.dispose(); t.dispose(); } rt = null; }
   function render(dt) {
     size(); if (!rt || rt.w !== W.x || rt.h !== W.y || (taa !== (params.has('taa') ? params.get('taa') !== '0' : ctx.quality.taa))) build();
     gov.begin(); const L = ctx.services.get('lighting'), S = L?.internal; if (S && !R.hooked) { R.hooked = true; L.setSSR(ssrOn()); } if (S) S.jitter = taa; const f = R.frame++; dt = dt || 0.016; if (R.snap > 0) R.snap--;

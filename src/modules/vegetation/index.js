@@ -9,7 +9,7 @@ import { Impostors, CLUMP } from './impostors.js';
 import { Grass } from './grass.js';
 import { N_MODEL } from './glsl.js';
 export const order = 60;
-const NEAR_CAP = 220, MID_CAP = 900, FL = 8;
+const SHADOW_CAP = 1500, NEAR_CAP = 220, MID_CAP = 900, FL = 8;
 export default async function create(ctx) {
   const { scene, camera, env } = ctx, E = env.uniforms, group = new THREE.Group(); group.name = 'vegetation'; scene.add(group);
   const V3 = (n) => Array.from({ length: n }, () => new THREE.Vector3()), V4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
@@ -32,10 +32,11 @@ export default async function create(ctx) {
   const geom = (g, cap) => { const o = new THREE.InstancedBufferGeometry(), A = (n, a, s, norm) => o.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); A('position', g.position, 4, true); A('aCen', g.aCen, 4, true); A('normal', g.normal, 4, true); A('uv', g.uv, 2, true); A('aMisc', g.aMisc, 4, false); o.setIndex(new THREE.BufferAttribute(g.index, 1));
     const b = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * FL), FL, 1); b.setUsage(THREE.DynamicDrawUsage); o.setAttribute('iA', new THREE.InterleavedBufferAttribute(b, 4, 0)); o.setAttribute('iB', new THREE.InterleavedBufferAttribute(b, 4, 4)); o.instanceCount = 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 170); o.userData.b = b; return o; };
   function onModel({ data: { i, g } }) {
-    { const m = MODELS[i]; U.uMod.value[i].set(g.cy, g.rb, m.kind || m.id === 'shrub' ? 0 : m.base, g.top); } const M = models[i] = { nearGeo: geom(g.near, NEAR_CAP), midGeo: geom(g.mid, MID_CAP), H: g.top * .97, R: g.wide * .86, near: 0, midVis: 0, midAll: 0 };
+    { const m = MODELS[i]; U.uMod.value[i].set(g.cy, g.rb, m.kind || m.id === 'shrub' ? 0 : m.base, g.top); } const M = models[i] = { nearGeo: geom(g.near, NEAR_CAP), midGeo: geom(g.mid, MID_CAP), H: g.top * .97, R: g.wide * .86, near: 0, midVis: 0 };
     M.nm = new THREE.Mesh(M.nearGeo, near.mat); M.mm = new THREE.Mesh(M.midGeo, mid.mat); for (const m of [M.nm, M.mm]) { m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; group.add(m); meshes.push(m); }
-    M.mm.castShadow = true; M.mm.frustumCulled = true; M.mm.customDepthMaterial = mid.depth;
-    M.mm.onBeforeRender = () => { M.midGeo.instanceCount = M.midVis; }; M.mm.onBeforeShadow = (r, o, c, sc) => { M.midGeo.instanceCount = sc.right > 75 ? 0 : M.midAll; }; atlas.add(i); if (++ready === MODELS.length) { atlas.add(CLUMP); atlas.add(CLUMP + 1); for (const w of workers) w.terminate(); } dirty = true; for (const t of tiles.values()) scaleTile(t); }
+    M.mm.frustumCulled = true; M.sg = geom(g.mid, 48); M.sm = new THREE.Mesh(M.sg, mid.mat); M.sm.customDepthMaterial = mid.depth; slot(M.sm);
+    M.mm.onBeforeRender = () => { M.midGeo.instanceCount = M.midVis; }; atlas.add(i); if (++ready === MODELS.length) { atlas.add(CLUMP); atlas.add(CLUMP + 1); for (const w of workers) w.terminate(); } dirty = true; for (const t of tiles.values()) scaleTile(t); }
+  function slot(m) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.userData.cascade = null; group.add(m); ctx.services.when('lighting').then(l => l.shadowSlot?.(m)); }
   const workers = [0, 1].map(k => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.onmessage = onModel; w.onerror = e => console.error('vegetation worker', e.message); w.postMessage(MODELS.map((_, i) => i).filter(i => i % 2 === k)); return w; });
 
   // ---- phenology ----
@@ -76,15 +77,28 @@ export default async function create(ctx) {
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), last = new THREE.Matrix4(), sph = new THREE.Sphere(), O = new THREE.Vector3();
   function select() {
     const p = camera.position; pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); if (!dirty && pm.equals(last)) return; last.copy(pm); dirty = false; fr.setFromProjectionMatrix(pm, camera.coordinateSystem, camera.reversedDepth);
-    O.set(Math.round(p.x / 256) * 256, 0, Math.round(p.z / 256) * 256); for (const M of models) if (M) M.near = M.midVis = M.midAll = 0; const R = D.m1 + 4;
-    for (let pass = 0; pass < 2; pass++) { const Rp = pass ? Math.min(R, 80) : R; for (let cz = Math.floor((p.z - Rp) / 32); cz <= Math.floor((p.z + Rp) / 32); cz++) for (let cx = Math.floor((p.x - Rp) / 32); cx <= Math.floor((p.x + Rp) / 32); cx++) {
+    O.set(Math.round(p.x / 256) * 256, 0, Math.round(p.z / 256) * 256); for (const M of models) if (M) M.near = M.midVis = 0; const R = D.m1 + 4;
+    { const Rp = R; for (let cz = Math.floor((p.z - Rp) / 32); cz <= Math.floor((p.z + Rp) / 32); cz++) for (let cx = Math.floor((p.x - Rp) / 32); cx <= Math.floor((p.x + Rp) / 32); cx++) {
       const t = tiles.get((cx >> 5) + '_' + (cz >> 5)); if (!t || !t.n) continue; const ce = (cz & 31) * 32 + (cx & 31), X = t.tx * TILE, Z = t.tz * TILE, d = t.d;
       for (let k = t.start[ce]; k < t.start[ce + 1]; k++) { const i = t.order[k], o = i * FL, M = models[t.mi[i]]; if (!M) continue; const x = X + d[o], y = d[o + 1], z = Z + d[o + 2], dx = x - p.x, dz = z - p.z, hh = t.h[i], dy = Math.max(0, p.y - y - hh), q = Math.sqrt(dx * dx + dz * dz + dy * dy); if (q > Rp) continue;
         sph.center.set(x, y + hh * .5, z); sph.radius = Math.max(hh * .6, t.r[i] * 1.5) + 1; const vis = fr.intersectsSphere(sph), inMid = vis && q > D.n0 - 14;
         const push = (g, j) => { const a = g.userData.b.array, e = j * FL; a[e] = x - O.x; a[e + 1] = y; a[e + 2] = z - O.z; for (let c = 3; c < 8; c++) a[e + c] = d[o + c]; };
-        if (!pass) { if (vis && q < D.n1 + 14 && M.near < NEAR_CAP) push(M.nearGeo, M.near++); if (inMid && M.midVis < MID_CAP) push(M.midGeo, M.midVis++); M.midAll = M.midVis; } else if (!inMid && M.midAll < MID_CAP) push(M.midGeo, M.midAll++); } } }
-    for (const M of models) if (M) { for (const [m, g, n, a] of [[M.nm, M.nearGeo, M.near, M.near], [M.mm, M.midGeo, M.midVis, M.midAll]]) { m.visible = a > 0; if (!a) continue; m.position.copy(O); m.updateMatrix(); m.matrixWorld.copy(m.matrix); g.instanceCount = n; const b = g.userData.b; b.clearUpdateRanges(); b.addUpdateRange(0, a * FL); b.needsUpdate = true; g.boundingSphere.center.set(p.x - O.x, p.y, p.z - O.z); } }
+        { if (vis && q < D.n1 + 14 && M.near < NEAR_CAP) push(M.nearGeo, M.near++); if (inMid && M.midVis < MID_CAP) push(M.midGeo, M.midVis++); } } } }
+    for (const M of models) if (M) { for (const [m, g, n, a] of [[M.nm, M.nearGeo, M.near, M.near], [M.mm, M.midGeo, M.midVis, M.midVis]]) { m.visible = a > 0; if (!a) continue; m.position.copy(O); m.updateMatrix(); m.matrixWorld.copy(m.matrix); g.instanceCount = n; const b = g.userData.b; b.clearUpdateRanges(); b.addUpdateRange(0, a * FL); b.needsUpdate = true; g.boundingSphere.center.set(p.x - O.x, p.y, p.z - O.z); } }
   }
+  // ---- shadows near the camera: only trees whose shadow falls into the cascade. Leaf by leaf in the sharpest one, impostors (one quad per tree) up to 75 m, whole tiles beyond
+  const impS = impGeo(new Float32Array(SHADOW_CAP * FL), 0, new THREE.Vector3(), 170); impS.userData.b.setUsage(THREE.DynamicDrawUsage); const impM = new THREE.Mesh(impS, imp.mat); impM.customDepthMaterial = imp.depth; slot(impM);
+  ctx.events.on('shadow:cascade', (c) => {
+    for (const M of models) if (M?.sm.userData.cascade === c.i) M.sm.userData.cascade = null; if (impM.userData.cascade === c.i) impM.userData.cascade = null; if (c.R > 75) return; const leafy = c.R <= 26, L = c.L, rt = c.right, up = c.up, p = camera.position, ox = Math.round(p.x / 256) * 256, oz = Math.round(p.z / 256) * 256; for (const M of models) if (M) M.sg.instanceCount = 0; let n = 0;
+    const k = c.z, gx = rt.x * c.x + up.x * c.y + L.x * k, gz = rt.z * c.x + up.z * c.y + L.z * k, reach = c.R + 4 + Math.min(90, 26 * Math.hypot(L.x, L.z) / Math.max(L.y, .1));      // centre of the cascade on the ground, and how far away a tree can still throw its shadow into it
+    for (let cz = Math.floor((gz - reach) / 32); cz <= Math.floor((gz + reach) / 32); cz++) for (let cx = Math.floor((gx - reach) / 32); cx <= Math.floor((gx + reach) / 32); cx++) {
+      const t = tiles.get((cx >> 5) + '_' + (cz >> 5)); if (!t || !t.n) continue; const ce = (cz & 31) * 32 + (cx & 31), X = t.tx * TILE, Z = t.tz * TILE, d = t.d;
+      for (let j = t.start[ce]; j < t.start[ce + 1]; j++) { const i = t.order[j], o = i * FL, M = models[t.mi[i]]; if (!M) continue; const x = X + d[o], z = Z + d[o + 2], hh = t.h[i], y = d[o + 1] + hh * .5, r = Math.max(hh * .6, t.r[i] * 1.5) + .5;
+        if (Math.abs(rt.x * x + rt.y * y + rt.z * z - c.x) > c.R + r || Math.abs(up.x * x + up.y * y + up.z * z - c.y) > c.R + r) continue; const g = leafy ? M.sg : impS, m = leafy ? g.instanceCount : n; if (m >= (leafy ? 48 : SHADOW_CAP)) continue; leafy ? g.instanceCount++ : n++;
+        const a = g.userData.b.array, e = m * FL; a[e] = x - ox; a[e + 1] = d[o + 1]; a[e + 2] = z - oz; for (let q = 3; q < 8; q++) a[e + q] = d[o + q]; } }
+    const up_ = (m, g, cnt) => { m.userData.cascade = cnt ? c.i : null; if (!cnt) return; m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixWorld.copy(m.matrix); const b = g.userData.b; b.clearUpdateRanges(); b.addUpdateRange(0, cnt * FL); b.needsUpdate = true; };
+    if (leafy) { for (const M of models) if (M) up_(M.sm, M.sg, M.sg.instanceCount); } else { impS.instanceCount = n; up_(impM, impS, n); }
+  });
   // ---- trunks to bump into ----
   const solid = new Map(); let sc = '';
   function solids() {
