@@ -304,8 +304,8 @@ def encode(res):
         # deltas turned into the tile's dominant street direction by an integer (lossless) three-shear rotation: most components become tiny
         L_ = np.hypot(d[:, 0], d[:, 1]); th = np.angle((np.exp(4j * np.arctan2(d[:, 1], d[:, 0])) * np.minimum(L_, 60 * q_)).sum()) / 4; sa, sb = round(np.tan(th / 2), 5), round(-np.sin(th), 5); rd = lambda v: np.floor(v + .5).astype(np.int64)
         d[:, 0] += rd(d[:, 1] * sa); d[:, 1] += rd(d[:, 0] * sb); d[:, 0] += rd(d[:, 1] * sa)
-        d = np.where(d < 0, -2 * d - 1, 2 * d).astype(np.uint16); by = d.view(np.uint8).reshape(-1, 4)
-        arr = dict(lc=(keys >> 40).astype(np.uint8), lv=(keys & 255).astype(np.uint8), lr=lr.astype(np.int16), an=np.array([len(c) for _, c in A], np.uint16), al=np.array([kid[int(l[0])] for l, _ in A], np.uint16), ar=np.array([kid[int(l[1])] for l, _ in A], np.uint16), xl=by[:, 0], xh=by[:, 1], zl=by[:, 2], zh=by[:, 3])
+        d = np.where(d < 0, -2 * d - 1, 2 * d); hb = d >> 8; hb = hb.astype(np.uint16 if hb.max(initial=0) > 255 else np.uint8)      # jumps over 16 bits (1/32 m tiles) widen the high plane
+        arr = dict(lc=(keys >> 40).astype(np.uint8), lv=(keys & 255).astype(np.uint8), lr=lr.astype(np.int16), an=np.array([len(c) for _, c in A], np.uint16), al=np.array([kid[int(l[0])] for l, _ in A], np.uint16), ar=np.array([kid[int(l[1])] for l, _ in A], np.uint16), xl=(d[:, 0] & 255).astype(np.uint8), xh=hb[:, 0], zl=(d[:, 1] & 255).astype(np.uint8), zh=hb[:, 1])
         if not lod:
             rn, rp, rs, rc = [], [], [], []
             for i in used:
