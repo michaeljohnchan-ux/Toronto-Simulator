@@ -145,6 +145,9 @@ def tile(tx, tz, stats=None):
     for i in svc:
         if O[i][3] == "alley" and lane.any(): add(shapely.intersection(ribbon(O[i][0], 3.6), eg[lane]), "LANE", st.key.get(("al", i), st.ref(O[i][0], [2.4, cumlen(O[i][0])[-1]], key=("al", i))))
     if gauge: add(shapely.buffer(shapely.buffer(shapely.union_all([L[i].buffer(2.5, cap_style="flat") for i in gauge]), 1.6), -1.6), "BALLAST")
+    if gauge:                                           # railway over a road underpass: the deck above carries the ballast, down here it is concrete walk
+        h = [g for g in carved() if near(g)]; bl = shapely.union_all([L[i].buffer(4, cap_style="flat") for i in gauge])
+        if h: add(shapely.intersection(shapely.make_valid(lit(h)), bl), "SIDEWALK")
     if len(water): add(water, "BED", var=np.array([c == "swimming_pool" for s, c, t, g in P["A"] if c != "wastewater"], int))
     if tram or lrt: add([L[i].buffer(1.9, cap_style="flat") for i in tram + lrt], "TRACKROW", [st.ref(O[i][0], [1.3, cumlen(O[i][0])[-1]], key=("tr", i)) for i in tram + lrt])
     add([g for s, c, t, g in P.get("I", []) if c == "platform" and g.geom_type != "LineString" and not str(t.get("level", "0")).startswith("-") and t.get("location") != "underground"], "PLATFORM")
@@ -172,6 +175,14 @@ def tile(tx, tz, stats=None):
     rib = [(ribbon(s["line"], s["p"][0] + 10, 13), refS[id(s)]) for s in S if s["ty"] < 4]
     rails = [(O[i][0], 0) for i in tram]                # street tram rails only: structures draws railway and LRT track
     return partition(st, rib, bb, x0, z0, rails, stats)
+
+_carved = None
+def carved():
+    """outlines of the underpass cuts (made by the structures pipeline)"""
+    global _carved
+    if _carved is None:
+        f = RAW / "structures_carve.pkl"; _carved = [Polygon(np.asarray(p)[:, :2]) for p in pickle.load(open(f, "rb"))["polys"] if len(p) > 2] if f.exists() else []
+    return _carved
 
 def houses(st, P, S, B, Ug, core, svc, L, SW, bb):
     """front walks for every house on a street, and front-yard driveways where there is no rear lane"""

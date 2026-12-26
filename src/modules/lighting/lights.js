@@ -2,7 +2,7 @@
    into one RGBA32F texture. Fragments read their cell and evaluate at most 8 lights. */
 import * as THREE from 'three';
 import { U, set } from './shared.js';
-export const GRID = 64, CELL = 12, LROWS = 12, TEXH = LROWS + GRID, BUCKET = 64, GAIN = 2; // GAIN: night photography lifts lamps against the compressed night sky
+export const GRID = 64, CELL = 12, LROWS = 12, TEXH = LROWS + GRID, BUCKET = 64, GAIN = 3; // GAIN: night photography lifts lamps against the compressed night sky
 const col = new THREE.Color(), key = (x, z) => (Math.floor(x / BUCKET) + 32768) * 65536 + Math.floor(z / BUCKET) + 32768;
 class Light {
   constructor(mgr) { this.m = mgr; this.x = this.y = this.z = 0; this.r = this.g = this.b = 1; this.intensity = 1; this.range = 20; this.dx = 0; this.dy = -1; this.dz = 0; this.cos = -2; this.soft = 1; this.always = false; this.enabled = true; this.w = 0; this.slot = -1; this.bk = null; this.dead = false; this.score = 0; }
@@ -29,7 +29,7 @@ export class LocalLights {
   drop(l) { if (l.dead) return; l.dead = true; this.count--; const b = this.buckets.get(l.bk); if (b) { b.delete(l); if (!b.size) this.buckets.delete(l.bk); } }
   /** array of light objects, or Float32Array with 8 floats per light: x, y, z, r, g, b (linear, already multiplied by intensity), range, flags (0 = night only omni, 1 = always, 2 = night only downlight) */
   addMany(k, a) {
-    this.removeKey(k); const out = []; if (a.length && typeof a[0] === 'number') for (let i = 0; i + 7 < a.length; i += 8) { const m = Math.max(a[i + 3], a[i + 4], a[i + 5], 1e-6); out.push(this.add({ x: a[i], y: a[i + 1], z: a[i + 2], color: [a[i + 3] / m, a[i + 4] / m, a[i + 5] / m], intensity: m, range: a[i + 6], nightOnly: a[i + 7] !== 1, ...(a[i + 7] === 2 ? { dir: [0, -1, 0], cone: 1.35 } : {}) })); }
+    this.removeKey(k); const out = []; if (a.length && typeof a[0] === 'number') for (let i = 0; i + 7 < a.length; i += 8) { const m = Math.max(a[i + 3], a[i + 4], a[i + 5], 1e-6); if (a[i + 7] === 2 && a[i + 4] < m * 0.7) { const h = Math.abs(Math.sin(a[i] * 12.99 + a[i + 2] * 78.23) * 43758.5) % 1; if (h < 0.9) { a[i + 4] = m * (0.76 + h * 0.1); a[i + 5] = m * (0.5 + h * 0.2); } } /* most old sodium heads now carry 3000-4000 K LEDs */ out.push(this.add({ x: a[i], y: a[i + 1], z: a[i + 2], color: [a[i + 3] / m, a[i + 4] / m, a[i + 5] / m], intensity: m, range: a[i + 6], nightOnly: a[i + 7] !== 1, ...(a[i + 7] === 2 ? { dir: [0, -1, 0], cone: 1.35 } : {}) })); }
     else for (const p of a) out.push(this.add(p)); this.keys.set(k, out); return out;
   }
   removeKey(k) { const a = this.keys.get(k); if (!a) return; for (const l of a) this.drop(l); this.keys.delete(k); }

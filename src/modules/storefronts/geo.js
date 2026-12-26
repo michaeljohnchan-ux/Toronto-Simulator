@@ -1,6 +1,7 @@
 // Real geometry of the frontages near the camera: pilasters, stall risers, mullions, cornices, awnings, sign lamps, patios. Pure functions, runs in the worker.
 import { design, layout, hash, F, T } from './types.js';
 export const GLASS = .17;                              // the glazing plane stands this far in front of the building wall
+export const PROUD = .12;                              // fronts are moved out this much so the building renderer's own ledges (0.26 m) stay behind the glass
 const lin = (v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }, rgb = (h) => { const n = parseInt(h.slice(1), 16); return [lin(n >> 16) * 255, lin(n >> 8 & 255) * 255, lin(n & 255) * 255]; }, mul = (c, k) => c.map(v => Math.min(255, v * k));
 export const M = { PAINT: 0, WOOD: 1, BRICK: 2, STONE: 3, TILE: 4, STRIPE: 5, FABRIC: 6, METAL: 7 };
 class Buf {
@@ -8,7 +9,7 @@ class Buf {
   frame(x, y, z, nx, nz) { this.f = [x, y, z, nx, nz]; }
   v(x, y, z, a, b, c, col, m, u, v) { const [ox, oy, oz, nx, nz] = this.f; this.p.push(ox + nz * x + nx * z, oy + y, oz - nx * x + nz * z); this.n.push((nz * a + nx * c) * 127, b * 127, (-nx * a + nz * c) * 127, 0); this.c.push(col[0], col[1], col[2], m); this.u.push(u, v); return this.p.length / 3 - 1; }
   quad(P, col, m) { const [a, b, , d] = P, U = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], V = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let n = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]]; const l = Math.hypot(...n) || 1, w = Math.hypot(...U), h = Math.hypot(...V), uv = [[0, 0], [w, 0], [w, h], [0, h]], q = P.map((p, i) => this.v(p[0], p[1], p[2], n[0] / l, n[1] / l, n[2] / l, col, m, uv[i][0] + a[0], uv[i][1] + a[1])); this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
-  box(x0, x1, y0, y1, z0, z1, col, m = 0, bottom = true) { if (x1 - x0 < .005 || y1 - y0 < .005) return; this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], col, m); this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], col, m); this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], col, m); this.quad([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], col, m); if (bottom) this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], col, m); }
+  box(x0, x1, y0, y1, z0, z1, col, m = 0, bottom = true) { if (x1 - x0 < .005 || y1 - y0 < .005) return; if (z0 === 0) z0 = -PROUD; this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], col, m); this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], col, m); this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], col, m); this.quad([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], col, m); if (bottom) this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], col, m); }
 }
 const AW = [['#7a1f22', '#efe8da'], ['#1f4a33', '#efe8da'], ['#1f2f55', '#f2eee4'], ['#222426', '#d9d4c8'], ['#c9992f', '#f5efe0'], ['#8a3b1e', '#f0e3cc']];
 function awning(b, s, d, l) {

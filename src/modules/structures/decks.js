@@ -5,7 +5,7 @@ export class Decks {
   constructor() { this.t = new Map(); }
   add(tx, tz, p) {
     const S = strips(p), g = new Map(), put = (x0, z0, x1, z1, v) => { for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const k = i * 512 + j; let a = g.get(k); if (!a) g.set(k, a = []); a.push(v); } };
-    S.forEach((s, i) => { if (s.kind === K.EMBED) return; for (let j = 0; j < s.n - 1; j++) { if (!s.e[j] && !s.e[j + 1]) continue; const w = Math.max(s.l[j], s.r[j], s.l[j + 1], s.r[j + 1]); put(Math.min(s.x[j], s.x[j + 1]) - w, Math.min(s.z[j], s.z[j + 1]) - w, Math.max(s.x[j], s.x[j + 1]) + w, Math.max(s.z[j], s.z[j + 1]) + w, i * 4096 + j); } });
+    S.forEach((s, i) => { if (s.kind === K.EMBED) return; for (let j = 0; j < s.n - 1; j++) { if (!s.e[j] && !s.e[j + 1] && s.base !== K.TRACK && s.base !== K.SUBWAY) continue; const w = Math.max(s.l[j], s.r[j], s.l[j + 1], s.r[j + 1]); put(Math.min(s.x[j], s.x[j + 1]) - w, Math.min(s.z[j], s.z[j + 1]) - w, Math.max(s.x[j], s.x[j + 1]) + w, Math.max(s.z[j], s.z[j + 1]) + w, i * 4096 + j); } });
     const L = []; if (p.ly) for (let i = 0; i < p.ly.length; i += 3) { const v = []; for (let j = 0; j < 3; j++) v.push(p.lx[i + j] / XQ - 128, p.ly[i + j] / YQ, p.lz[i + j] / XQ - 128); put(Math.min(v[0], v[3], v[6]), Math.min(v[2], v[5], v[8]), Math.max(v[0], v[3], v[6]), Math.max(v[2], v[5], v[8]), -1 - L.length); L.push(v); }
     this.t.set(tx + '_' + tz, { S, g, L });
   }
@@ -24,7 +24,7 @@ export class Decks {
         const s = T.S[v >> 12], j = v & 4095, dx = s.x[j + 1] - s.x[j], dz = s.z[j + 1] - s.z[j], l2 = dx * dx + dz * dz; if (l2 < 1e-6) continue; const t = ((x - s.x[j]) * dx + (z - s.z[j]) * dz) / l2; if (t < -.03 || t > 1.03) continue;
         const l = Math.sqrt(l2), o = (-(x - s.x[j]) * dz + (z - s.z[j]) * dx) / l, L = s.l[j] + (s.l[j + 1] - s.l[j]) * t, R = s.r[j] + (s.r[j + 1] - s.r[j]) * t; if (o < -L - .05 || o > R + .05) continue;
         const c = s.y[j] + (s.y[j + 1] - s.y[j]) * t; y = o < 0 ? c + (s.yl[j] + (s.yl[j + 1] - s.yl[j]) * t - c) * Math.min(1, -o / Math.max(L, .1)) : c + (s.yr[j] + (s.yr[j + 1] - s.yr[j]) * t - c) * Math.min(1, o / Math.max(R, .1));
-        if (s.base === K.TRACK || s.base === K.SUBWAY) y += .09; else if (!s.mway && s.base === K.ROAD && Math.abs(o) > s.w / 2 && ((o < 0 ? s.el[j] : s.er[j]) !== 0)) y += .16;
+        if (s.base === K.TRACK || s.base === K.SUBWAY) y += .16; else if (!s.mway && s.base === K.ROAD && Math.abs(o) > s.w / 2 && ((o < 0 ? s.el[j] : s.er[j]) !== 0)) y += .16;
       }
       if (y <= lim && y > best) best = y;
     }

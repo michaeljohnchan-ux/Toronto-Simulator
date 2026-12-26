@@ -162,8 +162,8 @@ vec4 sky(vec3 d,float disc){
   // --- cumulus / stratus dome
   vec4 A=dome(uDomeA,d,uDomeAP,uDomeAM),B=dome(uDomeB,d,uDomeBP,uDomeBM),c=mix(A,B,uDomeMix);
   if(c.a>.002){ float dist=c.b/c.a*20000.,hc=.0012*max(uDomeAM.z,300.); vec3 ls=uCloudSun*sunVis(Rg+hc,uLightDir.y); float shade=c.g/c.a; vec2 q=(uCamPos+d*dist).xz; float town=exp(-dot(q-vec2(300.,-2500.),q-vec2(300.,-2500.))/(9.e7))+.55*smoothstep(3000.,-6000.,q.y);
-    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*(2.3-1.3*shade)*(.35+2.05*uOver)+uGlowZ*mix(.7,2.,uOver));
-    if(uDuskK>0.){ float w=.5+.5*dot(normalize(d.xz+1e-5),uFogSun.xz); cc+=fogc*c.a*uDuskK*w*w*w*max(1.5-1.5*shade,.1); } // afterglow on the undersides
+    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*(2.3-1.3*shade)*(.2+.75*uOver)+uGlowZ*mix(.7,2.,uOver));
+    if(uDuskK>0.){ float w=.5+.5*dot(normalize(d.xz+1e-5),uFogSun.xz); cc+=fogc*c.a*uDuskK*w*w*w*exp(-max(d.y,0.)*2.2)*clamp(2.1-2.6*shade,.15,1.6); } // afterglow on the undersides
     if(uFlash.w>0.) cc+=c.a*uFlashCol*uFlash.w*(1.5-shade)*(.12+exp(-pow(distance(q,uFlash.xy)/uFlash.z,2.)));
     float Th=exp(-dist*(uFogBeta.g*.75+4.e-6)*mix(1.,.5,smoothstep(0.,2500.,uCamPos.y))); vec3 far=mix(skyView(du)+glow,fogc,max(uOver,.35)); cc=cc*Th+far*c.a*(1.-Th); col=col*(1.-c.a)+cc; opa=1.-(1.-opa)*(1.-c.a); }
   // --- everything below the horizon that no geometry covers: hazy ground seen through the same fog as the city

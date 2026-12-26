@@ -3,6 +3,7 @@ import { TILE, inRange } from '../../core/util.js';
 import { design, layout, hash, F, T, LANG } from './types.js';
 import { REG, STATIC_LAYERS } from './draw.js';
 import { signMaterial, trimMaterial, windowMaterial } from './materials.js';
+import { PROUD } from './geo.js';
 import { createPlaces } from './places.js';
 /* STOREFRONTS & SIGNAGE. Data: pipeline/build_storefronts.py. One instanced draw for every sign, plate, post and billboard, one for every glazed front (interiors are
    traced in the shader), and one merged mesh per 128 m chunk within 150 m for the relief (pilasters, awnings, patios). Faces are drawn by worker.js into a tiered atlas.
@@ -45,7 +46,7 @@ export default async function create(ctx) {
     if (!inRange(tx, tz)) return null; const [p] = await Promise.all([ctx.loadPack(`data/storefronts/${tx}_${tz}.bin`), ctx.terrain.load(tx, tz)]); if (!p) return { key: tx + '_' + tz, cs: [] };
     const key = tx + '_' + tz, ox = tx * TILE, oz = tz * TILE, N = p.meta.names, nm = (i) => i === 65535 ? '' : N[i], cs = new Set(), H = ctx.heightAt, X = ctx.exclusions, add = (x, z, o) => { const c = chunk(ck(x, z), key); o.tile = key; cs.add(c); return c; };
     const n = p.x?.length || 0; for (let i = 0; i < n; i++) { const x = p.x[i] / 60 + ox, z = p.z[i] / 60 + oz; if (X.has('sign', x, z)) continue; const a = ang(p.dir[i]), nx = Math.cos(a), nz = Math.sin(a), w = p.w[i] / 100, f = (s, o) => H(x + nz * s + nx * o, z - nx * s + nz * o); const y = Math.min(f(-w / 2, .6), f(0, .6), f(w / 2, .6)) + .02;
-      const s = { x, y, z, a, nx, nz, w, h: p.h[i] / 10, type: p.type[i], flags: p.flags[i], walk: p.walk[i] / 10, name: nm(p.name[i]), lang: p.lang[i], seed: (p.x[i] * 7919 ^ p.z[i] * 104729) | 0 }; s.d = design(s); s.l = layout(s, s.d); add(x, z, s).shops.push(s); }
+      const s = { x: x + nx * PROUD, y, z: z + nz * PROUD, a, nx, nz, w, h: p.h[i] / 10, type: p.type[i], flags: p.flags[i], walk: p.walk[i] / 10, name: nm(p.name[i]), lang: p.lang[i], seed: (p.x[i] * 7919 ^ p.z[i] * 104729) | 0 }; s.d = design(s); s.l = layout(s, s.d); add(x, z, s).shops.push(s); }
     const S0 = (x, z, o) => add(x, z, o).signs.push(o);
     for (let i = 0; i < (p.px?.length || 0); i++) { const x = p.px[i] / 60 + ox, z = p.pz[i] / 60 + oz; if (X.has('sign', x, z)) continue; S0(x, z, { k: 'post', x, z, y: H(x, z), a: ang(p.pa[i]), b: ang(p.pb[i]), na: nm(p.na[i]), nb: nm(p.nb[i]), modern: !!(p.pf[i] & 1), sig: !!(p.pf[i] & 2), lang: p.pf[i] >> 2, tab: nm(p.ph[i]), seed: (x * 31 + z * 17) | 0 }); }
     for (let i = 0; i < (p.rx?.length || 0); i++) { const x = p.rx[i] / 60 + ox, z = p.rz[i] / 60 + oz; if (!X.has('sign', x, z)) S0(x, z, { k: 'reg', x, z, y: H(x, z), a: ang(p.rd[i]), t: p.rt[i], v: p.rv[i] }); }

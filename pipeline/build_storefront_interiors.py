@@ -12,6 +12,7 @@ if sys.argv[1] == "--pack":
     for i, k in enumerate(NAMES):
         o = (i % 2 * 1024, i // 2 * 512); g = lambda f, s: Image.open(w / f"{k}_{f}.png").resize(s, Image.LANCZOS)
         for f, s, p in (("back", (512, 288), (0, 0)), ("floor", (256, 224), (0, 288)), ("ceil", (256, 224), (256, 288)), ("left", (512, 256), (512, 0)), ("right", (512, 256), (512, 256))): A.paste(g(f, s).convert("RGB"), (o[0] + p[0], o[1] + p[1]))
+        q = np.asarray(g("left", (128, 64)).convert("RGB")) / 255.; e = min(1.5, max(.7, (.3 / (q ** 2).mean()) ** .5)) * (.8 if k == 'bar' else 1); box = (*o, o[0] + 1024, o[1] + 512); A.paste(A.crop(box).point(lambda v: min(255, int(v * e + .5))), box[:2])          # even exposure
         C.paste(g("disp", (1024, 320)), o); C.paste(g("mid", (1024, 192)), (o[0], o[1] + 320))
     A.save(out / "interiors.jpg", quality=84); C.save(out / "cutouts.webp", quality=80, alpha_quality=85); print([(p, (out / p).stat().st_size) for p in ("interiors.jpg", "cutouts.webp")]); sys.exit()
 import bpy
@@ -25,7 +26,8 @@ def mat(c, rough=.6, metal=0, em=0, tex=None):
         N, L = m.node_tree.nodes, m.node_tree.links; co = N.new("ShaderNodeTexCoord"); r = N.new("ShaderNodeValToRGB"); d = tuple(v * .55 for v in c)
         if tex == "wood": mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 9, 9); t = N.new("ShaderNodeTexNoise"); t.inputs["Scale"].default_value = 2.5; L.new(co.outputs["Object"], mp.inputs[0]); L.new(mp.outputs[0], t.inputs["Vector"]); f = t.outputs[0]
         else: t = N.new("ShaderNodeTexBrick"); t.inputs["Scale"].default_value = 1; t.inputs["Brick Width"].default_value = .24 if tex == "brick" else .6; t.inputs["Row Height"].default_value = .08 if tex == "brick" else .6; t.inputs["Mortar Size"].default_value = .008; t.inputs["Color1"].default_value = (*c, 1); t.inputs["Color2"].default_value = (*[v * .75 for v in c], 1); t.inputs["Mortar"].default_value = (*[v * .5 + .05 for v in c], 1); mp = N.new("ShaderNodeMapping"); L.new(co.outputs["Object"], mp.inputs[0]); L.new(mp.outputs[0], t.inputs["Vector"])
-        if tex == "brick": sp = N.new("ShaderNodeSeparateXYZ"); ad = N.new("ShaderNodeMath"); cb = N.new("ShaderNodeCombineXYZ"); L.new(co.outputs["Object"], sp.inputs[0]); L.new(sp.outputs[0], ad.inputs[0]); L.new(sp.outputs[1], ad.inputs[1]); L.new(ad.outputs[0], cb.inputs[0]); L.new(sp.outputs[2], cb.inputs[1]); L.new(cb.outputs[0], mp.inputs[0]); L.new(t.outputs["Color"], b.inputs["Base Color"]); f = None
+        if tex == "brick": sp = N.new("ShaderNodeSeparateXYZ"); ad = N.new("ShaderNodeMath"); cb = N.new("ShaderNodeCombineXYZ"); L.new(co.outputs["Object"], sp.inputs[0]); L.new(sp.outputs[0], ad.inputs[0]); L.new(sp.outputs[1], ad.inputs[1]); L.new(ad.outputs[0], cb.inputs[0]); L.new(sp.outputs[2], cb.inputs[1]); L.new(cb.outputs[0], mp.inputs[0])
+        if tex != "wood": L.new(t.outputs["Color"], b.inputs["Base Color"]); f = None
         if f: r.color_ramp.elements[0].color = (*d, 1); r.color_ramp.elements[1].color = (*c, 1); r.color_ramp.elements[0].position = .35; r.color_ramp.elements[1].position = .65; L.new(f, r.inputs[0]); L.new(r.outputs[0], b.inputs["Base Color"])
     MAT[k] = m; return m
 LAYER = "shell"; OBJ = []
@@ -46,7 +48,9 @@ class Mesh:                                                                     
 B = None
 box = lambda *a: B.box(*a); lathe = lambda *a, **k: B.lathe(*a, **k); hsv = lambda h, s, v: __import__("colorsys").hsv_to_rgb(h % 1, s, v)
 WOOD, DARK, PALE = (.36, .19, .09), (.10, .055, .035), (.62, .44, .27); BLK, WHT, STL = (.02, .02, .022), (.8, .79, .76), (.55, .56, .58)
-goods = lambda: mat(hsv(R.choice([0, .03, .08, .13, .3, .36, .55, .6, .75, .95]) + R.random() * .03, R.uniform(.25, .9), R.uniform(.25, .85)), .4)
+def goods():                                                                       # stock colours: mostly muted, some black / off-white, few bright accents
+    q = R.random(); h = R.choice([.02, .06, .09, .12, .3, .42, .56, .6, .64, .93]) + R.random() * .03
+    return mat(hsv(h, R.uniform(.12, .5), R.uniform(.08, .42)) if q < .68 else (R.choice([.03, .06, .55, .68]),) * 3 if q < .9 else hsv(h, R.uniform(.7, .9), R.uniform(.4, .75)), .45)
 def bottle(x, y, z, s=1): m = mat(R.choice([(.03, .1, .03), (.25, .1, .02), (.5, .5, .48), (.3, .02, .02), (.05, .12, .2), (.6, .42, .12)]), .12); lathe(x, y, z, [(.001, 0), (.036 * s, 0), (.036 * s, .17 * s), (.013 * s, .23 * s), (.013 * s, .29 * s), (.001, .29 * s)], m, 10)
 def shelf(x, y, w, d, h, rot, n, c, fill, back=True, z0=.1):                      # rot 0 faces -y, 1 faces +x (left wall), 2 faces -x (right wall)
     t = lambda a, b, dw, dd: (x + a, y + b, dw, dd) if rot == 0 else (x - b * (1 if rot == 1 else -1), y + a, dd, dw)
@@ -59,8 +63,8 @@ def shelf(x, y, w, d, h, rot, n, c, fill, back=True, z0=.1):                    
         if i == n: break
         gap = (h - z0) / n - .05; a = -w / 2 + .05
         while a < w / 2 - .07:
-            if fill == "box": g = goods(); bw = R.uniform(.06, .2); bh = min(gap, R.uniform(.12, .32)); k = R.randint(1, 4); [bx(a + bw / 2 + j * (bw + .005), -.06, z, bw, d * .6, bh, g) for j in range(k) if a + (j + 1) * bw < w / 2 - .03]; a += k * (bw + .005) + .015
-            elif fill == "book": g = goods(); bw = R.uniform(.02, .05); bx(a + bw / 2, 0, z, bw, .2, min(gap, R.uniform(.18, .29)), g); a += bw + .001
+            if fill == "box": g = goods(); bw = R.uniform(.06, .2); bh = min(gap, R.uniform(.12, .32)); k = R.randint(2, 6); [bx(a + bw / 2 + j * (bw + .005), -.06, z, bw, d * .6, bh, g) for j in range(k) if a + (j + 1) * bw < w / 2 - .03]; a += k * (bw + .005) + R.choice([.01, .02, .02, .12])
+            elif fill == "book": g = goods() if R.random() < .7 or "g" not in dir() else g; bw = R.uniform(.02, .05); bx(a + bw / 2, 0, z, bw, .2, min(gap, R.uniform(.18, .29)), g); a += bw + .001
             elif fill == "bottle": X, Y, _, _ = t(a + .05, -.02, 0, 0); bottle(X, Y, z, min(1.05, gap / .3)); a += .1
             elif fill == "fruit": g = mat(hsv(R.choice([.0, .06, .1, .14, .27, .33, .8]), .85, .6), .4); X, Y, _, _ = t(a + .16, -.02, 0, 0); [lathe(X + R.uniform(-.13, .13), Y + R.uniform(-.13, .13), z + R.uniform(0, .1), [(.001, 0), (.036, .015), (.04, .04), (.03, .07), (.001, .08)], g, 7) for _ in range(26)]; a += .36
             elif fill == "fold": g = goods(); [bx(a + .14, -.03, z + j * .035, .25, .3, .03, g) for j in range(R.randint(2, 6))]; a += .32
@@ -157,7 +161,7 @@ def go(k):
     elif k == 'gym': [box(x, .6, 0, 1.6, .7, .22, mat(BLK, .4)) for x in (-1.8, 1.6)]; [box(x - .7, .6, .2, .1, .7, 1.2, mat(STL, .3, .8)) for x in (-1.8, 1.6)]
     B.done()
     w = bpy.data.worlds.new("w"); S.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (.75, .85, 1, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .5     # daylight through the open front
-    r = S.render; r.engine = "CYCLES"; r.film_transparent = True; r.threads_mode = "FIXED"; r.threads = 2; r.use_persistent_data = True; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_mode = "RGBA"; S.cycles.samples = 28; S.cycles.use_denoising = True; S.cycles.max_bounces = 5; S.cycles.device = "CPU"; S.view_settings.view_transform = "Raw" if "Raw" in [i.identifier for i in S.view_settings.bl_rna.properties["view_transform"].enum_items] else S.view_settings.view_transform
+    r = S.render; r.engine = "CYCLES"; r.film_transparent = True; r.threads_mode = "FIXED"; r.threads = 2; r.use_persistent_data = True; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_mode = "RGBA"; S.cycles.samples = 14; S.cycles.use_denoising = True; S.cycles.max_bounces = 4; S.cycles.device = "CPU"; S.view_settings.view_transform = "Raw" if "Raw" in [i.identifier for i in S.view_settings.bl_rna.properties["view_transform"].enum_items] else S.view_settings.view_transform
     warm = k in ('restaurant', 'cafe', 'bar', 'clothing', 'gift'); [(lambda l, o: (setattr(l, "shape", "RECTANGLE"), setattr(l, "size", 4.), setattr(l, "size_y", 2.2), setattr(l, "energy", 60 if k == 'bar' else 130), setattr(l, "color", (1, .8, .6) if warm else (1, .96, .9)), setattr(o, "location", (0, yy, H - .15)), setattr(o, "visible_camera", False), S.collection.objects.link(o)))(l := bpy.data.lights.new("a", "AREA"), bpy.data.objects.new("a", l)) for yy in (1.6, 4.3, 6.8)]
     cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.clip_start = .01; co = bpy.data.objects.new("c", cam); S.collection.objects.link(co); S.camera = co
     V = {"back": ((0, D - 2.3, H / 2), (90, 0, 0), W, H, 512, "shell"), "left": ((0, D / 2, H / 2), (90, 0, 90), D, H, 512, "shell"), "right": ((0, D / 2, H / 2), (90, 0, -90), D, H, 512, "shell"), "floor": ((0, D / 2, .35), (0, 0, 0), W, D, 256, "shell"), "ceil": ((0, D / 2, 2.7), (180, 0, 0), W, D, 256, "shell"), "mid": ((0, 1.6, 1.2), (90, 0, 0), W, 2.4, 768, "mid"), "disp": ((0, -.6, 1.2), (90, 0, 0), W, 2.4, 1024, "disp")}

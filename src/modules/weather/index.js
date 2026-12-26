@@ -13,10 +13,10 @@ void kill(){ gl_Position=vec4(2.,2.,2.,1.); vA=0.; vQ=vec2(0.); vC=vec3(0.); }
 const FRAG = (body) => `precision highp float; in vec2 vQ; in float vA; in vec3 vC; layout(location=0) out highp vec4 o; void main(){ float a=vA; ${body} o=vec4(vC,a);\n#define gl_FragColor o\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#undef gl_FragColor\n}`;
 const RAIN = HEAD + /* glsl */`void main(){ vec3 r=mod(seed.xyz*uBox+uOff*(1.+0.*seed.w)-uCam,uBox)-uBox*.5, w=uCam+r; if(w.y<top(w.xz)||length(r)<.7){ kill(); return; }
  vec3 dir=normalize(uVel); float d=length(r),L=(.22+.3*seed.w)*(uBox.x>40.?2.2:1.),px=d*uPx,wd=max(.0022,px*.85); vec3 side=normalize(cross(dir,r)); vQ=position.xy; vec3 p=w+side*position.x*wd+dir*(position.y*.5*L);
- vA=uAmt*(.55+.45*seed.w)*min(1.,.0085/wd+.16)*smoothstep(.7,2.,d)*(1.-smoothstep(uBox.x*.36,uBox.x*.5,length(r.xz))); vC=uTint; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+ vA=uAmt*(.55+.45*seed.w)*min(1.,.0075/wd+.17)*smoothstep(.8,5.,d)*(1.-smoothstep(uBox.x*.36,uBox.x*.5,length(r.xz))); vC=uTint; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 const SNOW = HEAD + /* glsl */`void main(){ vec3 s=seed.xyz*uBox+uOff*(.75+.25*floor(seed.w*3.)); vec3 wob=vec3(sin(uTime*(.7+seed.x)+seed.w*40.),.25*sin(uTime*1.3+seed.y*30.),cos(uTime*(.6+seed.z)+seed.x*40.))*.35; vec3 r=mod(s+wob-uCam,uBox)-uBox*.5,w=uCam+r; if(w.y<top(w.xz)||length(r)<.5){ kill(); return; }
- float d=length(r),px=d*uPx,rad=(.004+.0075*seed.w*seed.w)*(uBox.x>40.?1.9:1.),wd=max(rad,px*.75); vQ=position.xy; vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); vec3 p=w+(X*position.x+Y*position.y)*wd;
- vA=uAmt*min(1.,rad*rad/(wd*wd)*1.15+.10)*smoothstep(.5,1.6,d)*(1.-smoothstep(uBox.x*.34,uBox.x*.5,length(r.xz))); vC=uTint; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+ float d=length(r),px=d*uPx,rad=(.006+.010*seed.w*seed.w)*(uBox.x>40.?1.9:1.),wd=max(rad,px*.75); vQ=position.xy; vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); vec3 p=w+(X*position.x+Y*position.y)*wd;
+ vA=uAmt*min(1.,rad*rad/(wd*wd)*1.15+.30)*smoothstep(.6,2.2,d)*(1.-smoothstep(uBox.x*.34,uBox.x*.5,length(r.xz))); vC=uTint; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 const SPLASH = HEAD + /* glsl */`float h1(float n){ return fract(sin(n)*43758.5453); } void main(){ float t=uTime*(2.6+seed.w)+seed.w*17.,k=floor(t),f=t-k; vec2 c=vec2(h1(seed.x*91.7+k*1.31),h1(seed.y*57.3+k*2.17)); c=mod(c*uBox.x-uCam.xz,uBox.x)-uBox.x*.5; vec2 g=uCam.xz+c; float y=top(g); if(y<-900.||y>uCam.y+3.){ kill(); return; }
  float d=length(vec3(c.x,y-uCam.y,c.y)),s=max(mix(.018,.075,f)*(.6+.8*seed.z),d*uPx*1.3); vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); vQ=position.xy; vec3 p=vec3(g.x,y+.012,g.y)+X*position.x*s+vec3(0.,(position.y*.5+.5)*s*1.1,0.);
  vA=uAmt*(1.-f)*(1.-f)*.6*(1.-smoothstep(uBox.x*.3,uBox.x*.5,length(c))); vC=uTint*1.25; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
@@ -39,7 +39,7 @@ export default async function create(ctx) {
     const o = new THREE.Mesh(g, m); o.name = name; o.frustumCulled = false; o.renderOrder = 50; o.visible = false; o.castShadow = o.receiveShadow = false; o.userData.noAO = true; scene.add(o); return { o, g, m, u: m.uniforms, count, speed: vel[1] };
   };
   const line = 'a*=smoothstep(1.,.2,abs(vQ.x))*smoothstep(1.,.35,abs(vQ.y));', dot = 'a*=smoothstep(1.,.25,length(vQ));', crown = 'float x=abs(vQ.x),y=vQ.y*.5+.5; a*=smoothstep(.22,.02,abs(y-.12-x*x*.75))*smoothstep(1.,.6,x)+smoothstep(.12,.0,length(vec2(x-.55,y-.72)))+.5*smoothstep(.1,.0,length(vec2(vQ.x-.1,y-.9)));';
-  const rain = [layer('rain', RAIN, line, 7000, [26, 20, 26], [0, -8.5, 0]), layer('rainFar', RAIN, line, 7000, [80, 46, 80], [0, -9.5, 0])], splash = layer('splash', SPLASH, crown, 2600, [34, 1, 34], [0, 0, 0]);
+  const rain = [layer('rain', RAIN, line, 12000, [26, 20, 26], [0, -8.5, 0]), layer('rainFar', RAIN, line, 12000, [80, 46, 80], [0, -9.5, 0])], splash = layer('splash', SPLASH, crown, 2600, [34, 1, 34], [0, 0, 0]);
   const snow = [layer('snow', SNOW, dot, 7000, [20, 16, 20], [0, -1.15, 0]), layer('snowFar', SNOW, dot, 9000, [76, 44, 76], [0, -1.4, 0])];
 
   // ---- lightning bolt: one reusable ribbon ----
@@ -53,7 +53,7 @@ export default async function create(ctx) {
     const h = yTop - yBot; path([x + (R() - 0.5) * h * 0.5, yTop, z + (R() - 0.5) * h * 0.5], [x, yBot, z], h * 0.42, 6, wd); bGeo.setDrawRange(0, n * 6); bGeo.attributes.position.needsUpdate = true; bolt.visible = true; boltT = 0;
     const ev = { x, y: yBot, z, distance: Math.hypot(dist, yBot - c.y), strength: clamp(1.3 - dist / 9000, 0.2, 1) }; ctx.services.get('sky')?.flash(x, z, 0.6 + ev.strength); ctx.events.emit('lightning', ev); pending.push({ t: ev.distance / 343, ev });
   }
-  const rate = () => ({ low: 0.35, medium: 0.7, high: 1, ultra: 1.4 })[ctx.quality.name] || 1, wrap = (a, b) => ((a % b) + b) % b;
+  const rate = () => ({ low: 0.65, medium: 0.8, high: 1, ultra: 1.4 })[ctx.quality.name] || 1, wrap = (a, b) => ((a % b) + b) % b;
   return {
     strike,
     update(dt) {

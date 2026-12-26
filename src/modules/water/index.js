@@ -41,7 +41,7 @@ export default async function create(ctx) {
   ctx.services.provide('water', service);
   if (ctx.params.has('wtest')) (await import('./debug.js')).default(ctx, D);
   const inst = { busy: true, reflect: new Reflection(ctx, D, U, lake), service, lake, inland, mats, update(dt) {
-    inst.busy = !W.ready; const cam = camera; U.uCam.value.copy(cam.position); U.uTime.value = (U.uTime.value + dt) % 7200; W.update(dt, ctx, cam.position); U.uWvAni.value = W.aniso || 1;
+    const cam = camera; inland.update(cam.position); inst.busy = !W.ready || inland.busy; U.uCam.value.copy(cam.position); U.uTime.value = (U.uTime.value + dt) % 7200; W.update(dt, ctx, cam.position); U.uWvAni.value = W.aniso || 1;
     U.uSunDir.value.copy(ctx.services.get('sky')?.sunLight ? inst.key(ctx.services.get('sky').sunLight) : env.sunDir); const e = scene.environment;
     if (e?.isCubeTexture || e?.isPMREMTexture) { U.uEnv.value = e; U.uEnvI.value.set(scene.environmentIntensity, Math.max(0, (e.mipmaps?.length || 1) - 1)); }
     const mo = env.date.getMonth(); U.uSeason.value = mo > 8 || mo < 3 ? 1 : 0; U.uIce.value = mo > 10 || mo < 3 ? smoothstep(.45, .8, env.snow) : 0;

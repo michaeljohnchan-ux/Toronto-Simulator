@@ -8,11 +8,11 @@ float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)
 float lum(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
 `;
 export const AO = DEPTH + /* glsl */`uniform vec4 uA; // radius m, strength, frame, px per metre at 1 m
-void main(){ ivec2 ip=ivec2(gl_FragCoord.xy)*2; vec2 uv=(vec2(ip)+.5)/uRes; float w=dAt(ip); if(w>320.){ o=vec4(1.,w,0.,1.); return; } vec3 P=vpos(uv,w);
+void main(){ ivec2 g=ivec2(gl_FragCoord.xy),ip=g*2; vec2 uv=(vec2(ip)+.5)/uRes; float w=dAt(ip); if(w>320.){ o=vec4(1.,w,0.,1.); return; } vec3 P=vpos(uv,w);
   // normal from the nearer neighbour on each axis
   float l=dAt(ip-ivec2(1,0)),r=dAt(ip+ivec2(1,0)),b=dAt(ip-ivec2(0,1)),t=dAt(ip+ivec2(0,1)); vec2 e=1./uRes;
   vec3 dx=abs(l-w)<abs(r-w)?P-vpos(uv-vec2(e.x,0.),l):vpos(uv+vec2(e.x,0.),r)-P,dy=abs(b-w)<abs(t-w)?P-vpos(uv-vec2(0.,e.y),b):vpos(uv+vec2(0.,e.y),t)-P; vec3 N=normalize(cross(dx,dy)),V=normalize(-P);
-  float R=uA.x*(1.+w*.012),px=clamp(R*uA.w/w,3.,uRes.y*.09),n1=ign(gl_FragCoord.xy+uA.z*5.588238),n2=ign(gl_FragCoord.yx+uA.z*3.17+7.),vis=0.;
+  float R=uA.x*(1.+w*.012),px=clamp(R*uA.w/w,3.,uRes.y*.09),n1=fract((float(((g.x+g.y)&3)*4+(g.x&3))+.5)/16.+uA.z*.61803399),n2=fract((float((g.y-g.x)&3)+.5)*.25+uA.z*.38196601),vis=0.; // 4x4 pattern: the 4x4 blur cancels it exactly
   for(int s=0;s<SLICES;s++){ float ph=(float(s)+n1)*3.14159265/float(SLICES); vec2 om=vec2(cos(ph),sin(ph)); vec3 D=vec3(om,0.),oD=D-dot(D,V)*V,A=cross(D,V); vec3 pN=N-A*dot(N,A)/max(dot(A,A),1e-5); float pl=length(pN),cn=clamp(dot(pN,V)/max(pl,1e-4),0.,1.),n=sign(dot(oD,pN))*acos(cn); vec2 h=vec2(-1.);
     for(int k=0;k<2;k++) for(int i=0;i<STEPS;i++){ float q=(float(i)+n2)/float(STEPS); q=q*q*px+1.3; ivec2 c=ip+ivec2((k==0?om:-om)*q); if(c.x<0||c.y<0||c.x>=int(uRes.x)||c.y>=int(uRes.y)) break; vec3 S=vpos((vec2(c)+.5)/uRes,dAt(c))-P; float d=length(S),f=clamp(1.-(d/R)*(d/R),0.,1.); h[k]=max(h[k],mix(-1.,dot(S,V)/max(d,1e-4),f)); }
     float h1=n+max(-acos(clamp(h.y,-1.,1.))-n,-1.5707963),h0=n+min(acos(clamp(h.x,-1.,1.))-n,1.5707963),sn=sin(n); vis+=pl*.25*((cn+2.*h0*sn-cos(2.*h0-n))+(cn+2.*h1*sn-cos(2.*h1-n))); }

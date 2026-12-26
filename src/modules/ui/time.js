@@ -2,7 +2,7 @@
 import { h, ico, clock, MONTHS, choice } from './dom.js';
 import { WEATHER } from './icons.js';
 import { clamp } from '../../core/util.js';
-const W = 640, H = 196, L = 14, R = 14, Y0 = 134, UP = 1.42, DN = .9, X = (t) => L + t / 24 * (W - L - R), Y = (deg) => Y0 - (deg > 0 ? deg * UP : deg * DN);
+const W = 640, H = 196, L = 14, R = 14, Y0 = 134, UP = 1.42, DN = .5, X = (t) => L + t / 24 * (W - L - R), Y = (deg) => Y0 - (deg > 0 ? deg * UP : deg * DN);
 const SPEED = [{ id: 0, label: 'Stopped' }, { id: 1, label: 'Real time' }, { id: 60, label: '1 min a second' }, { id: 900, label: '15 min a second' }];
 export const altAt = (env, t) => Math.asin(clamp(env.sunAt(t)[1], -1, 1)) * 57.29578;
 /** hours when the sun crosses `deg` going up / down (null in none) */
@@ -11,7 +11,7 @@ export function crossings(env, deg = -0.833) { let up = null, down = null, p = a
 export class TimePanel {
   constructor(U) {
     this.U = U; const e = this.env = U.ctx.env; this.svg = h('div', { html: `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="ts-day" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f9ecb" stop-opacity=".55"/><stop offset="1" stop-color="#f0a868" stop-opacity=".5"/></linearGradient><clipPath id="ts-up"><rect x="0" y="-20" width="${W}" height="${Y0 + 20}"/></clipPath></defs><path class="fill" clip-path="url(#ts-up)" fill="url(#ts-day)"/><path class="arc" fill="none" stroke="currentColor" stroke-width="2"/><path d="M${L} ${Y0}H${W - R}" stroke="currentColor" stroke-width="2"/><g class="hrs"></g><text class="rise"/><text class="set"/><circle class="sun" r="11"/><text class="now"/></svg>` });
-    const s = this.svg.firstChild; this.q = (c) => s.querySelector('.' + c); s.querySelector('.hrs').innerHTML = [0, 6, 12, 18, 24].map(t => `<path d="M${X(t)} ${H - 22}v5" stroke="currentColor"/><text x="${clamp(X(t), 26, W - 26)}" y="${H - 4}">${t === 12 ? 'noon' : t % 24 ? clock(t).replace(':00', '') : 'midnight'}</text>`).join('');
+    const s = this.svg.firstChild; this.q = (c) => s.querySelector('.' + c); s.querySelector('.hrs').innerHTML = [0, 6, 12, 18, 24].map(t => `<path d="M${X(t)} ${H - 22}v5" stroke="currentColor"/><text x="${X(t)}" y="${H - 7}" style="text-anchor:${t ? t > 23 ? 'end' : 'middle' : 'start'}">${t === 12 ? 'noon' : t % 24 ? clock(t).replace(':00', '') : 'midnight'}</text>`).join('');
     this.dial = h('div.ts-dial', { role: 'slider', tabindex: '0', 'aria-label': 'Time of day', 'aria-valuemin': '0', 'aria-valuemax': '24' }, this.svg.firstChild);
     const at = (ev) => { const r = this.dial.getBoundingClientRect(), t = ((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * 24; this.set(clamp(t, 0, 23.999)); };
     this.dial.addEventListener('pointerdown', ev => { this.dial.setPointerCapture(ev.pointerId); this.drag = true; at(ev); }); this.dial.addEventListener('pointermove', ev => this.drag && at(ev)); for (const n of ['pointerup', 'pointercancel']) this.dial.addEventListener(n, () => this.drag = false);

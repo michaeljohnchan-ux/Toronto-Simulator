@@ -14,21 +14,34 @@ class TileWater {     // point lookup in one tile
 const geo = (pos, fl, kind, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aFlow', new THREE.BufferAttribute(fl, 4)); g.setAttribute('aKind', new THREE.BufferAttribute(kind, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); return g; };
 const flowArr = (p, n) => { const f = new Float32Array(n * 4); for (let i = 0; i < n; i++) { f[i * 4] = p.fx[i] / 127 * 2; f[i * 4 + 1] = p.fz[i] / 127 * 2; f[i * 4 + 2] = p.foam[i] / 255; f[i * 4 + 3] = p.sd[i] / 8; } return f; };
 
+/** Own streamer: most city tiles hold no water, and empty requests through ctx.tiles would starve the other modules. */
+class Stream {
+  constructor(bit, radius, load, unload) { Object.assign(this, { bit, radius, load, unload }); this.t = new Map(); this.active = 0; this.wait = 0; }
+  update(D, x, z) {
+    if (!this.all) this.all = Object.keys(D.index.tiles).filter(k => D.index.tiles[k] & this.bit).map(k => k.split('_').map(Number)); const todo = [];
+    for (const [tx, tz] of this.all) { const dx = Math.max(tx * TILE - x, 0, x - (tx + 1) * TILE), dz = Math.max(tz * TILE - z, 0, z - (tz + 1) * TILE), d = Math.hypot(dx, dz), k = tx + '_' + tz, e = this.t.get(k); if (d <= this.radius && !e) todo.push([d, tx, tz, k]); else if (e && d > this.radius * 1.15 + 64) { e.dead = true; if (e.h) this.unload(e.h); this.t.delete(k); } }
+    todo.sort((a, b) => a[0] - b[0]); this.wait = todo.length; for (const [, tx, tz, k] of todo) { if (this.active >= 8) break; const e = { h: null }; this.t.set(k, e); this.active++; this.wait--; Promise.resolve(this.load(tx, tz)).catch(x => { console.error('water tile', k, x); return null; }).then(h => { this.active--; if (e.dead) { if (h) this.unload(h); } else e.h = h; }); }
+  }
+  get busy() { return this.active + this.wait > 0; }
+}
+
 export class Inland {
   constructor(ctx, D, mat, matFar) {
     this.ctx = ctx; this.D = D; this.mat = mat; this.group = new THREE.Group(); this.group.name = 'inland-water'; ctx.scene.add(this.group); this.levelsNear = [];
     const mesh = (g, m, x, z) => { const o = new THREE.Mesh(g, m); o.renderOrder = 899; o.position.set(x, 0, z); o.userData.noAO = true; o.castShadow = o.receiveShadow = false; o.name = 'inland-water'; o.onBeforeRender = (r, s, c, gg, mt) => { mt.uniforms.uTile.value.copy(o.position); mt.uniformsNeedUpdate = true; }; o.updateMatrixWorld(); this.group.add(o); return o; };
     ctx.loadPack('data/water/far.bin').then(p => { if (!p) return; const n = p.x.length, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = p.x[i] / 4; pos[i * 3 + 1] = p.y[i] / 50; pos[i * 3 + 2] = p.z[i] / 4; } this.far = mesh(geo(pos, flowArr(p, n), Float32Array.from(p.kind), p.idx), matFar, 0, 0); });
-    ctx.tiles.layer({ name: 'water', lods: [{ radius: ctx.quality.name === 'low' ? 900 : 1700, load: async (tx, tz, signal) => {
+    this.near = new Stream(6, ctx.quality.name === 'low' ? 900 : 1700, async (tx, tz, signal) => {
       if (!D.has(tx, tz, 6)) return null; const p = await this.pack(tx, tz, signal); if (!p) return null; await ctx.terrain.load(tx, tz); const x0 = tx * TILE, z0 = tz * TILE, h = { tx, tz, meshes: [] };
       if (p.idx) { const n = p.x.length, pos = new Float32Array(n * 3), X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n); for (let i = 0; i < n; i++) { pos[i * 3] = X[i] = p.x[i] / 50; pos[i * 3 + 1] = Y[i] = p.y[i] / 200 + p.meta.ybase; pos[i * 3 + 2] = Z[i] = p.z[i] / 50; }
         const fl = flowArr(p, n); let idx = p.idx, drop = null; for (let t = 0; t < idx.length; t += 3) if (p.kind[idx[t]] > 1 && ctx.exclusions.has('water', x0 + X[idx[t]], z0 + Z[idx[t]])) { drop ||= Uint8Array.from({ length: idx.length / 3 }, () => 0); drop[t / 3] = 1; } if (drop) idx = idx.filter((_, i) => !drop[(i / 3) | 0]);
         h.meshes.push(mesh(geo(pos, fl, Float32Array.from(p.kind), idx), mat, x0, z0)); D.inland.set(tx + '_' + tz, new TileWater(p, X, Y, Z, p.sd, Int8Array.from({ length: n * 4 }, (_, i) => i % 4 === 0 ? p.fx[i >> 2] : i % 4 === 1 ? p.fz[i >> 2] : 0), p.kind, p.idx)); }
       if (p.meta.creeks) { const g = this.creeks(p, x0, z0); if (g) h.meshes.push(mesh(g, mat, x0, z0)); }
       if (p.idx) D.setMeshLoaded(tx, tz, true); return h;
-    } }], unload: (h) => { D.setMeshLoaded(h.tx, h.tz, false); D.inland.delete(h.tx + '_' + h.tz); for (const m of h.meshes) { this.group.remove(m); m.geometry.dispose(); } } });
-    ctx.tiles.layer({ name: 'water-shore', priority: -300, lods: [{ radius: ctx.quality.name === 'low' ? 2600 : 4200, load: async (tx, tz, signal) => { if (!D.has(tx, tz, 1)) return null; const p = await this.pack(tx, tz, signal); return p?.sdf && D.setFine(tx, tz, p.sdf.slice()) ? { tx, tz } : null; } }], unload: (h) => D.dropFine(h.tx, h.tz) });
+    }, (h) => { D.setMeshLoaded(h.tx, h.tz, false); D.inland.delete(h.tx + '_' + h.tz); for (const m of h.meshes) { this.group.remove(m); m.geometry.dispose(); } });
+    this.shore = new Stream(1, ctx.quality.name === 'low' ? 2600 : 4200, async (tx, tz, signal) => { if (!D.has(tx, tz, 1)) return null; const p = await this.pack(tx, tz, signal); return p?.sdf && D.setFine(tx, tz, p.sdf.slice()) ? { tx, tz } : null; }, (h) => D.dropFine(h.tx, h.tz)); this.tick = 0;
   }
+  update(p) { if (this.tick++ % 6 && !this.busy) return; this.shore.update(this.D, p.x, p.z); this.near.update(this.D, p.x, p.z); }
+  get busy() { return this.shore.busy || this.near.busy; }
   pack(tx, tz, signal) { return this.ctx.loadPack(`data/water/t_${tx}_${tz}.bin`, signal); }
   /** ribbons along creek centrelines, resting on whatever terrain is loaded */
   creeks(p, x0, z0) {

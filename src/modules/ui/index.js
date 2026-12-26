@@ -40,6 +40,7 @@ class UI {
   // --- panels -----------------------------------------------------------------------------------------------------
   toggle(name, o) { this.name === name ? this.closePanel() : this.openPanel(name, o); }
   openPanel(name, o = {}) {
+    if (name === 'travel' && this.compact) name = 'menu';
     const P = this.panels.get(name); if (!P) return false; if (this.hidden) this.setHidden(false); const prev = this.name; if (prev && prev !== name) this.shut(prev); if (!prev) this.focusBack = document.activeElement; this.name = name; try { document.pointerLockElement && document.exitPointerLock(); } catch { }
     P.el && show(P.el, true); FULL.has(name) ? this.root.dataset.full = '' : delete this.root.dataset.full; P.open?.(o); if (MODAL.has(name) && !P.el?.contains(document.activeElement)) P.el?.querySelector('h2')?.focus({ preventScroll: true }); this.hud.setPanel(name); this.wake(7); this.ctx.events.emit('ui:panel', { name }); return true;
   }

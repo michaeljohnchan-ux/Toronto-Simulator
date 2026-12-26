@@ -251,6 +251,8 @@ def main():
                     else: print("  ?? open loop", R["id"]); closed = False
                 g.stage = sg_
             last = des; P, Y, Gd, F, W = g.line(des); P0 = P
+            if closed and (gap := float(np.hypot(*(P[0] - P[-1])))) > 1:        # the map gap (e.g. the Spadina Stn tram tunnel) fell on the loop seam: bridge it
+                print("  seam", R["id"], round(gap)); P, Y, Gd, F, W = (np.concatenate([q, q[:1]]) for q in (P, Y, Gd, F, W)); P0 = P
             P, (Y, Gd, F, W), s = resample(P, [Y, Gd, F.astype(float), W]); F = np.round(F).astype(np.uint8)
             if g.kind == "road": P = offset(P, W); s = arclen(P)
             # -------- stops on the path

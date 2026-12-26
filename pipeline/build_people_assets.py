@@ -314,13 +314,20 @@ def cluster(P, F, target):
     return best
 COVER = {}
 def finish(it, near=None):
-    V = refbody(it.sex); P = pos(it, V); b = BUDGET[it.kind]; lods = [simplify(P, it.N, it.uv, it.F, b[0], slot=it.slot)] if b[0] else [it.F]
+    V = refbody(it.sex); P = pos(it, V); bad = np.abs(it.w).max(1) > 3
+    if bad.any() and not bad.all():          # wildly extrapolated bindings: borrow the binding of the nearest sane vertex, keep the position
+        from scipy.spatial import cKDTree
+        j = np.flatnonzero(~bad)[cKDTree(P[~bad]).query(P[bad])[1]]; it.refs[bad] = it.refs[j]; it.w[bad] = it.w[j]; it.off[bad] = (P[bad] - (V[it.refs[bad]] * it.w[bad][..., None]).sum(1)) / std_scale(V); print(it.name, "rebound", bad.sum(), "residual", np.abs(pos(it, V) - P).max())
+    b = BUDGET[it.kind]; lods = [simplify(P, it.N, it.uv, it.F, b[0], slot=it.slot)] if b[0] else [it.F]
     for t in b[1:]: lods.append(simplify(P, it.N, it.uv, lods[-1], t, .2) if t else np.zeros((0, 3), np.int64))
     used = np.unique(np.concatenate([l.ravel() for l in lods])); mp = np.full(len(P), -1); mp[used] = np.arange(len(used))
     bf = body_faces(); occ = Ray(np.concatenate([V, P]), np.concatenate([bf, it.F + NV])); N = it.N[used]
     r = occlusion(occ, P[used] + (N * .002 if it.kind != "hair" else N * .004), N, 48, .6); it.ao = np.clip(np.minimum(r / .35, 1).mean(1) * 1.15, .12, 1)
     if it.kind in ("top", "bottom", "dress", "shoes", "head"):          # skin hidden by this garment
-        bn = normals(V, bf); rr = occlusion(Ray(P, it.F), V[:NBODY], bn[:NBODY], 40, .6, .45); COVER[it.name] = (rr < (.12 if it.kind != "head" else .06)).mean(1) > .93
+        bn = normals(V, bf); rr = occlusion(Ray(P, it.F), V[:NBODY], bn[:NBODY], 40, .6, .45); c = (rr < (.12 if it.kind != "head" else .06)).mean(1) > .85; ri = occlusion(Ray(P, it.F), V[:NBODY], -bn[:NBODY], 12, .6, .2); c |= (ri < .025).mean(1) > .6      # cloth just outside, or just inside a tight fit
+        e = np.concatenate([bf[:, [0, 1]], bf[:, [1, 2]], bf[:, [2, 0]]]); e = e[(e < NBODY).all(1)]
+        for _ in range(6): num = np.bincount(e[:, 0], c[e[:, 1]], NBODY) + np.bincount(e[:, 1], c[e[:, 0]], NBODY); den = np.bincount(e.ravel(), minlength=NBODY); c = c | (num > .62 * np.maximum(den, 1))
+        COVER[it.name] = c
     w = np.einsum("ik,ikb->ib", it.w[used], W26[it.refs[used]]); w = np.maximum(w, 0); top = np.argsort(-w, 1)[:, :4]; tw = np.take_along_axis(w, top, 1); it.bi, it.bw = top, tw / tw.sum(1, keepdims=True)
     for k in ("refs", "w", "off", "uv", "slot", "N"): setattr(it, k, getattr(it, k)[used])
     it.lods = [mp[l] for l in lods]; it.P = P[used]; return it
@@ -408,6 +415,7 @@ def skin_uv(uv, Fuv):
     """remap MakeHuman uvs (v up) of a triangle list to the tile; returns per-corner uv (y down 0..1) and region"""
     p = np.stack([uv[:, 0] * 2048, (1 - uv[:, 1]) * 2048], 1); t = p[Fuv]; lo, hi = t.min(1), t.max(1); reg = np.full(len(Fuv), 3)
     for k in (2, 1, 0): s = SK[k][0]; reg[(lo[:, 0] >= s[0] - 1) & (lo[:, 1] >= s[1] - 1) & (hi[:, 0] <= s[2] + 1) & (hi[:, 1] <= s[3] + 1)] = k
+    t[reg == 3, :, 0] = np.where(t[reg == 3, :, 0] > 1298, 2596 - t[reg == 3, :, 0], t[reg == 3, :, 0])         # the far arm reaches under the head islands: mirror it onto plain skin
     out = np.zeros(t.shape)
     for k in range(4): s, d = SK[k]; m = reg == k; out[m] = ((t[m] - [s[0], s[1]]) / [s[2] - s[0], s[3] - s[1]] * [d[2] - d[0] - 2, d[3] - d[1] - 2] + [d[0] + 1, d[1] + 1]) / 512
     return out, reg
@@ -423,8 +431,9 @@ def skin_tile(row, V):
     if beard > 0:
         m = joint(V, "jaw____tail") if "jaw____tail" in _J else eye - [0, .1, 0]; y, z, x = g3[..., 1], g3[..., 2], np.abs(g3[..., 0]); mouth = V[MOUTH].mean(0); d = np.hypot((g3[..., 0]) / .030, (y - mouth[1]) / .011); below = np.clip((mouth[1] + .020 - y - .55 * np.clip(x - .03, 0, 1)) / .012, 0, 1)      # below the nose, off the cheeks
         side = np.clip((x - .052) / .008, 0, 1) * np.clip((eye[1] - .035 - y) / .02, 0, 1); a = np.maximum(below * np.clip((d - .85) / .35, 0, 1), side) * np.clip((y - (mouth[1] - .085)) / .02, 0, 1) * cov; n = np.random.default_rng(seed).random(a.shape); n = nd.gaussian_filter1d(n, 2.2, 1); n = np.clip((n - n.mean()) / n.std() * .25 + .62, 0, 1); a = nd.gaussian_filter(a, 4) * np.clip(beard, 0, 1) * (n if beard < 1 else .55 + .45 * n) * .9; face[:] = face * (1 - a[..., None]) + hc * 1.3 * a[..., None]
-    im = Image.fromarray((l2s(np.clip(s, 0, 1)) * 255).astype(np.uint8)); T = Image.new("RGB", (512, 512))
+    im = Image.fromarray((l2s(np.clip(s, 0, 1)) * 255).astype(np.uint8)); T = Image.new("RGB", (512, 512), im.getpixel((900, 500)))
     for r, d in SK[:4]: T.paste(im.crop(r).resize((d[2] - d[0], d[3] - d[1]), Image.LANCZOS), d[:2])
+    T.paste(im.getpixel((900, 500)), (498, 250, 512, 307))
     e = np.asarray(Image.open(A / "textures" / f"eyes_{eyes}.png").convert("RGB").resize((82, 82), Image.LANCZOS), np.float32) / 255
     if "brown" in eyes: g0 = e.mean(-1, keepdims=True); e = (g0 * .45 + e * .55) * [1.05, 1, .9]
     d = SK[4][1]; T.paste(Image.fromarray((np.clip(e * .93, 0, 1) * 255).astype(np.uint8)), d[:2]); return T

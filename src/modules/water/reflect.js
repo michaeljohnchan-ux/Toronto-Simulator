@@ -18,9 +18,9 @@ export class Reflection {
   }
   pickPlane() { const c = this.ctx.camera, e = c.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l; if (this.D.lakeSDF(c.position.x, c.position.z) > -400) { this.plane = 0; return; } for (const d of [4, 12, 25, 50, 90]) { const w = this.D.inlandAt(c.position.x + fx * d, c.position.z + fz * d); if (w && w.kind !== 2 && Math.hypot(w.fx, w.fz) < .35) { this.plane = w.y; return; } } this.plane = 0; }
   update(dt) {
-    const { ctx, U, cam } = this, R = ctx.renderer, main = ctx.camera, q = ctx.quality.reflections, P = U.uReflP.value; this.age += dt; this.f++;
-    const h = main.position.y - this.plane; if (!q || h > 1400 || h < .02 || (!this.lake.n && this.plane === 0)) { P.y = 0; if (this.age > 1) { this.age = 0; this.pickPlane(); } return; }
-    if (this.age > 1 || !this.rt) { this.age = 0; this.pickPlane(); this.tag(); }
+    const { ctx, U, cam } = this, R = ctx.renderer, main = ctx.camera, q = ctx.quality.reflections, P = U.uReflP.value; const now = performance.now(); this.age = (now - (this.last ?? -1e6)) / 1000; this.f++;
+    const h = main.position.y - this.plane; if (!q || h > 1400 || h < .02 || (!this.lake.n && this.plane === 0)) { P.y = 0; if (this.age > 1) { this.last = now; this.pickPlane(); } return; }
+    if (this.age > 1 || !this.rt) { this.last = now; this.pickPlane(); this.tag(); }
     if (q < 2 && this.rt && this.f & 1 && P.y > 0) return;
     R.getDrawingBufferSize(this.sz); const k = q > 1 ? .75 : .5, w = Math.max(16, Math.round(this.sz.x * k)), ht = Math.max(16, Math.round(this.sz.y * k));
     if (!this.rt || this.rt.width !== w || this.rt.height !== ht) { this.rt?.depthTexture.dispose(); this.rt?.dispose(); this.rt = new THREE.WebGLRenderTarget(w, ht, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthTexture: new THREE.DepthTexture(w, ht, THREE.FloatType) }); this.rt.texture.name = 'waterMirror'; }

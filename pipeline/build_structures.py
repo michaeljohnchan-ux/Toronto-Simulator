@@ -18,6 +18,7 @@ KIND = dict(road=0, gardiner=1, motorway=2, rail=3, foot=4, track=5, subway=6, t
 THICK = {0: 1.35, 1: 1.85, 2: 1.6, 3: 1.7, 4: .45, 5: 0, 6: 0, 7: 1.2, 8: .6, 9: 0, 10: .7, 11: .6, 12: 1.2, 13: 1.0, 14: .6, 15: .6, 16: .9, 17: .8, 18: .7, 19: .6, 20: .9, 21: .9}
 SPACING = {0: 24, 1: 21.5, 2: 28, 3: 14, 4: 26, 7: 22, 8: 30, 12: 24}
 E_SHARED, E_FREE, E_GRADE = 0, 1, 2
+UNION = ([100, 180, 260, 380, 500, 560, 620, 700, 780, 860, 900, 1100, 1460], [6.9, 7.2, 7.55, 7.9, 8.1, 8.2, 8.05, 7.8, 7.5, 7.3, 7.25, 7.1, 7.2])
 t0 = time.time(); tick = lambda *a: print(*a, f"[{time.time() - t0:.0f}s]", flush=True)
 
 
@@ -63,6 +64,9 @@ def main():
         if xz[:, 0].min() < -21500 or cls in ("funicular", "monorail"): continue
         ind = r["id"] in carve["indoor"]
         if not israil and cls not in MOTOR | FOOT | {"service"}: continue
+        yy = r["y"].astype(float)
+        if israil and cls == "standard_gauge":     # Union Station: the DTM is guesswork under the train shed, the track grade is not
+            u = (xz[:, 0] > 100) & (xz[:, 0] < 1460) & (np.abs(xz[:, 1] - (-60 - (xz[:, 0] - 100) * .335)) < 110) & ~tu; f = np.interp(xz[:, 0], *UNION); q = u & (np.abs(yy - f) > .35); yy[q] = f[q]; e |= q & (yy - r["ground"] > .4)
         over = np.zeros(len(xz), bool)          # sits on top of an underpass that is not tagged as a bridge
         h = Ht.query(shapely.LineString(xz), predicate="intersects")
         if len(h) and not tu.all() and cls != "steps":
@@ -85,7 +89,7 @@ def main():
             else: k0 = 1 if cls == "motorway" and z_gardiner(mid) else 2 if cls == "motorway" else 0
             nm = style(r, k0, mid); kk = KIND[nm] if nm else k0; w = r["width"]
             if cls == "motorway": w = r["lanes"] * 3.6 + (3.0 if r["sub"] != "link" else 3.4)
-            runs.append(dict(kind=kk, base=k0, xz=c, y=r["y"][a:b + 1].astype(float), g=r["ground"][a:b + 1].astype(float), el=ee, w=2.9 if israil else w, lanes=r["lanes"], ow=r["oneway"], id=r["id"], name=r["name"], cls=cls, sub=r["sub"], grp=1 if israil and cls != "tram" else 0, lev=int(r["level"][a:b + 1].max())))
+            runs.append(dict(kind=kk, base=k0, xz=c, y=yy[a:b + 1], g=r["ground"][a:b + 1].astype(float), el=ee, w=2.9 if israil else w, lanes=r["lanes"], ow=r["oneway"], id=r["id"], name=r["name"], cls=cls, sub=r["sub"], grp=1 if israil and cls != "tram" else 0, lev=int(r["level"][a:b + 1].max())))
     tick("runs", len(runs))
     n = np.array([len(r["xz"]) for r in runs]); I = np.r_[0, np.cumsum(n)]; P = np.concatenate([r["xz"] for r in runs]); Y = np.concatenate([r["y"] for r in runs]); E = np.concatenate([r["el"] for r in runs]); O = np.repeat(np.arange(len(runs)), n)
     kind = np.array([r["kind"] for r in runs]); base = np.array([r["base"] for r in runs]); W = np.array([r["w"] for r in runs])[O]; grp = np.array([r["grp"] for r in runs])

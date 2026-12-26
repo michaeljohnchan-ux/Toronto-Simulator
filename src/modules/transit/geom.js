@@ -36,8 +36,9 @@ export class VB {
   _cw(k, dir) { const p = this.p, a = this.i[k] * 3, b = this.i[k + 1] * 3, c = this.i[k + 2] * 3; return ((p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a])) * dir < 0; }
   wheel(x, y, z, r, w, s, hub, seg = 16) {
     for (let i = 0; i < seg; i++) { const a = i / seg * 6.2832, b = (i + 1) / seg * 6.2832, A = [Math.cos(a), Math.sin(a)], B = [Math.cos(b), Math.sin(b)];
-      this.quad([x + w / 2, y + A[1] * r, z + A[0] * r], [x - w / 2, y + A[1] * r, z + A[0] * r], [x - w / 2, y + B[1] * r, z + B[0] * r], [x + w / 2, y + B[1] * r, z + B[0] * r], s, [[0, A[1], A[0]], [0, A[1], A[0]], [0, B[1], B[0]], [0, B[1], B[0]]]);
-      for (const e of [1, -1]) { const q = [x + e * w / 2, y, z], g = [x + e * w / 2, y + A[1] * r, z + A[0] * r], h = [x + e * w / 2, y + B[1] * r, z + B[0] * r], o = [x + e * w / 2, y, z]; const st = hub || s; e > 0 ? this.quad(q, h, g, o, st, [[1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0]]) : this.quad(q, g, h, o, st, [[-1, 0, 0], [-1, 0, 0], [-1, 0, 0], [-1, 0, 0]]); } }
+      this.quad([x - w / 2, y + A[1] * r, z + A[0] * r], [x + w / 2, y + A[1] * r, z + A[0] * r], [x + w / 2, y + B[1] * r, z + B[0] * r], [x - w / 2, y + B[1] * r, z + B[0] * r], s, [[0, A[1], A[0]], [0, A[1], A[0]], [0, B[1], B[0]], [0, B[1], B[0]]]);
+      for (const e of [1, -1]) { const X = x + e * w / 2, P = (T, k) => [X, y + T[1] * r * k, z + T[0] * r * k], N = [e, 0, 0], n = [N, N, N, N], face = (k0, k1, st) => e < 0 ? this.quad(P(A, k0), P(B, k0), P(B, k1), P(A, k1), st, n) : this.quad(P(B, k0), P(A, k0), P(A, k1), P(B, k1), st, n);
+        face(1, hub ? 0.6 : 0, s); if (hub) face(0.6, 0, hub); } }
     return this;
   }
   build() { const g = new THREE.BufferGeometry(); if (!this.i.length) this.quad([0, 0, 0], [0.001, 0, 0], [0.001, 0.001, 0], [0, 0.001, 0], S(0)); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.m, 4)); g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); return g; }

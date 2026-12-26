@@ -13,7 +13,7 @@ export class Wakes {
         float a=exp(-e*e)*sin(ph)*amp*res; vec2 sl=a*vec2(sign(q.x)*.81,-.58); float tr=step(y,arm)*cos(s*k)*.10*amp*exp(-s/90.)*res; sl.y+=tr; vec2 sw=vec2(-vD.y,vD.x)*sl.x+vD*sl.y;
         float t=s-uTime*0.; float half_=beam*.46+s*.018+1.1*(n(vec2(s*.11,vD.x*9.))-.5); float core=smoothstep(half_,half_*.35,y)*exp(-s/(U*16.+8.)); float bow=exp(-pow((y-beam*.42-s*.27)/(.35+s*.035),2.))*exp(-s/(len*.9+U*2.)); float nn=n(q*vec2(1.6,.55))*.6+n(q*vec2(4.,1.4))*.4;
         float foam=(core*(.35+1.1*nn)+bow*.75*smoothstep(.2,.6,nn))*smoothstep(.8,4.5,U); gl_FragColor=vec4(sw*fade,foam*fade*.95,core*fade); }` });
-    this.sc = new THREE.Scene(); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; this.sc.add(mesh); this.cam = new THREE.Camera(); this.f = new THREE.Vector3(); this.col = new THREE.Color(); this.black = new THREE.Color(0);
+    this.sc = new THREE.Scene(); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; this.sc.add(mesh); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.f = new THREE.Vector3(); this.col = new THREE.Color(); this.black = new THREE.Color(0);
   }
   begin() { this.k = 0; }
   /** x,z = stern-ish centre, dx,dz = unit course, speed m/s */

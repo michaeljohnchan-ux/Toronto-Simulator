@@ -19,7 +19,7 @@ function strip(G, s, full, lights, solids) {
   for (let j = 0; j < n - 1; j++) {
     const e = s.e[j] || s.e[j + 1], cl = Math.min(s.y[j] - s.g[j], s.y[j + 1] - s.g[j + 1]), clM = Math.max(s.y[j] - s.g[j], s.y[j + 1] - s.g[j + 1]), l0 = s.l[j], l1 = s.l[j + 1], r0 = s.r[j], r1 = s.r[j + 1], v0 = s.d[j] + s.d0, v1 = s.d[j + 1] + s.d0;
     if (track) {
-      const y = .09; band(ball, j, -l0, 0, -l1, 0, y, CONC_L, [-l0, v0, 0, v0, 0, v1, -l1, v1]); band(ball, j, 0, r0, 0, r1, y, CONC_L, [0, v0, r0, v0, r1, v1, 0, v1]);
+      const y = .16; band(ball, j, -l0, 0, -l1, 0, y, CONC_L, [-l0, v0, 0, v0, 0, v1, -l1, v1]); band(ball, j, 0, r0, 0, r1, y, CONC_L, [0, v0, r0, v0, r1, v1, 0, v1]);
       if (!e) for (const sd of [-1, 1]) { if ((sd < 0 ? s.el : s.er)[j] === SHARED) continue; const a = sd < 0 ? l0 : r0, b = sd < 0 ? l1 : r1, A = P(j, sd * a, s.y[j] + y), B = P(j + 1, sd * b, s.y[j + 1] + y), C = P(j + 1, sd * (b + 1.1), s.y[j + 1] - .7), D = P(j, sd * (a + 1.1), s.y[j] - .7); sd > 0 ? ball.q(A, D, C, B, CONC, [9, v0, 10.4, v0, 10.4, v1, 9, v1]) : ball.q(D, A, B, C, CONC, [10.4, v0, 9, v0, 9, v1, 10.4, v1]); }
       if (!e) continue;
     } else if (foot) { band(conc, j, -l0, 0, -l1, 0, 0, k === K.FOOT ? WALK : CONC_L); band(conc, j, 0, r0, 0, r1, 0, k === K.FOOT ? WALK : CONC_L); }
@@ -42,7 +42,7 @@ function strip(G, s, full, lights, solids) {
       const y0a = low ? s.g[j] - .6 : ya - bot, y0b = low ? s.g[j + 1] - .6 : yb - bot, fc = track ? GIRD[K.RAIL] : CONC, fg = track ? plain : conc;
       upright(fg, j, sd * a, sd * b, y0a, ya + h, y0b, yb + h, sd, fc);
       upright(fg, j, sd * (a - t), sd * (b - t), ya, ya + h, yb, yb + h, -sd, track ? fc : CONC_L); sd < 0 ? band(fg, j, -a, -a + t, -b, -b + t, h, fc) : band(fg, j, a - t, a, b - t, b, h, fc);
-      if (full) { if (k === K.GARDINER || k === K.MOTORWAY) railing(j, sd * (a - .18), sd * (b - .18), h, h + .42, GALV, 2.4, 1); else if (!track && k !== K.BLOOR) railing(j, sd * (a - .18), sd * (b - .18), h, 1.18, GALV, 1.9, 2);
+      if (full) { if (k === K.GARDINER || k === K.MOTORWAY) railing(j, sd * (a - .18), sd * (b - .18), h, h + .42, GALV, 2.4, 1); else if (!track && k !== K.BLOOR) railing(j, sd * (a - .18), sd * (b - .18), h, 1.18, GALV, 2.4, 2);
         if (!track && s.d[j + 1] > s.d[j]) solids?.push({ poly: [P(j, sd * a, 0), P(j + 1, sd * b, 0), P(j + 1, sd * (b - .4), 0), P(j, sd * (a - .4), 0)].map(q => [q[0], q[2]]), y0: Math.min(ya, yb) - .5, y1: Math.max(ya, yb) + 1.1 }); }
     }
     if (low) continue;
@@ -59,7 +59,7 @@ function strip(G, s, full, lights, solids) {
     const cl = s.y[j] - s.g[j], a = j > 0 ? s.y[j - 1] - s.g[j - 1] : cl, b = j < n - 1 ? s.y[j + 1] - s.g[j + 1] : cl; if (!s.e[j] || cl < .3) continue;
     const open = j === 0 && s.end0 || j === n - 1 && s.end1, step = cl >= 2 && (a < 2 || b < 2); if (!open && !step) continue; const g = s.g[j] - .8, L = P(j, -s.l[j], s.yl[j] - .1), R = P(j, s.r[j], s.yr[j] - .1), l = [L[0], g, L[2]], r = [R[0], g, R[2]]; conc.q(l, r, R, L, CONC); conc.q(r, l, L, R, CONC);
   }
-  if (track) rails(1.435, .16);
+  if (track) rails(1.435, .19);
   if (!full) return;
   if (!track && !tram && !foot) marks();
   if (lampOf(k) && lights) lamps();
@@ -67,7 +67,7 @@ function strip(G, s, full, lights, solids) {
     if (!full) return; const hd = .036, y1 = y0 + (track ? .15 : .012);
     for (let j = 0; j < n - 1; j++) for (const sd of [-1, 1]) { const o = sd * (ga / 2 + hd); if (tram && !s.e[j] && !s.e[j + 1]) continue; band(plain, j, o - hd, o + hd, o - hd, o + hd, y1, HEAD); if (track) { upright(plain, j, o + hd, o + hd, s.y[j] + y0 - .05, s.y[j] + y1, s.y[j + 1] + y0 - .05, s.y[j + 1] + y1, 1, RUST); upright(plain, j, o - hd, o - hd, s.y[j] + y0 - .05, s.y[j] + y1, s.y[j + 1] + y0 - .05, s.y[j + 1] + y1, -1, RUST); } }
   }
-  function railing(j, oa, ob, y0, y1, col, step = 2, bars = 3) {
+  function railing(j, oa, ob, y0, y1, col, step = 2.2, bars = 2) {
     const L = s.d[j + 1] - s.d[j], m = Math.max(1, Math.round(L / step)), at = (f, y) => { const a = P(j, oa, yAt(j, oa) + y), b = P(j + 1, ob, yAt(j + 1, ob) + y); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; };
     for (let b = 0; b < bars; b++) { const y = y1 - (y1 - y0) * b / bars; plain.beam(at(0, y), at(1, y), b ? .04 : .075, b ? .04 : .06, col); }
     for (let q = 0; q < m; q++) plain.beam(at((q + .5) / m, y0), at((q + .5) / m, y1), .06, .06, col);
@@ -89,7 +89,7 @@ function strip(G, s, full, lights, solids) {
   }
 }
 
-function bents(G, p, full, solids) {
+function bents(G, p, full, solids, lights) {
   if (!p.bn) return; let c = 0;
   for (let i = 0; i < p.bn.length; i++) {
     const x = p.bx[i] / XQ - 128, z = p.bz[i] / XQ - 128, k = p.bk[i], y = p.by[i] / YQ, w = p.bw[i] / 10, a = p.ba[i] / 32767 * Math.PI, tx = Math.cos(a), tz = Math.sin(a), nx = -tz, nz = tx, ys = y - THICK[k] - .02, n = p.bn[i], cols = []; for (let q = 0; q < n; q++, c++) cols.push([p.cv[c] / 50, p.cg[c] / YQ]);
@@ -98,18 +98,19 @@ function bents(G, p, full, solids) {
     const o0 = Math.min(...cols.map(q => q[0])) - 1, o1 = Math.max(...cols.map(q => q[0])) + 1, pr = rail ? [[-hw, D], [hw, D]] : [[-hw, D * .5], [Math.max(o0, -hw + .01), D], [Math.min(o1, hw - .01), D], [hw, D * .5]], pt = (o, s, y) => [x + nx * o + tx * s * t, y, z + nz * o + tz * s * t];
     for (let q = 0; q < pr.length - 1; q++) { const [a0, d0] = pr[q], [a1, d1] = pr[q + 1]; if (a1 <= a0) continue; g.q(pt(a1, 1, ys - d1), pt(a0, 1, ys - d0), pt(a0, 1, ys), pt(a1, 1, ys), col); g.q(pt(a0, -1, ys - d0), pt(a1, -1, ys - d1), pt(a1, -1, ys), pt(a0, -1, ys), col); g.q(pt(a0, 1, ys - d0), pt(a1, 1, ys - d1), pt(a1, -1, ys - d1), pt(a0, -1, ys - d0), col); }
     for (const e of [0, pr.length - 1]) { const [o, d] = pr[e]; e ? g.q(pt(o, 1, ys - d), pt(o, -1, ys - d), pt(o, -1, ys), pt(o, 1, ys), col) : g.q(pt(o, -1, ys - d), pt(o, 1, ys - d), pt(o, 1, ys), pt(o, -1, ys), col); } g.q(pt(-hw, 1, ys), pt(hw, 1, ys), pt(hw, -1, ys), pt(-hw, -1, ys), col);
+    if (rail && full && H < 7.5) { const yl = ys - D - .03, q = (u, v) => [x + nx * u + tx * v, yl, z + nz * u + tz * v]; G.plain.q(q(-.7, -.1), q(.7, -.1), q(.7, .1), q(-.7, .1), [1, .88, .70, .95]); if (i % 2 === 0) lights.push(x, yl - .15, z, 30, 26, 20, 16, 1); }
     for (const [o, gy] of cols) { const cx = x + nx * o, cz = z + nz * o, b = rail ? .3 : k === K.GARDINER ? 1.05 : .5, s = rail ? .3 : k === K.GARDINER ? .62 : .5, y0 = gy - .8, h = ys - D - y0 + .05; if (h < .3) continue;
       if (k === K.GARDINER || rail) g.box(cx, y0, cz, nx, nz, b, s, h, col); else { const m = full ? 12 : 6; for (let q = 0; q < m; q++) { const A = q / m * 6.2832, B = (q + 1) / m * 6.2832, p0 = [cx + Math.cos(A) * .55, y0, cz + Math.sin(A) * .55], p1 = [cx + Math.cos(B) * .55, y0, cz + Math.sin(B) * .55]; g.q(p1, p0, [p0[0], y0 + h, p0[2]], [p1[0], y0 + h, p1[2]], col); } }
       if (full) solids?.push({ poly: [[-b, -s], [b, -s], [b, s], [-b, s]].map(([u, v]) => [cx + nx * u + tx * v, cz + nz * u + tz * v]), y0, y1: y0 + h, noTop: true }); }
   }
 }
 
-function misc(G, p, full, solids) {
+function misc(G, p, full, solids, lights) {
   const X = (v) => v / XQ - 128, Y = (v) => v / YQ, { conc, plain, ball } = G;
   if (p.wk) for (let i = 0; i < p.wk.length; i++) { const a = [X(p.wx[i * 2]), 0, X(p.wz[i * 2])], b = [X(p.wx[i * 2 + 1]), 0, X(p.wz[i * 2 + 1])], y0 = Y(p.wy[i * 2]), y1 = Y(p.wy[i * 2 + 1]), k = p.wk[i], L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < .05) continue; const nx = -(b[2] - a[2]) / L, nz = (b[0] - a[0]) / L, t = k === 2 ? .12 : .3, c = k === 2 ? [.62, .57, .48] : k ? CONC : [.86, .85, .81], q = (u, s, y) => [u[0] + nx * t * s, y, u[2] + nz * t * s];
     conc.q(q(a, 0, y0), q(b, 0, y0), q(b, 0, y1), q(a, 0, y1), c); conc.q(q(b, 0, y0), q(a, 0, y0), q(a, 0, y1), q(b, 0, y1), c); if (k) { conc.q(q(b, 1, y0), q(a, 1, y0), q(a, 1, y1), q(b, 1, y1), c); conc.q(q(a, 1, y0), q(b, 1, y0), q(b, 1, y1), q(a, 1, y1), c); conc.q(q(a, 0, y1), q(b, 0, y1), q(b, 1, y1), q(a, 1, y1), c); conc.q(q(b, 0, y1), q(a, 0, y1), q(a, 1, y1), q(b, 1, y1), c); }
     if (full) { if (k === 2) plain.beam([a[0], y0, a[2]], [a[0], y1 + .1, a[2]], .22, .22, GALV); solids?.push({ poly: [q(a, 0, 0), q(b, 0, 0), q(b, 1, 0), q(a, 1, 0)].map(v => [v[0], v[2]]), y0, y1, noTop: true }); } }
-  if (p.ug) for (let i = 0; i < p.ug.length; i++) { const x = X(p.ux[i]), z = X(p.uz[i]), a = p.ua[i] / 32767 * Math.PI, y0 = Y(p.ug[i]) - .3, h = Y(p.uy[i]) - 1.5 - y0; if (h < 1.5) continue; conc.box(x, y0, z, Math.cos(a), Math.sin(a), .3, .3, h, WALK); conc.box(x, y0 + h - .55, z, Math.cos(a), Math.sin(a), 3.3, .35, .6, WALK, true); if (full) solids?.push({ poly: [[x - .3, z - .3], [x + .3, z - .3], [x + .3, z + .3], [x - .3, z + .3]], y0, y1: y0 + h, noTop: true }); }
+  if (p.ug) for (let i = 0; i < p.ug.length; i++) { const x = X(p.ux[i]), z = X(p.uz[i]), a = p.ua[i] / 32767 * Math.PI, y0 = Y(p.ug[i]) - .3, h = Y(p.uy[i]) - 1.5 - y0; if (h < 1.5) continue; conc.box(x, y0, z, Math.cos(a), Math.sin(a), .3, .3, h, WALK); if (full && i % 2 === 0) { const c = Math.cos(a), s = Math.sin(a), yl = y0 + h - .62, q = (u, v) => [x + c * u - s * v, yl, z + s * u + c * v]; plain.q(q(-.7, -.12), q(.7, -.12), q(.7, .12), q(-.7, .12), [1, .86, .66, .95]); if (i % 4 === 0) lights.push(x, yl - .1, z, 34, 29, 21, 17, 1); } conc.box(x, y0 + h - .55, z, Math.cos(a), Math.sin(a), 3.3, .35, .6, WALK, true); if (full) solids?.push({ poly: [[x - .3, z - .3], [x + .3, z - .3], [x + .3, z + .3], [x - .3, z + .3]], y0, y1: y0 + h, noTop: true }); }
   if (p.ly) for (let i = 0; i < p.ly.length; i += 3) { const v = [0, 1, 2].map(j => [X(p.lx[i + j]), Y(p.ly[i + j]), X(p.lz[i + j])]), a = v.map(q => ball.v(...q, 0, 1, 0, 30 + q[0], q[2], CONC)); ball.t(...a); const b = v.map(q => conc.v(q[0], q[1] - 1.4, q[2], 0, -1, 0, q[0], q[2], CONC_D)); conc.t(b[0], b[2], b[1]); }
   if (p.tn && full) { let o = 0; for (let i = 0; i < p.tn.length; i++) { const n = p.tn[i], w = p.tw[i] / 20; for (let j = o; j < o + n - 1; j++) { const a = [X(p.tx[j]), Y(p.ty[j]), X(p.tz[j])], b = [X(p.tx[j + 1]), Y(p.ty[j + 1]), X(p.tz[j + 1])], L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < .05) continue; const ux = (b[0] - a[0]) / L, uz = (b[2] - a[2]) / L, dy = b[1] - a[1], m = Math.max(1, Math.min(60, Math.round(Math.abs(dy) / .165)));
       for (let q = 0; q < m; q++) { const f = (q + .5) / m, y = a[1] + dy * (dy > 0 ? (q + 1) / m : q / m) + .03; conc.box(a[0] + (b[0] - a[0]) * f, y - .5, a[2] + (b[2] - a[2]) * f, ux, uz, L / m / 2 + .005, w, .5, q & 1 ? WALK : CONC_L); }
@@ -120,7 +121,7 @@ function misc(G, p, full, solids) {
     for (let j = 0; j < n; j++) { let a = R[j], b = R[(j + 1) % n]; const L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < .05) continue; if (sg > 0) [a, b] = [b, a]; g.q([a[0], a[1] - h, a[2]], [b[0], b[1] - h, b[2]], b, a, c); const ix = (b[2] - a[2]) / L, iz = -(b[0] - a[0]) / L;
       if (!wood && full && L > 6) { const e = (u, d) => [u[0] + ix * d, u[1] + .012, u[2] + iz * d]; plain.q(e(a, .1), e(b, .1), e(b, .55), e(a, .55), YELL); }
       if (wood && full) for (let u = 1; u < L; u += 5) plain.box(a[0] + (b[0] - a[0]) * u / L, a[1] - 2.5, a[2] + (b[2] - a[2]) * u / L, 1, 0, .13, .13, 3.1, [.2, .17, .13]); }
-    if (!wood && full) canopy(G, R, solids); } }
+    if (!wood && full && k === 0 && !(ox0 === 0 && oz0 === -1024 && R[0][0] > 330 && R[0][0] < 960)) canopy(G, R, solids); } }
   if (p.gy && full) for (let i = 0; i < p.gy.length; i++) { const x = X(p.gx[i]), z = X(p.gz[i]), y = Y(p.gy[i]), a = p.ga[i] / 32767 * Math.PI, tx = Math.cos(a), tz = Math.sin(a), nx = -tz, nz = tx, w = p.gw[i] / 10 + .8, at = (o, h, s = 0) => [x + nx * o + tx * s, y + h, z + nz * o + tz * s];
     for (const s of [-w, w]) plain.beam(at(s, -.6), at(s, 7.6), .3, .3, GALV); for (const h of [6.3, 7.4]) for (const s of [-.35, .35]) plain.beam(at(-w, h, s), at(w, h, s), .1, .1, GALV); const m = Math.round(2 * w / 1.4); for (let q = 0; q < m; q++) for (const s of [-.35, .35]) plain.beam(at(-w + 2 * w * q / m, q & 1 ? 6.3 : 7.4, s), at(-w + 2 * w * (q + 1) / m, q & 1 ? 7.4 : 6.3, s), .06, .06, GALV); }
 }
@@ -142,14 +143,15 @@ function farMesh(p) {          // whole city: one mesh per 4 km block, quads tag
   return [...B.values()].map(b => { b.tag.sort((a, c) => a[0] - c[0] || a[1] - c[1]); const g = b.g.out(); return { bx: b.bx, bz: b.bz, g, tag: b.tag }; });
 }
 
+let ox0 = 0, oz0 = 0;
 onmessage = (ev) => {
-  const { id, type, pack, full } = ev.data; let out, tr = [];
+  const { id, type, pack, full } = ev.data; ox0 = ev.data.ox; oz0 = ev.data.oz; let out, tr = [];
   try {
     if (type === 'far') { out = farMesh(pack); }
     else {
       const G = type === 'special' || full ? { conc: new Geo(), road: new Geo(), ball: new Geo(), plain: new Geo() } : (() => { const conc = new Geo(), plain = new Geo(), ball = new Geo(); return { conc, plain, ball, road: new Geo() }; })(), lights = [], solids = full ? [] : null;
       if (type === 'special') special(G, pack, lights);
-      else { for (const s of strips(pack)) strip(G, s, full, full ? lights : null, solids); bents(G, pack, full, solids); misc(G, pack, full, solids); }
+      else { for (const s of strips(pack)) strip(G, s, full, full ? lights : null, solids); bents(G, pack, full, solids, lights); misc(G, pack, full, solids, lights); }
       out = { solids, lights: new Float32Array(lights) }; for (const k in G) { out[k] = G[k].out(); if (out[k]) tr.push(out[k].p.buffer, out[k].no.buffer, out[k].uv.buffer, out[k].c.buffer, out[k].i.buffer); }
     }
     postMessage({ id, out }, tr);

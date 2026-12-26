@@ -124,11 +124,11 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     S.keyClear = I; I *= c.key; const mx = Math.max(T.x, T.y, T.z); sun.color.setRGB(T.x / mx, T.y / mx, T.z / mx); sun.intensity = I * mx + flash * 0.35; sun.position.y = Math.max(sun.position.y, 0.012); sun.position.normalize().multiplyScalar(2000).add(camera.position); sun.target.position.copy(camera.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
     sunColor.copy(sun.color).multiplyScalar(sun.intensity); S.key = T.clone().multiplyScalar(S.keyClear);
     // city glow: LED white with leftover sodium, brighter with haze
-    const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.7, 0.46).multiplyScalar(0.036 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0125 * n); U.uNightK.value = n;
+    const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.74, 0.54).multiplyScalar(0.036 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0125 * n); U.uNightK.value = n;
     // cloud lighting
     const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs * (useSun ? lerp(0.62, 0.85, smoothstep(20, 2, alt)) : 1));
-    const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.7 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
-    const dusk = smoothstep(4, -4, alt); U.uDuskK.value = 0.3 * smoothstep(2.5, -2, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.34, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.22, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
+    const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.25 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
+    const dusk = smoothstep(4, -4, alt); U.uDuskK.value = 0.17 * smoothstep(2.5, -2, alt) * smoothstep(-10, -3, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.34, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.3, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
     // fog / haze
     for (let i = 0; i < 4; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * 1.06); }
     if (c.over > 0.3 && c.key > 0.03) { const w = c.key * 5; pub.uFogCol2.value.addScaledVector(S.deck, w * c.over); }

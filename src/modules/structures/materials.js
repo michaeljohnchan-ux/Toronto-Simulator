@@ -10,20 +10,20 @@ export function materials(ctx) {
   // grey, stained, spalled concrete
   const c = M.conc = std('concrete', { roughness: 1 }); c.onBeforeCompile = (s) => { scaleUV(s, .25); head(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
     { float g=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(g)*vec3(1.03,1.,.95),.6)*vColor.rgb; vec2 u=vStUv; float w=1.-vStY;
-      float streak=stF(vec2(u.x*1.9,u.y*.16)), big=stF(u*.13+11.), sp=stF(u*vec2(.55,.7)+31.);
+      float streak=stF(vec2(u.x*1.9,u.y*.16)), big=stF(u*.13+11.), sp=stF(u*vec2(1.3,1.1)+31.)*.75+stF(u*.21+5.)*.25;
       diffuseColor.rgb*=mix(1.,.78+.30*smoothstep(.2,.8,streak),w*.8)*(.84+.3*big);
-      float sm=smoothstep(.665,.70,sp); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.74,.60,.47),sm*.8); }`); }; c.customProgramCacheKey = () => 'st-conc';
+      float sm=smoothstep(.61,.70,sp); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.74,.65,.55),sm*.6); }`); }; c.customProgramCacheKey = () => 'st-conc';
   const r = M.road = std('asphalt_worn', { roughness: 1 }); r.onBeforeCompile = (s) => { scaleUV(s, .3333); head(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
     { float g=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(g),.6); float b=stF(vStUv*.09), k=stF(vStUv*vec2(.5,.6)+9.); diffuseColor.rgb*=(.82+.3*b)*(1.-.18*smoothstep(.62,.66,k)); }`); }; r.customProgramCacheKey = () => 'st-road';
   const b = M.ball = std('ballast', { roughness: 1 }); b.onBeforeCompile = (s) => { scaleUV(s, .5); head(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
     { diffuseColor.rgb*=vColor.rgb*vec3(.60,.57,.54); float x=abs(vStUv.x), v=vStUv.y/.61, f=fwidth(v), id=floor(v), q=fract(v), on=smoothstep(1.32,1.28,x);
       float tie=smoothstep(.0,.04+f,q)*smoothstep(.40+f,.36,q), h=stH(vec2(id,3.)); float fade=smoothstep(.9,.25,f); tie=mix(.38,tie,fade)*on;
-      vec3 wood=mix(vec3(.115,.09,.07),vec3(.2,.17,.14),h)*(.7+.6*stN(vec2(vStUv.x*3.,vStUv.y*40.))), conc=vec3(.36,.35,.33)*(.85+.3*h); float cr=step(.5,stN(vec2(floor(vStUv.y/160.),1.)));
+      vec3 wood=mix(vec3(.115,.09,.07),vec3(.2,.17,.14),h)*(.7+.6*stN(vec2(vStUv.x*3.,vStUv.y*40.))), conc=vec3(.25,.24,.225)*(.8+.4*h)*(.75+.5*stN(vStUv*vec2(2.,9.))); float cr=step(.5,stN(vec2(floor(vStUv.y/160.),1.)));
       float d=stF(vStUv*vec2(.8,.12)); diffuseColor.rgb*=mix(vec3(1.),vec3(.72,.60,.50),smoothstep(1.7,.4,x)*(.35+.5*d))*(.8+.35*stF(vStUv*.3));
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(wood,conc,cr),tie*.93);
       float rl=smoothstep(.05+fwidth(x),.03,abs(x-.754))*(1.-smoothstep(.02,.3,fwidth(x))*.6); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.28),rl*step(x,1.3)*.8); }`); }; b.customProgramCacheKey = () => 'st-ball';
   // painted metal, paint, timber: colour from the vertex, alpha = metalness (1 = lamp lens, glows at night)
-  const p = M.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, side: THREE.DoubleSide }); p.onBeforeCompile = (s) => { s.uniforms.uNight = ctx.env.uniforms.uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor.rgb; float stA=vColor.a;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=stA<.9?stA*1.4:0.;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=stA>.45&&stA<.9?.28:roughness;').replace('#include <emissivemap_fragment>', 'if(stA>.9) totalEmissiveRadiance+=vColor.rgb*(uNight*14.);'); }; p.customProgramCacheKey = () => 'st-plain';
+  const p = M.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, side: THREE.DoubleSide }); p.onBeforeCompile = (s) => { s.uniforms.uNight = ctx.env.uniforms.uNight; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;').replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor.rgb; float stA=vColor.a;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=stA<.9?stA*1.4:0.;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=stA>.45&&stA<.9?.28:roughness;').replace('#include <emissivemap_fragment>', 'if(stA>.9) totalEmissiveRadiance+=vColor.rgb*((stA>.98?uNight:.55)*14.);'); }; p.customProgramCacheKey = () => 'st-plain';
   const f = M.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide }); f.onBeforeCompile = () => { }; f.customProgramCacheKey = () => 'st-far';
   for (const k in M) ctx.materials.register(M[k], k === 'ball' ? { snow: .6 } : k === 'road' ? { snow: .25 } : {});
   return M;

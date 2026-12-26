@@ -1,5 +1,5 @@
 /* STRUCTURES: elevated roads, bridges, all heavy rail (ballast, ties, rails), underpass walls and lids, stairs, platforms, piers, highway guide signs.
-   Data: pipeline/build_structures.py -> public/data/structures. Deck heights equal roads() y. Rail head = roads() y + 0.31 m on ballast, + 0.03 m in a street deck.
+   Data: pipeline/build_structures.py -> public/data/structures. Deck heights equal roads() y. Heavy rail and open subway: ballast = roads() y + 0.16 m (deckAt returns it, on the ground too), rail head = ballast + 0.18 m. Street-deck tram rail = deck + 0.03 m.
    ctx.services.get('structures'): deckAt(x, z, yRef?) -> y | null   highest deck not above yRef + 2 m, for tiles within about 2.5 km of the camera. */
 import * as THREE from 'three';
 import { materials, signTexture } from './materials.js';
@@ -27,17 +27,17 @@ export default async function create(ctx) {
     const m = new THREE.Mesh(g, ctx.materials.register(new THREE.MeshStandardMaterial({ map: t, roughness: .5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .12, side: THREE.DoubleSide }), { snow: false })); m.userData.own = true; m.castShadow = true; G.add(m); m.updateMatrixWorld(true); };
   const load = (full) => async (tx, tz, signal) => {
     const k = tx + '_' + tz; if (!have.has(k)) return null; const p = await ctx.loadPack(`data/structures/${k}.bin`, signal); if (!p) return null;
-    const out = await run({ type: 'tile', pack: p, full }), ox = tx * TILE, oz = tz * TILE, G = meshes(out, ox, oz, full), key = 'st:' + k + (full ? ':n' : ':m'); if (full) signs(G, p); group.add(G);
+    const out = await run({ type: 'tile', pack: p, full, ox: tx * TILE, oz: tz * TILE }), ox = tx * TILE, oz = tz * TILE, G = meshes(out, ox, oz, full), key = 'st:' + k + (full ? ':n' : ':m'); if (full) signs(G, p); group.add(G);
     if (!refs.get(k)) { decks.add(tx, tz, p); refs.set(k, 1); } else refs.set(k, refs.get(k) + 1); farDirty = true; const h = { G, key, k, tx, tz };
     if (full) { if (out.solids?.length) collision.addSolids(key, world(out.solids, ox, oz)); if (out.lights.length) { const L = out.lights; for (let i = 0; i < L.length; i += 8) { L[i] += ox; L[i + 2] += oz; for (let c = 3; c < 6; c++) L[i + c] = L[i + c]; } ctx.services.when('lighting').then(l => { if (!h.dead) l.addLights?.(key, L); }); } }
     return h;
   };
-  ctx.tiles.layer({ name: 'structures', lods: [{ radius: 650, load: load(true) }, { radius: 2400, load: load(false) }], unload: (h) => { h.dead = true; drop(h.G); collision.removeKey(h.key); ctx.services.get('lighting')?.removeKey?.(h.key); const n = refs.get(h.k) - 1; if (n > 0) refs.set(h.k, n); else { refs.delete(h.k); decks.remove(h.tx, h.tz); } farDirty = true; } });
+  ctx.tiles.layer({ name: 'structures', lods: [{ radius: 560, load: load(true) }, { radius: 2400, load: load(false) }], unload: (h) => { h.dead = true; drop(h.G); collision.removeKey(h.key); ctx.services.get('lighting')?.removeKey?.(h.key); const n = refs.get(h.k) - 1; if (n > 0) refs.set(h.k, n); else { refs.delete(h.k); decks.remove(h.tx, h.tz); } farDirty = true; } });
   ctx.services.provide('structures', { deckAt: (x, z, y) => decks.deckAt(x, z, y), decks });
   // ---- bespoke bridges
   const sp = [], S = await ctx.loadPack('data/structures/special.bin').catch(() => null); if (S?.n) { let o = 0; for (let i = 0; i < S.n.length; i++) { const n = S.n[i], a = o, b = o += n, m = a + (n >> 1); sp.push({ x: S.x[m], z: S.z[m], G: null, busy: false, pack: { meta: { kind: S.k[i], ox: S.x[m], oz: S.z[m] }, x: S.x.slice(a, b), y: S.y.slice(a, b), z: S.z.slice(a, b), w: S.w.slice(a, b), g: S.g.slice(a, b) } }); } }
   const api = { busy: true, update() {
-    if (farBlocks && farDirty) cullFar(); const c = ctx.camera.position; let wait = !farBlocks;
+    if (farBlocks && farDirty) cullFar(); const c = ctx.camera.position; let wait = !farBlocks; if (farBlocks) for (const b of farBlocks) { const g = b.m.geometry.boundingSphere, q = b.m.position; b.m.visible = b.m.geometry.drawRange.count > 0 && Math.hypot(q.x + g.center.x - c.x, q.z + g.center.z - c.z) < 13000 * ctx.quality.viewScale + g.radius; }
     for (const s of sp) { const d = Math.hypot(c.x - s.x, c.z - s.z), want = d < 7000 * ctx.quality.viewScale; if (s.busy) wait = true; if (want && !s.G && !s.busy) { s.busy = wait = true; run({ type: 'special', pack: s.pack }).then(o => { s.G = meshes(o, s.x, s.z, true); group.add(s.G); s.busy = false; if (o.lights.length) { const L = o.lights; for (let i = 0; i < L.length; i += 8) { L[i] += s.x; L[i + 2] += s.z; } ctx.services.when('lighting').then(l => l.addLights?.('st:sp' + s.x, L)); } }).catch(e => { console.error('structures bridge', s.pack.meta.kind, e); s.busy = false; s.G = new THREE.Group(); }); } if (s.G) s.G.visible = want; }
     api.busy = wait;
   } };
