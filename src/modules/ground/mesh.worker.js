@@ -151,11 +151,18 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const extra0 = nt; if (!lod && p.tn && p.tn.length) {
     let x = 0, z = 0, i = 0; const sx = (v) => ((v + 32768) & 65535) - 32768; for (let k = 0; k < p.tn.length; k++) {
       const P = []; for (let j = 0; j < p.tn[k]; j++, i++) { x = sx(x + p.tx[i]); z = sx(z + p.tz[i]); P.push([(x & 65535) / 32, (z & 65535) / 32]); }
-      const pts = [P[0]]; for (let j = 1; j < P.length; j++) { const a = P[j - 1], b = P[j], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let q = 1; q <= n; q++) pts.push([a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n]); }
-      let s = 0; const kd = p.tk[k], strip = (o0, o1, h0, h1, m, nx) => { let pa = -1, pb = -1, L = 0; for (let j = 0; j < pts.length; j++) { const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / l, rz = (b[0] - a[0]) / l, c = pts[j], y = c[2]; if (j) L += Math.hypot(c[0] - pts[j - 1][0], c[1] - pts[j - 1][1]); const na = nx * rx, nz_ = nx * rz, ny = nx ? 0 : 1, va = vert(c[0] + rx * o0, y + h0, c[1] + rz * o0, na, ny, nz_, L, o0, m), vb = vert(c[0] + rx * o1, y + h1, c[1] + rz * o1, na, ny, nz_, L, o1, m); if (pa >= 0) { const cc = cellOf(c[0], c[1]); face(pa, va, vb, cc); face(pa, vb, pb, cc); } pa = va; pb = vb; } };
-      for (const c of pts) c.push(yq(Math.min(1023.9, c[0]), Math.min(1023.9, c[1])));
-      if (kd) continue;                                  // railway and LRT rails belong to the structures module
-      for (const g of [-.7475, .7475]) strip(g + .09, g - .09, .006, .006, RAIL | (g < 0 ? 0 : 3) << 8, 0);
+      if (p.tk[k]) continue;                             // railway and LRT rails belong to the structures module
+      // Each rail lies on the drawn surface: a point wherever it crosses a terrain grid line or cell diagonal (the surface bends there), at most 2 m apart.
+      const st = T.step, cut = [];
+      for (const g of [-.7475, .7475]) {
+        const R = []; for (let j = 0; j < P.length; j++) { const a = P[Math.max(0, j - 1)], b = P[Math.min(P.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; R.push([P[j][0] - (b[1] - a[1]) / l * g, P[j][1] + (b[0] - a[0]) / l * g]); }
+        const m = RAIL | (g < 0 ? 0 : 3) << 8; let pa = -1, pb = -1, L = 0; const put = (x, z, rx, rz) => { const y = yq(Math.max(0, Math.min(1023.9, x)), Math.max(0, Math.min(1023.9, z))) + .012, va = vert(x + rx * .09, y, z + rz * .09, 0, 1, 0, L, g + .09, m), vb = vert(x - rx * .09, y, z - rz * .09, 0, 1, 0, L, g - .09, m); if (pa >= 0) { const cc = cellOf(x, z); face(pa, va, vb, cc); face(pa, vb, pb, cc); } pa = va; pb = vb; };
+        for (let j = 1; j < R.length; j++) {
+          const a = R[j - 1], b = R[j], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .01) continue; const rx = -dz / l, rz = dx / l; cut.length = 0; const n = Math.ceil(l / 2); for (let q = j === 1 ? 0 : 1; q <= n; q++) cut.push(q / n);
+          for (const [u, v] of [[a[0], b[0]], [a[1], b[1]], [a[0] + a[1], b[0] + b[1]], [a[0] - a[1], b[0] - b[1]]]) { const d = v - u; if (Math.abs(d) < 1e-3) continue; for (let q = Math.ceil(Math.min(u, v) / st); q * st < Math.max(u, v); q++) cut.push((q * st - u) / d); }
+          cut.sort((x, y) => x - y); let last = -1; const l0 = L; for (const t of cut) { if ((t - last) * l < .08 && t < 1) continue; last = t; L = l0 + l * t; put(a[0] + dx * t, a[1] + dz * t, rx, rz); }
+        }
+      }
     }
     const n = new Uint32Array(nt * 3); n.set(idx); for (let q = extra0 * 3; q < nt * 3; q++) n[q] = tri[q]; idx = n;
   }
