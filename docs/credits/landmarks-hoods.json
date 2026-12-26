@@ -1,0 +1,6 @@
+[
+ {"what":"Building footprints, business names and lane geometry behind the Kensington, Chinatown, Graffiti Alley and R.C. Harris models","source":"Overture Maps 2026-12 (OpenStreetMap contributors and others)","url":"https://overturemaps.org","licence":"ODbL / CDLA-Permissive-2.0","author":"Overture Maps Foundation, OpenStreetMap contributors"},
+ {"what":"Building heights and the Scarborough Bluffs cliff surface","source":"HRDEM 1 m lidar","url":"https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995","licence":"Open Government Licence - Canada","author":"Natural Resources Canada"},
+ {"what":"Locations of public art (Spadina gateway masts, market poles, thimble); forms are generic interpretations","source":"Public Art and Monuments","url":"https://open.toronto.ca","licence":"Open Government Licence - Toronto","author":"City of Toronto"},
+ {"what":"32 murals (public/data/landmarks-hoods/murals-*.webp)","source":"Original procedural paintings by src/landmarks/_hoods_art.worker.js","url":"","licence":"Project's own","author":"Toronto Simulator"}
+]

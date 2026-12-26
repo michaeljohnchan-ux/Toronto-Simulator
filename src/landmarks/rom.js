@@ -55,6 +55,7 @@ function wings(k) {
   const WP = rect(-40.6, w0, -18.8, w1); k.cap('roof', WP, 61.3); for (const [y, h, p] of [[42.2, 0.4, 0.2], [55.2, 0.3, 0.15], [59.2, 0.4, 0.25], [61.3, 0.6, 0.4]]) k.band('lime', WP, y, h, p, 'roof'); k.dentils('lime', WP, 60.6, 0.7, 0.4, 0.3, 0.5);
   for (const s of [3.8, 36.1, 68.4]) k.prism('brick', [[-40.6, s - 3.2], [-42.9, s - 2], [-42.9, s + 2], [-40.6, s + 3.2]], 32, 61.8, { cap: 'roof' });
   // ---- galleries and curatorial centre between the wings
+  k.cap('roof', rect(-18.9, 1, 36.8, 27.6), 57);
   k.prism('conc', rect(-18.9, 27.5, 36.8, 108), 33, 60.8, { cap: 'roof' }); k.prism('conc', rect(-10.8, 58.2, 30.1, 105), 60.8, 65.3, { cap: 'roof' }); k.prism('conc', rect(-6.4, 64.7, 22.9, 97), 65.3, 69.6, { cap: 'roof' });
   k.wall('conc', [-18.9, 108.05], [36.8, 108.05], 33, 60.8, { open: [...row(9, 2, 54, { y: 44, w: 4.6, h: 1.7, depth: 0.3 }), ...row(9, 2, 54, { y: 50, w: 4.6, h: 1.7, depth: 0.3 }), ...row(9, 2, 54, { y: 55.5, w: 4.6, h: 1.7, depth: 0.3 })] }); k.prism('brick', rect(-40.6, 94, -18.9, 108), 32, 56, { cap: 'roof' });
   if (!lo) for (let i = 0; i < 9; i++) k.box('conc', -14 + (i % 3) * 14, i < 3 ? 60.8 : 69.6, 33 + (i / 3 | 0) * 28, 4 + (i % 2) * 2, 2.2, 3.2);

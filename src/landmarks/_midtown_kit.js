@@ -112,7 +112,7 @@ export class Kit extends MeshBuilder {
     const cut = this.lod ? [] : holes; if (k) flat(k, outline, cut.map(h => h.pts), 0, (u, v) => [u + uo, v + vo]);
     for (const h of holes) {
       let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const [u, v] of h.pts) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-      if (this.lod && (u1 - u0) * (v1 - v0) < (h.min ?? 2.2)) continue;
+      if (this.lod && (u1 - u0) * (v1 - v0) < (h.min ?? 5)) continue;
       const id = Math.floor((h.id != null ? (h.id * 0.61803) % 1 : this.rnd()) * 255), d = this.lod ? 0.06 : -(h.depth ?? 0.35), cu = (u0 + u1) / 2, uv = h.metric ? (u, v) => [u + uo, v + vo] : (u, v) => [id * 16 + 8 + Math.max(-7.9, Math.min(7.9, u - cu)), v - v0];
       if (h.fill !== false) flat(h.fill || 'glass', h.pts, [], d, uv); if (this.lod) continue;
       if (h.depth !== 0) for (let i = 0, n = h.pts.length; i < n; i++) { const a = h.pts[i], b = h.pts[(i + 1) % n]; this.quad(h.rk || k, P(a[0], a[1]), P(b[0], b[1]), P(b[0], b[1], d), P(a[0], a[1], d)); }
@@ -123,7 +123,7 @@ export class Kit extends MeshBuilder {
   strip(k, O, U, V, pts, w, p, closed = false, d0 = 0) {
     if (this.lod) return this; const N = cross(U, V), n = pts.length, P = (q, d) => [O[0] + U[0] * q[0] + V[0] * q[1] + N[0] * d, O[1] + U[1] * q[0] + V[1] * q[1] + N[1] * d, O[2] + U[2] * q[0] + V[2] * q[1] + N[2] * d];
     const nr = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; }, out = pts.map((q, i) => { const a = i || closed ? nr(pts[(i + n - 1) % n], q) : nr(q, pts[1]), b = i < n - 1 || closed ? nr(q, pts[(i + 1) % n]) : a, c = Math.max(0.35, 1 + a[0] * b[0] + a[1] * b[1]); return [q[0] + (a[0] + b[0]) * w / c, q[1] + (a[1] + b[1]) * w / c]; });
-    for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n, a = pts[i], b = pts[j], c = out[j], d = out[i]; this.quad(k, P(d, p), P(c, p), P(b, p), P(a, p)); this.quad(k, P(d, d0), P(c, d0), P(c, p), P(d, p)); this.quad(k, P(a, p), P(b, p), P(b, d0), P(a, d0)); }
+    for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n, a = pts[i], b = pts[j], c = out[j], d = out[i]; this.quad(k, P(d, p), P(c, p), P(b, p), P(a, p)); this.quad(k, P(d, d0), P(c, d0), P(c, p), P(d, p)); if (w > 0.5) this.quad(k, P(a, p), P(b, p), P(b, d0), P(a, d0)); }
     if (!closed) for (const [i, s] of [[0, 1], [n - 1, -1]]) { const a = pts[i], d = out[i]; s > 0 ? this.quad(k, P(a, p), P(a, d0), P(d, d0), P(d, p)) : this.quad(k, P(a, d0), P(a, p), P(d, p), P(d, d0)); }
     return this;
   }
@@ -132,7 +132,7 @@ export class Kit extends MeshBuilder {
   wall(k, a, b, y0, y1, { open = [], top, uo = 0 } = {}) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), U = [(b[0] - a[0]) / L, 0, (b[1] - a[1]) / L], V = [0, 1, 0], O = [a[0], 0, a[1]];
     const outline = [[0, y0], [L, y0], ...(top || [[L, y1], [0, y1]])], seg = this.lod ? 4 : undefined;
-    const holes = open.map(o => ({ pts: archPts(o.u, o.y, o.w, o.h, o.arch, seg ?? o.seg ?? 10), depth: o.depth, fill: o.fill, rk: o.rk, id: o.id, metric: o.metric, min: o.min })); this.face(k, O, U, V, outline, holes, { uo });
+    const holes = open.map(o => ({ pts: archPts(o.u, o.y, o.w, o.h, o.arch, seg ?? o.seg ?? 8), depth: o.depth, fill: o.fill, rk: o.rk, id: o.id, metric: o.metric, min: o.min })); this.face(k, O, U, V, outline, holes, { uo });
     if (this.lod) return this; const N = cross(U, V);
     open.forEach((o, i) => {
       const pts = holes[i].pts, d = o.depth ?? 0.35;
@@ -148,7 +148,7 @@ export class Kit extends MeshBuilder {
   /** moulding / string course / cornice: grown copy of the footprint */
   band(k, poly, y, h, p, top) { if (this.lod && h < 0.8) return this; return this.prism(k, grow(poly, p), y, y + h, { floor: true, cap: top || k }); }
   /** row of small blocks under a cornice */
-  dentils(k, poly, y, h, w, p, gap) { if (this.lod) return this; return this.loop(poly, (a, b, i, L) => { const n = Math.floor(L / (w + gap)), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ang = Math.atan2(-uz, ux); for (let j = 0; j < n; j++) { const t = (j + 0.5) / n * L; this.box(k, a[0] + ux * t - uz * p / 2, y, a[1] + uz * t + ux * p / 2, w, h, p, ang, { bottom: true }); } }); }
+  dentils(k, poly, y, h, w, p, gap) { if (this.lod) return this; return this.loop(poly, (a, b, i, L) => { const n = Math.floor(L / (w + gap) / 1.3), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ang = Math.atan2(-uz, ux); for (let j = 0; j < n; j++) { const t = (j + 0.5) / n * L; this.at(a[0] + ux * t, y, a[1] + uz * t, ang, 1, () => { const W = w / 2; this.quad(k, [-W, 0, p], [W, 0, p], [W, h, p], [-W, h, p]).quad(k, [W, 0, p], [W, 0, 0], [W, h, 0], [W, h, p]).quad(k, [-W, 0, 0], [-W, 0, p], [-W, h, p], [-W, h, 0]).quad(k, [-W, 0, 0], [W, 0, 0], [W, 0, p], [-W, 0, p]); }); } }); }
   /** crenellated parapet standing on a footprint's edge */
   crenel(k, poly, y, { h = 1.6, sill = 0.8, w = 1.1, gap = 0.8, t = 0.4, skip = [] } = {}) {
     return this.loop(poly, (a, b, i, L) => { if (skip.includes(i)) return; const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, ang = Math.atan2(-uz, ux), nx = -uz, nz = ux, q = (s) => [a[0] + ux * s - nx * t / 2, a[1] + uz * s - nz * t / 2]; const m = q(L / 2); this.box(k, m[0], y, m[1], L, this.lod ? (sill + h) / 2 : sill, t, ang); if (this.lod) return;
