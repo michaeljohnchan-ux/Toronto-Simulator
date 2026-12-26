@@ -11,6 +11,9 @@ export const C18 = Math.cos(Math.PI / 10), S18 = Math.sin(Math.PI / 10);
 export const W = (a, b) => [a * C18 + b * S18, -a * S18 + b * C18];
 export const G = (x, z) => [x * C18 - z * S18, x * S18 + z * C18];
 export const Wp = (poly) => poly.map(p => W(p[0], p[1]));
+/** polygon grown outwards by d metres (mitred): storefront slots lie on the Overture outline, up to 2.5 m outside the massing outline used here */
+export const grow = (P, d = 2.5) => { let A = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; A += p[0] * q[1] - q[0] * p[1]; }); const s = Math.sign(A) * d, n = P.map((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; });
+  return P.map((p, i) => { const a = n[(i + P.length - 1) % P.length], b = n[i], k = s / Math.max(0.5, 1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k]; }); };
 export const rect = (a0, a1, b0, b1) => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
 export const hash = (n) => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -92,8 +95,8 @@ export function shopfront(ctx, opts = {}) {
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 uniform vec4 sA,sB; uniform vec3 sTone,sFrame; uniform float uNight,sDress; float sGl; vec3 sIn;
 float sh(vec2 p){p=fract(p*vec2(.1031,.1030)+.17);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
-vec3 shue(float h){return .5+.5*cos(6.2832*(h+vec3(0.,.33,.67)));}
-vec3 shopRoom(vec2 uv,vec3 r,vec2 id){ vec3 S=vec3(sA.xy,sA.z),p=vec3(uv,0.); float h=sh(id+sB.z),h2=sh(id*1.7+sB.z+4.); vec3 inv=1./max(abs(r),1e-4),t=(vec3(r.x>0.?S.x-p.x:p.x,r.y>0.?S.y-p.y:p.y,S.z))*inv; float tm=min(t.x,min(t.y,t.z)); vec3 q=p+r*tm,c; vec3 tint=mix(vec3(1.),shue(h),.35)*sTone;
+vec3 shue(float h){vec3 c=.5+.5*cos(6.2832*(h+vec3(0.,.33,.67)));float k=fract(h*13.7);return mix(vec3(dot(c,vec3(.33)))*mix(vec3(1.,.9,.76),vec3(.78,.86,.95),k),c,step(.8,k)*.55+.06);}
+vec3 shopRoom(vec2 uv,vec3 r,vec2 id){ vec3 S=vec3(sA.xy,sA.z),p=vec3(uv,0.); float h=sh(id+sB.z),h2=sh(id*1.7+sB.z+4.); vec3 inv=1./max(abs(r),1e-4),t=(vec3(r.x>0.?S.x-p.x:p.x,r.y>0.?S.y-p.y:p.y,S.z))*inv; float tm=min(t.x,min(t.y,t.z)); vec3 q=p+r*tm,c; vec3 tint=mix(vec3(.94,.92,.88),vec3(.62,.5,.38),step(.62,h)*.6)*mix(1.,.72,step(.85,h2))*sTone;
  float fall=1.-.35*q.z/S.z;
  if(tm==t.z){ vec2 g=vec2(q.x*1.6,q.y*2.1),gi=floor(g),gf=fract(g); float shelf=step(.12,gf.y)*step(.05,gf.x)*step(gi.y,4.); vec3 item=mix(vec3(.75),shue(sh(gi+id*13.)),.55*h2+.1)*(.35+.6*sh(gi+id*7.)); c=mix(tint*.8,item,shelf*step(.3,h)*.9); c=mix(c,tint*1.5,step(S.y*.72,q.y)); }
  else if(tm==t.y){ if(r.y>0.){ vec2 g=abs(fract(vec2(q.x/1.5,q.z/1.5))-.5); c=mix(vec3(.55),vec3(5.),smoothstep(.13,.09,max(g.x,g.y*.35))); } else { vec2 g=fract(q.xz*1.2); c=mix(vec3(.36,.3,.24),vec3(.55),h2)*(.8+.2*step(.03,min(g.x,g.y))); c+=.25*smoothstep(1.2,.0,length(fract(vec2(q.x/1.5,q.z/1.5))-.5)*3.); } }
@@ -107,7 +110,7 @@ vec3 shopRoom(vec2 uv,vec3 r,vec2 id){ vec3 S=vec3(sA.xy,sA.z),p=vec3(uv,0.); fl
  sGl=1.-bar; float far=clamp(max(fw.x,fw.y)*1.2-.35,0.,1.); vec3 near=shopRoom(uv,r,id); sIn=mix(near,vec3(.8)*sTone,far); diffuseColor.rgb=mix(sFrame,vec3(.02),sGl); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.45,.05,sGl);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(.6,.0,sGl);')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=sIn*sGl*sB.w*mix(.34,.85,uNight);'); };
-  m.customProgramCacheKey = () => 'yshop2'; ctx.materials.register(m, { snow: false }); M.set(key, m); return m;
+  m.customProgramCacheKey = () => 'yshop3'; ctx.materials.register(m, { snow: false }); M.set(key, m); return m;
 }
 
 /** Glowing solid: colour that is dim by day and bright at night */

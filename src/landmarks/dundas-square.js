@@ -1,7 +1,7 @@
 /** Sankofa (Yonge-Dundas) Square and the media walls round it: 10 Dundas East (The Tenor), Atrium on Bay, the Eaton Centre corner tower, 277 Victoria, 33 Dundas East.
  *  All plans and heights from the City of Toronto 3D massing (2026), the 1 m lidar and the 20 surveyed fountain positions in OpenStreetMap. Publishes `screens` (see _yonge_lib.js). */
 import * as THREE from 'three';
-import { Kit, W, Wp, rect, hash, drape, signAtlas, shopfront, glow, lattice } from './_yonge_lib.js';
+import { Kit, W, Wp, grow, rect, hash, drape, signAtlas, shopfront, glow, lattice } from './_yonge_lib.js';
 const D = { id: 'dundas-square', x: 520, z: -1515 };
 const PLAZA = [[924.5, -1307.5], [925.6, -1310.3], [928.3, -1311.8], [933.4, -1312.8], [964.5, -1311.6], [972, -1308.7], [1009.4, -1282.7], [1012.4, -1279.4], [1013.7, -1275.2], [1013.9, -1258.3], [1011.1, -1254.4], [1004.5, -1253.2], [989.8, -1250.3], [930.8, -1250], [927, -1251.3], [924.8, -1255.7]];
 const JETS = [[941.2, -1264.1], [945.7, -1264.3], [973.1, -1264.5], [975.8, -1268.7], [977.7, -1264.2], [966.6, -1268.5], [971.1, -1268.8], [968.7, -1264.2], [962.5, -1268.8], [963.8, -1264.1], [959.3, -1264], [958, -1268.8], [953.2, -1268.9], [954.6, -1264.3], [950.2, -1264], [948.4, -1268.7], [943.9, -1268.9], [934.9, -1268.9], [939.7, -1268.8], [936.6, -1264.2]];
@@ -45,7 +45,6 @@ function model(lib, ctx, far) {
     // slab edge canopy with downlights
     for (const [p, q] of [[[928.4, -1336.4], [934.4, -1330.6]], [[934.4, -1330.6], [974, -1330.1]], [[974, -1330.1], [999.4, -1312.2]]]) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let s = 1.5; s < L; s += 3) { const c = K.seg(p, q, 23, 23.1, 1.0, s, s + 0.5); b.quad('tube', [c[0][0], 23.1, c[0][2]], [c[0][0] , 23.1, c[0][2] - 0.4], [c[1][0], 23.1, c[1][2] - 0.4], [c[1][0], 23.1, c[1][2]]); } }
     K.text(S, '10 DUNDAS EAST', 'S', -1330.3, 967, 68.2, 1.9).textSeg(S, 'CINEMAS', [974, -1330.5], [999.2, -1312.7], 21.2, 1.5, 0.3);
-    for (let y = 26; y < 65; y += 9.5) for (const [p, q] of [[[942.8, -1330.8], [983.6, -1330.3]], [[983.6, -1330.3], [1002, -1317.5]]]) { const c = K.seg(p, q, y, y + 0.16, 1.1); b.beam('black', c[0], c[1], 0.12, 0.12); }
   }
   const sw = [931.2, -1338.4], s0 = [942.8, -1330.8], s1 = [983.6, -1330.3], s2 = [1002, -1317.5];
   K.screen('tenor-main', K.seg(s0, s1, 48.4, 64.4, 0.9, 1, 25)).screen('tenor-portrait', K.seg(s0, s1, 36.2, 64.4, 0.9, 27, 40)).screen('tenor-chamfer', K.seg(s1, s2, 36.2, 64.4, 0.9, 1.4, 20.9)).screen('tenor-yonge', K.seg(sw, s0, 36.2, 64.4, 0.9, 1, 12.6));
@@ -149,7 +148,7 @@ const ready = ctx => Promise.all([0, 1].map(t => ctx.terrain.load(t, -2)));
 export default {
   id: 'dundas-square', name: 'Sankofa Square', x: D.x, z: D.z, y: 0, near: 900, far: 9000,
   info: { built: '2002', architect: 'Brown + Storey Architects', height: 9, text: 'The square at Yonge and Dundas, renamed Sankofa Square in 2024: a tilted granite plane with twenty fountains, ringed by the brightest signs in Canada.' },
-  hide: { building: [T2, A2, A3, V1, V0, C1, C2, [[1029, -1264], [1042, -1264], [1042, -1250], [1029, -1250]], rect(940, 1011, -1311, -1252)].map(Wp), sign: [T2, A2, A3, V1, V0, C1].map(Wp), tree: [T2, A2, V1, C1, STAGE].map(Wp), ground: [Wp(PLAZA)] },
+  hide: { building: [T2, A2, A3, V1, V0, C1, C2, [[1029, -1264], [1042, -1264], [1042, -1250], [1029, -1250]], rect(940, 1011, -1311, -1252)].map(Wp), sign: [T2, A2, A3, V1, V0, C1, C2, rect(950, 967, -1308.8, -1300.3)].map(p => Wp(grow(p))), tree: [T2, A2, V1, C1, STAGE].map(Wp), ground: [Wp(PLAZA)] },
   solids: [...[[T1, 90], [A2, 90], [A3, 90], [V1, 90], [V0, 90], [C2, 90], [circle(1036.2, -1257, 4.6, 12), 90], [circle(895.5, -1276.6, 9, 14), 90], [rect(950, 967, -1308.8, -1300.3), 22.4], [rect(980, 986.2, -1259.4, -1253), 21.5]].map(([p, y1]) => ({ poly: Wp(p), y0: 10, y1 })), { poly: Wp(STAGE), y0: 15, y1: 18.7 }],
   floors: [{ poly: Wp(STAGE), y: 18.95 }, ...[0, 1, 2, 3, 4].map(i => ({ poly: Wp(rect(984.5 - 0.35 * (i + 1), 984.5 - 0.35 * i, -1264.5, -1261.5)), y: 18.95 - 0.19 * (i + 1) }))],
   async build(lib, ctx) { await ready(ctx); const g = model(lib, ctx, false), f = fountains(ctx); g.add(f); g.userData.jets = f; return g; },
