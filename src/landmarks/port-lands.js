@@ -4,7 +4,7 @@ import DATA from './_waterfront_data.js';
 const H = DATA.hearn, O = H.o, S = [4309, -511], TOP = 214.4;
 const stack = (b, k, seg) => { const n = 9, r = y => 8.3 - 4.3 * Math.pow(y / TOP, 0.8); for (let i = 0; i < n; i++) b.cyl(k, S[0] - O[0], 1 + (TOP - 1) * i / n, S[1] - O[1], r(TOP * i / n), r(TOP * (i + 1) / n), (TOP - 1) / n, seg, { cap: i === n - 1 ? 'c:#2a2826' : false }); };
 export default {
-  id: 'hearn-generating-station', name: 'Hearn Generating Station', x: O[0], z: O[1], y: 0, near: 1600, far: 16000, hide: { building: [...H.f, ring(...S, 10, 12)] },
+  id: 'hearn-generating-station', name: 'Hearn Generating Station', x: O[0], z: O[1], y: 0, near: 1600, far: 16000, hide: { building: [...H.f, ring(...S, 10, 12), ring(4271.5, -487, 10, 12)] },
   info: { built: '1951', height: 215, text: 'A coal and gas power station closed in 1983. The turbine hall could hold several Parliament Buildings, and its 215 m stack is among the tallest in Canada.' },
   solids: [...solidsOf(H), { poly: ring(...S, 8.4, 12), y0: 0, y1: TOP }],
   build(lib, ctx) {
