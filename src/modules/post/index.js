@@ -10,7 +10,7 @@ const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i
 const SET = [
   ['exposure', 'Exposure', -3, 3, 0.05, 0, 'Camera'], ['fov', 'Field of view', 15, 100, 1, 60, 'Camera'], ['adaptation', 'Eye adaptation', 0, 1, 0.05, 0.6, 'Camera'],
   ['contrast', 'Contrast', 0.7, 2, 0.01, 1.55, 'Grade'], ['saturation', 'Saturation', 0, 2, 0.01, 1.3, 'Grade'], ['temperature', 'Warmth', -1, 1, 0.02, 0, 'Grade'], ['tint', 'Tint', -1, 1, 0.02, 0, 'Grade'],
-  ['bloom', 'Bloom', 0, 0.3, 0.005, 0.045, 'Lens'], ['shafts', 'Light shafts', 0, 2, 0.05, 0.6, 'Lens'], ['vignette', 'Vignette', 0, 1, 0.02, 0.4, 'Lens'], ['grain', 'Film grain', 0, 0.12, 0.002, 0.012, 'Lens'], ['sharpen', 'Sharpness', 0, 1.5, 0.05, 0.55, 'Lens'], ['ao', 'Ambient occlusion', 0, 2.5, 0.05, 1.35, 'Light'],
+  ['bloom', 'Bloom', 0, 0.3, 0.005, 0.045, 'Lens'], ['shafts', 'Light shafts', 0, 2, 0.05, 0.6, 'Lens'], ['vignette', 'Vignette', 0, 1, 0.02, 0.4, 'Lens'], ['grain', 'Film grain', 0, 0.12, 0.002, 0, 'Lens'], ['sharpen', 'Sharpness', 0, 1.5, 0.05, 0.35, 'Lens'], ['ao', 'Ambient occlusion', 0, 2.5, 0.05, 1.35, 'Light'],
   ['dof', 'Depth of field', 0, 1, 1, 0, 'Photo'], ['focus', 'Focus distance (m)', 0.3, 500, 0.1, 12, 'Photo'], ['aperture', 'Aperture f/', 1.2, 16, 0.1, 2.8, 'Photo'], ['motionBlur', 'Motion blur', 0, 1, 0.05, 0, 'Photo'], ['letterbox', 'Letterbox', 0, 1, 1, 0, 'Photo'],
 ];
 export default async function create(ctx) {

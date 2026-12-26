@@ -37,7 +37,7 @@ float tsTap(vec2 q,float z,vec4 c,vec2 sc){ q=clamp(q,vec2(uTs[21].w*1.5),vec2(1
 vec2 tsDisc(int i,float n,float ph){ float r=sqrt((float(i)+.5)/n),a=float(i)*2.39996323+ph; return vec2(cos(a),sin(a))*r; }
 // 1 = lit. p: position relative to uTs[21].xyz, n: world geometric normal
 float tsShadow(vec3 p,vec3 n,out int casc){
-  int nc=int(uTs[29].x); float ph=tsIgn(gl_FragCoord.xy+uTs[4].y*5.588238)*6.2831853,dith=tsIgn(gl_FragCoord.yx+uTs[4].y*3.11); casc=nc; vec3 q=vec3(0.); vec4 c=vec4(0.); float ndl=clamp(dot(n,uTs[0].xyz),0.,1.),sl=sqrt(1.-ndl*ndl),m=9.;
+  int nc=int(uTs[29].x); float tn=step(.5,uTs[4].y),ph=mix(.4,tsIgn(gl_FragCoord.xy+uTs[4].y*5.588238)*6.2831853,tn),dith=mix(.5,tsIgn(gl_FragCoord.yx+uTs[4].y*3.11),tn); /* noise only where temporal AA averages it away */ casc=nc; vec3 q=vec3(0.); vec4 c=vec4(0.); float ndl=clamp(dot(n,uTs[0].xyz),0.,1.),sl=sqrt(1.-ndl*ndl),m=9.;
   for(int i=0;i<4;i++){ if(i>=nc) break; int k=5+i*4; vec4 h=vec4(p,1.); q=vec3(dot(uTs[k],h),dot(uTs[k+1],h),dot(uTs[k+2],h)); vec2 e=abs(q.xy*2.-1.); m=max(e.x,e.y); if(m<.97-.11*dith){ casc=i; break; } }
   if(casc>=nc) return -1.;
   int k=5+casc*4; c=uTs[k+3]; float tx=c.w,iz=1./uTs[29].z; vec2 sc=vec2(nc>1?.5:1.,nc>2?.5:1.); float px=uTs[21].w;

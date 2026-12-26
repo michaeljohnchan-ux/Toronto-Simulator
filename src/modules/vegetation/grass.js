@@ -8,8 +8,8 @@ uniform highp sampler2D uWin; uniform vec3 uCam0; uniform vec2 uCtr; uniform flo
 vec4 h4(vec2 p){ vec4 q=fract(vec4(p.xyxy)*vec4(.1031,.1030,.0973,.1099)); q+=dot(q,q.wzxy+33.33); return fract((q.xxyz+q.yzzw)*q.zywx); }
 float win(ivec2 c){ return texelFetch(uWin,c&${T - 1},0).x; }
 void grassMain(){
-  vec2 cc=floor(uCtr/uG.x),c=iG+uG.y*floor((cc-iG)/uG.y+.5); vec4 h=h4(mod(c,8192.)+.5); vec2 xz=(c+h.xy)*uG.x; vec2 w=xz/${C}; ivec2 t=ivec2(floor(w)); float cls=floor(texelFetch(uWin,t&${T - 1},0).y+.5); float dist=length(xz-uCam0.xz),dc=length(xz-uCtr);
-  float kind=cls==13.||cls==14.?1.:cls==21.?2.:cls==28.?3.:0.; float R=uG.z*(kind==1.?1.:1.25); float keep=kind>0.&&dc<R?1.-smoothstep(R*.55,R,dc):0.; vec4 e=h4(mod(floor(xz/2.7),4096.)+7.); if(h.z>keep||(kind==2.&&h.w<.35)) { gP=vec3(0.,-1e5,0.); gN=vec3(0.,1.,0.); return; }
+  vec2 cc=floor(uCtr/uG.x),c=iG+uG.y*floor((cc-iG)/uG.y+.5); vec4 h=h4(mod(c,8192.)+.5); vec2 xz=(c+h.xy)*uG.x; vec2 w=xz/${C}; ivec2 t=ivec2(floor(w)); vec4 wt=texelFetch(uWin,t&${T - 1},0); float cls=wt.z==float(t.x)&&wt.w==float(t.y)?floor(wt.y+.5):-1.; /* a cell not refreshed yet still describes a place 46 m away */ float dist=length(xz-uCam0.xz),dc=length(xz-uCtr);
+  float kind=cls==13.||cls==14.?1.:cls==21.?2.:cls==28.?3.:0.; float R=uG.z*(kind==1.?1.:1.25); float keep=kind>0.&&dc<R?1.-smoothstep(R*.55,R,dc):0.; vec4 e=h4(mod(floor(xz/2.7),4096.)+7.); if(h.z>=keep||(kind==2.&&h.w<.35)) { gP=vec3(0.,-1e5,0.); gN=vec3(0.,1.,0.); return; }
   vec2 f=fract(w-.5); ivec2 b=ivec2(floor(w-.5)); float y=mix(mix(win(b),win(b+ivec2(1,0)),f.x),mix(win(b+ivec2(0,1)),win(b+ivec2(1,1)),f.x),f.y); if(abs(y-texelFetch(uWin,t&${T - 1},0).x)>.12) y=texelFetch(uWin,t&${T - 1},0).x;
   float len=kind==1.?.052+.035*h.w+.05*step(.93,h.w):kind==2.?.16+.26*h.w*e.x:.18+.22*h.w; len*=1.-uSnow*.85; float a=h.w*37.+aB.z; vec2 d=vec2(cos(a),sin(a)); float litter=uSea.y*(kind==2.?.9:.30+.5*e.y); bool leaf=h.z*3.71-floor(h.z*3.71)<litter*.55;
   vec3 dry=vec3(.150,.118,.050),lush=kind==1.?mix(vec3(.050,.086,.020),vec3(.072,.100,.028),e.z):vec3(.045,.075,.022); vec3 g=mix(lush,dry,clamp(uSea.x*(.55+.6*e.w)+.10*step(.9,h.w),0.,1.));
@@ -25,7 +25,7 @@ export class Grass {
     const m = this.mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .85, metalness: 0 }); m.name = 'veg-grass'; m.userData.samplers = 1; m.envMapIntensity = .5;
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <beginnormal_vertex>', 'grassMain(); vec3 objectNormal=gN;').replace('#include <begin_vertex>', 'vec3 transformed=gP-uCam0;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying float vTip;').replace('#include <map_fragment>', 'diffuseColor.rgb=vCol;').replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=mix(.55,1.,vTip); reflectedLight.directDiffuse*=mix(.6,1.,vTip); reflectedLight.directSpecular*=.25;'); };
-    m.customProgramCacheKey = () => 'veg-grass'; ctx.materials.register(m, { snow: .6, wet: .3, translucent: true }); this.setup(ctx.quality);
+    m.customProgramCacheKey = () => 'veg-grass3'; ctx.materials.register(m, { snow: .6, wet: .3, translucent: true }); this.setup(ctx.quality);
   }
   isG(c) { return +(c === 13 || c === 14 || c === 21 || c === 28); }
   setup(q) {
@@ -40,7 +40,7 @@ export class Grass {
     // refresh stale texels, nearest rows first, a slice per frame
     const cx = Math.floor(cam.x / C), cz = Math.floor(cam.z / C), H = T / 2, t0 = performance.now(); let n = 0, ch = false;
     for (let k = 0; k < T * T; k++) { const i = (this.next + k) & (T * T - 1), tx = i & (T - 1), tz = i >> 7, wx = tx + T * Math.floor((cx - tx) / T + .5), wz = tz + T * Math.floor((cz - tz) / T + .5); if (this.tag[i * 2] === wx && this.tag[i * 2 + 1] === wz) continue;
-      const was = this.isG(this.win[i * 4 + 1]), X = (wx + .5) * C, Z = (wz + .5) * C, c = G.codeAt(X, Z); this.count += this.isG(c) - was; if (c === -1) { this.win[i * 4 + 1] = -1; ch = this.busy = true; continue; } this.tag[i * 2] = wx; this.tag[i * 2 + 1] = wz; this.win[i * 4] = G.surfaceY(X, Z); this.win[i * 4 + 1] = c; ch = true; if (!(++n & 63) && performance.now() - t0 > 1.6) { this.next = i + 1; this.busy = true; break; } }
+      const was = this.isG(this.win[i * 4 + 1]), X = (wx + .5) * C, Z = (wz + .5) * C, c = G.codeAt(X, Z); this.count += this.isG(c) - was; if (c === -1) { this.win[i * 4 + 1] = -1; ch = this.busy = true; continue; } this.tag[i * 2] = wx; this.tag[i * 2 + 1] = wz; this.win[i * 4] = G.surfaceY(X, Z); this.win[i * 4 + 1] = c; this.win[i * 4 + 2] = wx; this.win[i * 4 + 3] = wz; ch = true; if (!(++n & 63) && performance.now() - t0 > 1.6) { this.next = i + 1; this.busy = true; break; } }
     if (ch) this.tex.needsUpdate = true; this.mesh.visible = this.count > T * T * .03;
   }
 }

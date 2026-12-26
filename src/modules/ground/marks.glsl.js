@@ -28,10 +28,10 @@ Ground groundShade(){
   if(c==6&&v==2){ layer=2.; alb=vec3(.17,.165,.155); } if(c==6&&v==1) alb*=1.12; if(c==27&&v==1) al=true; if(c==30||c==8||c==38) al=true;
   if(c==13){ if(v==2) alb=vec3(.105,.105,.04); else if(v==4) alb=vec3(.05,.105,.025); else if(v==6) alb=vec3(.045,.085,.03); } if(c==21&&v==1) alb=vec3(.08,.09,.035);
   if(c==39){ if(v==1) { alb=vec3(.2,.19,.17); } else if(v==2){ layer=9.; alb=vec3(.09,.075,.05); } uv=vec2(st.x,st.y); ns=0.; } if(c==0&&v==1){ layer=2.; alb=vec3(.32,.5,.55); }
-  if(al) uv=st; float im=gM[int(layer)]; vec2 gx=dFdx(uv)*im,gy=dFdy(uv)*im; vec4 a,nn; gtex(layer,uv*im,gx,gy,texture(gW,w/29.).b,a,nn);
-  vec3 tex=2.*a.rgb*a.rgb; float ao=nn.z; vec3 col=alb*mix(vec3(1.),tex,mix(.55,1.,nearK)); float rough=clamp(a.a*rs,.05,1.),metal=0.; vec2 nxy=(nn.xy*2.-1.)*ns*mix(.25,1.,nearK); float groove=0.; vec2 gN2=vec2(0.);
+  if(al) uv=st; float im=gM[int(layer)]; bool asph=c==1||c==2||c==25||c==26||c==4||c==6||c==7||c==3||c==22||c==35; float fine=asph?mix(.8,.4,smoothstep(2.,16.,dist)):mix(1.,.55,smoothstep(12.,90.,dist)); // stone-sized contrast fades before a stone is a pixel wide: no grain, no shimmer
+  vec2 gx=dFdx(uv)*im*1.4,gy=dFdy(uv)*im*1.4; vec4 a,nn; gtex(layer,uv*im,gx,gy,texture(gW,w/29.).b,a,nn);
+  vec3 tex=2.*a.rgb*a.rgb; float ao=nn.z; tex=mix(vec3(1.),tex,fine); vec3 col=alb*tex; float rough=clamp(a.a*rs,.05,1.),metal=0.; vec2 nxy=(nn.xy*2.-1.)*ns*min(fine,mix(.25,1.,nearK)); float groove=0.; vec2 gN2=vec2(0.);
   float s=st.x,t=st.y;
-  bool asph=c==1||c==2||c==25||c==26||c==4||c==6||c==7||c==3||c==22||c==35;
   if(asph&&!(c==6&&v==2)){
     float age=c==1?seed:c==2||c==25?.55:gh(floor(w/90.)); col*=mix(.72,1.3,age)*(1.+macro*.34);
     float cr=W1.r*smoothstep(.25,.8,age+macro*.5)*midK; float tar=W1.g*smoothstep(.45,.75,age)*midK; col*=1.-.55*cr; col=mix(col,vec3(.028),tar*.85); rough=mix(rough,.55,tar*.8); nxy*=1.-tar*.8;
