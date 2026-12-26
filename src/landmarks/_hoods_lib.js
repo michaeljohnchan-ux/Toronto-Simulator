@@ -6,7 +6,10 @@ const C = new THREE.Color(), lin = (h) => { C.set(h); return [C.r, C.g, C.b]; };
 export const mulberry = (a) => () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 export class HB extends MeshBuilder {
-  constructor() { super(); this.c = [1, 1, 1]; }
+  constructor() { super(); this.c = [1, 1, 1]; this.cell = ''; this.lod = 0; }
+  /** with b.lod = cell size, everything drawn inside detail() goes to per-cell meshes that lodUpdate() hides at distance */
+  _g(k) { return super._g(k + this.cell); }
+  detail(fn) { if (this.lod && !this.cell) { const e = this.m.elements; this.cell = '@' + Math.floor(e[12] / this.lod) + '_' + Math.floor(e[14] / this.lod); fn(); this.cell = ''; } else fn(); }
   /** current vertex colour (sRGB hex), k = brightness */
   col(h, k = 1) { const l = lin(h); this.c = [l[0] * k, l[1] * k, l[2] * k]; return this; }
   _v(g, ...a) { (g.c || (g.c = [])).push(this.c[0], this.c[1], this.c[2]); return super._v(g, ...a); }
@@ -28,8 +31,10 @@ export class HB extends MeshBuilder {
     const { x, y, w, h, arch = 0, kind = 'sash' } = q, fr = q.frame ?? o.frame ?? 0xe9e4d8, f = q.fw || 0.06; if (kind === 'none') return;
     const lit = q.lit ?? (o.lit ? o.lit() : 0), pane = (r) => { this.c = [lit, lit * (q.cool ? .92 : .74), lit * (q.cool ? .8 : .44)]; this.poly2('glass', r, z, kind === 'shop' ? 1000 : 0, kind === 'shop' ? y : 0); };
     if (kind === 'blank') { this.col(fr); this.poly2('plain', ring, z); return; }
-    if (kind === 'door') { this.col(fr); this.poly2('plain', ring, z); const gy = y + h * (q.glaze ?? .45), gh = h - (gy - y) - .16; if (q.glaze !== 1) { this.c = [lit, lit * .74, lit * .44]; this.quad('glass', [x + .14, gy, z + .02], [x + w - .14, gy, z + .02], [x + w - .14, gy + gh, z + .02], [x + .14, gy + gh, z + .02]); } this.col(fr, .7); this.bar('plain', x + .14, y + .16, x + w - .14, gy - .16, z, .025); this.col(0xc9b57a); this.box('plain', x + w - .1, y + h * .46, z + .05, .04, .12, .06); return; }
-    pane(ring); this.col(fr); const B = (a, b, c, d, t) => this.bar('plain', a, b, c, d, z, t); B(x, y, x + w, y + f * 1.3); B(x, y, x + f, y + h - arch); B(x + w - f, y, x + w, y + h - arch); if (!arch) B(x, y + h - f, x + w, y + h);
+    if (kind === 'door') { this.col(fr); this.poly2('plain', ring, z); const gy = y + h * (q.glaze ?? .45), gh = h - (gy - y) - .16; if (q.glaze !== 1) { this.c = [lit, lit * .74, lit * .44]; this.quad('glass', [x + .14, gy, z + .02], [x + w - .14, gy, z + .02], [x + w - .14, gy + gh, z + .02], [x + .14, gy + gh, z + .02]); } this.detail(() => { this.col(fr, .7); this.bar('plain', x + .14, y + .16, x + w - .14, gy - .16, z, .025); this.col(0xc9b57a); this.box('plain', x + w - .1, y + h * .46, z + .05, .04, .12, .06); }); return; }
+    pane(ring); if (this.lod && !this.cell) { this.detail(() => this.sashBars(q, z, fr, f)); return; } this.sashBars(q, z, fr, f);
+  }
+  sashBars(q, z, fr, f) { const { x, y, w, h, arch = 0, kind = 'sash' } = q; this.col(fr); const B = (a, b, c, d, t) => this.bar('plain', a, b, c, d, z, t); B(x, y, x + w, y + f * 1.3); B(x, y, x + f, y + h - arch); B(x + w - f, y, x + w, y + h - arch); if (!arch) B(x, y + h - f, x + w, y + h);
     if (kind === 'sash') { B(x, y + (h - arch) * .52, x + w, y + (h - arch) * .52 + f, .07); if (q.mull) for (let i = 1; i <= q.mull; i++) B(x + w * i / (q.mull + 1) - f / 2, y, x + w * i / (q.mull + 1) + f / 2, y + h - arch * .3, .07); }
     if (kind === 'shop' || kind === 'grid') { const n = q.nx ?? Math.max(1, Math.round(w / 1.5)), m = q.ny || 0; for (let i = 1; i < n; i++) B(x + w * i / n - f / 2, y, x + w * i / n + f / 2, y + h - arch * .4); for (let i = 1; i <= m; i++) B(x, y + (h - arch) * i / (m + 1) - f / 2, x + w, y + (h - arch) * i / (m + 1) + f / 2); if (q.transom) B(x, y + h - q.transom, x + w, y + h - q.transom + f); }
     if (kind === 'louvre') for (let i = 1; i < h / .14; i++) B(x, y + i * .14 - .05, x + w, y + i * .14);
@@ -46,11 +51,11 @@ export class HB extends MeshBuilder {
   tex(k, x, y, w, h, z, uv, flip) { const [a, t, b, m] = flip ? [uv[2], uv[1], uv[0], uv[3]] : uv, s = this.c; this.c = [1, 1, 1]; this.quad(k, [x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z], [[a, m], [b, m], [b, t], [a, t]]); this.c = s; return this; }
   /** double-sided sign blade standing out from the wall (plane perpendicular to it) */
   blade(k, x, y, z0, w, h, uv, t = .12) { const [a, tp, b, m] = uv, s = this.c; this.c = [1, 1, 1]; this.quad(k, [x + t / 2, y, z0 + w], [x + t / 2, y, z0], [x + t / 2, y + h, z0], [x + t / 2, y + h, z0 + w], [[a, m], [b, m], [b, tp], [a, tp]]); this.quad(k, [x - t / 2, y, z0], [x - t / 2, y, z0 + w], [x - t / 2, y + h, z0 + w], [x - t / 2, y + h, z0], [[a, m], [b, m], [b, tp], [a, tp]]); this.c = s; this.quad('plain', [x - t / 2, y, z0 + w], [x + t / 2, y, z0 + w], [x + t / 2, y + h, z0 + w], [x - t / 2, y + h, z0 + w]); this.quad('plain', [x - t / 2, y + h, z0 + w], [x + t / 2, y + h, z0 + w], [x + t / 2, y + h, z0], [x - t / 2, y + h, z0]); this.quad('plain', [x - t / 2, y, z0], [x + t / 2, y, z0], [x + t / 2, y, z0 + w], [x - t / 2, y, z0 + w]); return this; }
-  build(mats, o = {}) { const { cast = true, receive = true } = o, G = new THREE.Group();
-    for (const [k, g] of this.b) { if (!g.i.length) continue; const n = g.p.length / 3, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); const N = new Int8Array(n * 4); for (let i = 0; i < n; i++) { N[i * 4] = Math.round(g.n[i * 3] * 127); N[i * 4 + 1] = Math.round(g.n[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(g.n[i * 3 + 2] * 127); } geo.setAttribute('normal', new THREE.BufferAttribute(N, 4, true));
+  build(mats, o = {}) { const { cast = true, receive = true } = o, G = new THREE.Group(), cells = new Map();
+    for (const [key, g] of this.b) { const [k, cell] = key.split('@'); if (!g.i.length) continue; const n = g.p.length / 3, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); const N = new Int8Array(n * 4); for (let i = 0; i < n; i++) { N[i * 4] = Math.round(g.n[i * 3] * 127); N[i * 4 + 1] = Math.round(g.n[i * 3 + 1] * 127); N[i * 4 + 2] = Math.round(g.n[i * 3 + 2] * 127); } geo.setAttribute('normal', new THREE.BufferAttribute(N, 4, true));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2)); const c = new Uint16Array(n * 4); for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) c[i * 4 + j] = Math.min(65535, Math.max(0, g.c[i * 3 + j] * 65535)); c[i * 4 + 3] = 65535; } geo.setAttribute('color', new THREE.BufferAttribute(c, 4, true));
-      geo.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(g.i, 1) : new THREE.Uint16BufferAttribute(g.i, 1)); if (!mats[k]) console.warn('HB: no material for', k); const m = new THREE.Mesh(geo, mats[k] || new THREE.MeshStandardMaterial({ color: 0xff00ff })); m.name = k; m.castShadow = cast && k !== 'glass' && k !== 'sign' && k !== 'art'; m.receiveShadow = receive; G.add(m); }
-    this.b.clear(); return G; }
+      geo.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(g.i, 1) : new THREE.Uint16BufferAttribute(g.i, 1)); if (!mats[k]) console.warn('HB: no material for', k); const m = new THREE.Mesh(geo, mats[k] || new THREE.MeshStandardMaterial({ color: 0xff00ff })); m.name = k; m.castShadow = cast && k !== 'glass' && k !== 'sign' && k !== 'art'; m.receiveShadow = receive; let H = G; if (cell) { H = cells.get(cell); if (!H) { cells.set(cell, H = new THREE.Group()); H.userData.box = new THREE.Box3(); G.add(H); } geo.computeBoundingBox(); H.userData.box.union(geo.boundingBox); m.castShadow = false; } H.add(m); }
+    G.userData.cells = [...cells.values()]; this.b.clear(); return G; }
 }
 
 // ---------------------------------------------------------------- materials
@@ -119,3 +124,8 @@ export function rect(cx, cz, w, d, a = 0) { const c = Math.cos(a), s = Math.sin(
 /** offset a convex-ish CCW polygon by d (+ = outwards) */
 export function inset(poly, d) { const n = poly.length; return poly.map((p, i) => { const a = poly[(i + n - 1) % n], b = poly[(i + 1) % n], l1 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, l2 = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, n1 = [(p[1] - a[1]) / l1, -(p[0] - a[0]) / l1], n2 = [(b[1] - p[1]) / l2, -(b[0] - p[0]) / l2], k = Math.max(.35, 1 + n1[0] * n2[0] + n1[1] * n2[1]); return [p[0] + (n1[0] + n2[0]) * d / k, p[1] + (n1[1] + n2[1]) * d / k]; }); }
 export { THREE };
+/** far state from [[world poly, y0, y1, sRGB wall, sRGB roof], ...]: one vertex-coloured mesh */
+export function farPrisms(lib, X, Z, list) { const b = new HB(); for (const [p, y0, y1, w, r] of list) { b.col(w); b.prism('plain', rel(p, X, Z), y0, y1, { cap: false }); b.col(r); b.cap('plain', rel(p, X, Z), y1); } return b.build({ plain: plain(lib) }); }
+const lodP = new THREE.Vector3();
+/** show detail cells only within r metres of the camera (call from a landmark's update) */
+export function lodUpdate(ctx, obj, r = 60) { const p = lodP.copy(ctx.camera.position).sub(obj.position); for (const c of obj.userData.cells || []) c.visible = c.userData.box.distanceToPoint(p) < (c.visible ? r + 3 : r); }

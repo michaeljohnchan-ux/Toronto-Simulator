@@ -1,6 +1,6 @@
 /* Chinatown: Spadina from Sullivan to College on surveyed footprints, stacked bilingual signs, produce stands, Dragon City, lanterns,
    and the pair of red gateway masts with a dragon and a phoenix in the Spadina median at Dundas. */
-import { HB, art, Signs, glass, leaves, paint, plain, fabric, shingle, flatRoof, pave, mulberry, terrainFor, THREE } from './_hoods_lib.js';
+import { HB, art, Signs, glass, leaves, lodUpdate, paint, plain, fabric, shingle, flatRoof, pave, mulberry, terrainFor, THREE } from './_hoods_lib.js';
 import { buildRow, rowFar, rowSolids } from './_hoods_street.js';
 import DATA from './_hoods_rows.js';
 const X = -920, Z = -1090, rows = DATA.china, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -24,7 +24,7 @@ export default {
   info: { built: '1960s onward', text: 'Toronto\'s downtown Chinatown moved west to Spadina after the first one was cleared for City Hall. The red gateway masts at Dundas went up with the Spadina streetcar line in 1997.' },
   hide: { building: rows.map(r => r[0]), sign: rows.map(r => r[0]) }, solids: rowSolids(rows),
   async build(lib, ctx) {
-    await terrainFor(ctx, [[-1040, -1400], [-900, -1090], [-800, -900], [-1040, -1000]]); const b = new HB(), signs = new Signs(lib, 4096, 2048, 60), h = (x, z) => ctx.heightAt(x, z), R = mulberry(12);
+    await terrainFor(ctx, [[-1040, -1400], [-900, -1090], [-800, -900], [-1040, -1000]]); const b = new HB(), signs = new Signs(lib, 4096, 2048, 60), h = (x, z) => ctx.heightAt(x, z), R = mulberry(12); b.lod = 40;
     buildRow(b, rows, { X, Z, signs, ground: h, seed: 11, style, cjk, mural0: 9 });
     // gateway masts in the median, lantern strings along both sidewalks
     const at = (x, z, a, f) => b.at(x - X, h(x, z), z - Z, a, 1, f); at(-884.5, -1062, .3, () => mast(b, 0)); at(-908.5, -1136, .3 + Math.PI, () => mast(b, 1));
@@ -33,6 +33,7 @@ export default {
     const [m, s] = await Promise.all([art(lib), signs.mat({ glow: 1 })]);
     return b.build({ paint: paint(lib), plain: plain(lib), stone: plain(lib), gloss: lib.mat({ vertexColors: true, roughness: .28 }), lantern, fabric: fabric(lib), shingle: shingle(lib), roof: flatRoof(lib), pave: pave(lib), glass: glass(ctx), leaf: leaves(ctx), art: m, sign: s });
   },
+  update(dt, ctx, obj) { lodUpdate(ctx, obj, 60); },
   buildFar(lib) { return rowFar(rows, X, Z, style, 11).build({ plain: plain(lib) }); },
 };
 let lantern;

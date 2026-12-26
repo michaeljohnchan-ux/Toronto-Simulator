@@ -1,6 +1,6 @@
 /* Kensington Market: every shop on Kensington Avenue, Augusta Avenue and Baldwin Street on its real footprint and lidar height,
    the garden car on Augusta, the cat-on-a-chair and globe street poles at Spadina, painted garages and side-wall murals. */
-import { HB, art, Signs, glass, leaves, paint, plain, fabric, shingle, flatRoof, pave, clump, mulberry, terrainFor, THREE } from './_hoods_lib.js';
+import { HB, art, Signs, glass, leaves, paint, plain, fabric, lodUpdate, shingle, flatRoof, pave, clump, mulberry, terrainFor, THREE } from './_hoods_lib.js';
 import { buildRow, rowFar, rowSolids } from './_hoods_street.js';
 import DATA from './_hoods_rows.js';
 const X = -1170, Z = -1250, rows = DATA.kens;
@@ -22,12 +22,13 @@ export default {
   info: { built: '1880s onward', text: 'Victorian houses with shops built out to the sidewalk: vintage clothes on Kensington Avenue, food and cafés on Augusta. A National Historic Site since 2006.' },
   hide: { building: rows.map(r => r[0]), sign: rows.map(r => r[0]) }, solids: rowSolids(rows),
   async build(lib, ctx) {
-    await terrainFor(ctx, [[-1300, -1450], [-1000, -1450], [-1300, -1000], [-1000, -1000]]); const b = new HB(), signs = new Signs(lib, 4096, 2048, 62), R = mulberry(4), h = (x, z) => ctx.heightAt(x, z);
+    await terrainFor(ctx, [[-1300, -1450], [-1000, -1450], [-1300, -1000], [-1000, -1000]]); const b = new HB(), signs = new Signs(lib, 4096, 2048, 62), R = mulberry(4), h = (x, z) => ctx.heightAt(x, z); b.lod = 40;
     buildRow(b, rows, { X, Z, signs, ground: h, seed: 3, mural0: 2 });
     const at = (x, z, a, f) => b.at(x - X, h(x, z), z - Z, a, 1, f);
-    at(-1250.2, -1373, 1.27 + Math.PI, () => gardenCar(b, R)); at(-1001.5, -1371, 1.2, () => catPole(b)); at(-976.5, -1299, 1.2, () => globePole(b));
+    at(-1250.2, -1373, 1.27 + Math.PI, () => b.detail(() => gardenCar(b, R))); at(-1001.5, -1371, 1.2, () => b.detail(() => catPole(b))); at(-976.5, -1299, 1.2, () => b.detail(() => globePole(b)));
     const [m, s] = await Promise.all([art(lib), signs.mat({ glow: .55 })]);
     return b.build({ paint: paint(lib), plain: plain(lib), fabric: fabric(lib), shingle: shingle(lib), roof: flatRoof(lib), pave: pave(lib), glass: glass(ctx), leaf: leaves(ctx), art: m, sign: s });
   },
+  update(dt, ctx, obj) { lodUpdate(ctx, obj, 60); },
   buildFar(lib) { return rowFar(rows, X, Z, null, 3).build({ plain: plain(lib) }); },
 };
