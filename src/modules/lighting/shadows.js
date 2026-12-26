@@ -1,0 +1,74 @@
+/* Cascaded shadow maps for the key light (sun or moon) in one depth atlas.
+   Nested, sphere-fitted, texel-snapped cascades: they never shimmer when the camera turns or moves. The far ones are refreshed every few frames.
+   three's own WebGLShadowMap draws the casters (so instancing, skinning, morphs, batching, alpha tests, mesh.customDepthMaterial and onBeforeShadow all work),
+   but it gets our flat, pre-culled caster list and our atlas viewport instead of walking the scene for every cascade. */
+import * as THREE from 'three';
+import { U, set, tier } from './shared.js';
+const V = () => new THREE.Vector3(), ALWAYS = { intersectsSphere: () => true, intersectsObject: () => true, intersectsBox: () => true, intersectsSprite: () => true, containsPoint: () => true };
+const EVERY = [1, 1, 3, 7], EVERY_LOW = [1, 3, 5, 7], BACK = 3200;
+
+export class Cascades {
+  constructor(ctx) {
+    this.ctx = ctx; this.r = ctx.renderer; this.frame = 0; this.dir = V().set(0, 1, 0); this.want = V().set(0, 1, 0); this.on = false; this.scale = 1; this.list = []; this.pool = []; this.stats = { casters: 0, drawn: 0 };
+    this.root = { visible: true, layers: { test: () => false }, children: [], isMesh: false }; this.origin = V();
+    const sm = this.r.shadowMap; this.orig = sm.render; sm.render = (lights, scene, camera) => { this.orig.call(sm, lights, scene, camera); if (scene === ctx.scene) this.render(camera); };
+    this.build(ctx.quality);
+  }
+  build(q) {
+    const S = this.size = Math.min(q.shadowMap, 4096), n = this.n = Math.max(1, Math.min(4, q.cascades)), cols = n > 1 ? 2 : 1, rows = Math.ceil(n / 2) || 1; this.tier = tier(q); this.map?.depthTexture?.dispose(); this.map?.dispose();
+    const W = cols * S, H = rows * S, rev = this.r.state.buffers.depth.getReversed(); this.W = W; this.H = H;
+    this.map = new THREE.WebGLRenderTarget(W, H, { format: THREE.RedFormat, type: THREE.UnsignedByteType, generateMipmaps: false }); const d = this.map.depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType);
+    d.format = THREE.DepthFormat; d.compareFunction = rev ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; d.name = 'sunShadowAtlas'; this.map.scissorTest = true; U.uTsShadow.value = d; this.r.initRenderTarget(this.map); /* must exist with its compare mode even before the first shadow pass */
+    this.casc = Array.from({ length: n }, (_, i) => {
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); cam.matrixAutoUpdate = false; const vp = new THREE.Vector4(i % 2, i >> 1, 1, 1);
+      const sh = { camera: cam, map: this.map, mapPass: null, mapSize: new THREE.Vector2(S, S), autoUpdate: true, needsUpdate: true, matrix: new THREE.Matrix4(), _ext: new THREE.Vector2(cols, rows), getFrameExtents() { return this._ext; }, getViewportCount: () => 1, getViewport: () => vp, getCamera: () => cam, getFrustum: () => ALWAYS, updateMatrices() { }, isPointLightShadow: false };
+      return { i, cam, light: { shadow: sh, isPointLight: false, isLight: true }, valid: false, R: 0, c: V(), wrote: -1, rows: new Float32Array(12) };
+    });
+    this.force = true;
+  }
+  splits() {                       // far distances; at altitude everything slides outwards, quantised so texels stay put
+    const { ctx, n } = this, p = ctx.camera.position, g = Math.max(0, p.y - ctx.heightAt(p.x, p.z)), k = Math.max(1, g / 55); if (k > this.scale * 1.18 || k < this.scale / 1.18) this.scale = k < 1.1 ? 1 : k;
+    const s = this.scale, first = (n > 2 ? 13 : 32) * Math.max(1, s * 5 / (n > 2 ? 1 : 2) * (s > 1 ? 1 : 0.2)), far = Math.max(ctx.quality.shadowFar * Math.min(1 + (s - 1) * 0.55, 9), first * 2.2); this.far = far;
+    return Array.from({ length: n }, (_, i) => n === 1 ? far : first * Math.pow(far / first, Math.pow(i / (n - 1), 1.05)));
+  }
+  render(camera) {
+    const main = this.ctx.camera; if (camera !== main || this.last === this.ctx.engine.frame || !this.on) return; this.last = this.ctx.engine.frame; this.frame++;
+    const r = this.r, rev = r.state.buffers.depth.getReversed();
+    if (this.dir.dot(this.want) < 0.9999985 || this.force) { const jump = this.dir.dot(this.want) < 0.9995; this.dir.copy(this.want); if (jump) this.force = true; }
+    const L = this.dir, right = V().set(L.z, 0, -L.x); if (right.lengthSq() < 1e-6) right.set(1, 0, 0); right.normalize(); const up = V().crossVectors(L, right).normalize();
+    const f = this.splits(), ty = Math.tan(main.fov * Math.PI / 360) / main.zoom, t2 = ty * ty * (1 + main.aspect * main.aspect), fwd = V().set(0, 0, -1).transformDirection(main.matrixWorld), pos = V().setFromMatrixPosition(main.matrixWorld);
+    const ev = this.tier ? EVERY : EVERY_LOW; let collected = false, drawn = 0;
+    for (const c of this.casc) {
+      const fi = f[c.i], big = t2 >= 1, cd = big ? fi : fi * (1 + t2) / 2, R = Math.ceil((big ? fi * Math.sqrt(t2) : cd) * (c.i ? 1.06 : 1.02) * 4) / 4;
+      if (!this.force && c.valid && (this.frame + c.i) % ev[c.i] && Math.abs(R - c.R) < 1e-3) continue;
+      const texel = 2 * R / this.size, ctr = V().copy(pos).addScaledVector(fwd, cd), x = Math.floor(ctr.dot(right) / texel) * texel, y = Math.floor(ctr.dot(up) / texel) * texel, z = Math.floor(ctr.dot(L) / 4) * 4;
+      const range = BACK + 2 * R + 400, cam = c.cam; c.R = R; c.texel = texel; c.range = range; c.valid = true; c.x = x; c.y = y; c.z = z;
+      cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 0; cam.far = range; cam._reversedDepth = rev; cam.updateProjectionMatrix();
+      const top = z + BACK + R, o = V().set(0, 0, 0).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(L, top); cam.matrixWorld.makeBasis(right, up, L).setPosition(o); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.matrix.copy(cam.matrixWorld); cam.matrixWorldAutoUpdate = false;
+      c.right = right.clone(); c.up = up.clone(); c.L = L.clone(); c.top = top;
+      if (!collected) { this.collect(); collected = true; }
+      const out = this.root.children; out.length = 0; const minR = c.i ? texel * (this.tier ? 1.6 : 2.5) : 0;
+      for (let i = 0; i < this.list.length; i++) { const e = this.list[i]; if (e.r < 1e8) { if (e.r < minR) continue; const px = right.x * e.x + right.y * e.y + right.z * e.z - x, py = up.x * e.x + up.y * e.y + up.z * e.z - y; if (Math.abs(px) > R + e.r || Math.abs(py) > R + e.r) continue; const pz = L.x * e.x + L.y * e.y + L.z * e.z; if (pz - e.r > top || pz + e.r < top - range) continue; } out.push(e.o); }
+      drawn += out.length; const S = this.size; this.map.scissor.set((c.i % 2) * S, (c.i >> 1) * S, S, S);
+      this.orig.call(r.shadowMap, [c.light], this.root, main);
+    }
+    if (collected) { this.stats.casters = this.list.length; this.stats.drawn = drawn; } this.force = false; this.root.children.length = 0; this.write(pos, rev);
+  }
+  /** uniforms: light-space rows relative to an origin near the camera, computed in doubles */
+  write(pos, rev) {
+    const O = this.origin.set(Math.round(pos.x / 16) * 16, Math.round(pos.y / 16) * 16, Math.round(pos.z / 16) * 16), cols = this.W / this.size, rows = this.H / this.size;
+    for (const c of this.casc) { const k = 5 + c.i * 4, h = 0.5 / c.R, z = (rev ? 1 : -1) / c.range;
+      set(k, c.right.x * h, c.right.y * h, c.right.z * h, (c.right.dot(O) - c.x) * h + 0.5); set(k + 1, c.up.x * h, c.up.y * h, c.up.z * h, (c.up.dot(O) - c.y) * h + 0.5);
+      set(k + 2, c.L.x * z, c.L.y * z, c.L.z * z, rev ? 1 - (c.top - c.L.dot(O)) / c.range : (c.top - c.L.dot(O)) / c.range); set(k + 3, (c.i % 2) / cols, (c.i >> 1) / rows, 0, c.texel); }
+    set(21, O.x, O.y, O.z, 1 / this.size); set(29, this.n, 0.0075, this.casc[0].range, 0);
+  }
+  collect() {
+    const L = this.list, P = this.pool; L.length = 0; let k = 0; const c = V();
+    const add = (o) => { let e = P[k]; if (!e) P[k] = e = { o: null, x: 0, y: 0, z: 0, r: 0 }; k++; e.o = o; const g = o.geometry;
+      let s = null; if (o.frustumCulled !== false) { if (o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh) { if (o.boundingSphere === null) o.computeBoundingSphere(); s = o.boundingSphere; } else { if (g.boundingSphere === null) g.computeBoundingSphere(); s = g.boundingSphere; } }
+      if (s && s.radius >= 0) { c.copy(s.center).applyMatrix4(o.matrixWorld); e.x = c.x; e.y = c.y; e.z = c.z; e.r = s.radius * o.matrixWorld.getMaxScaleOnAxis(); } else e.r = 1e9; L.push(e); };
+    const walk = (o) => { if (!o.visible) return; if (o.castShadow && (o.isMesh || o.isLine || o.isPoints) && o.layers.mask & 1 && o.material) { if (!(o.isInstancedMesh && o.count === 0)) { add(o); return; } } const ch = o.children; for (let i = 0; i < ch.length; i++) walk(ch[i]); };
+    walk(this.ctx.scene);
+  }
+  dispose() { this.r.shadowMap.render = this.orig; this.map.dispose(); }
+}

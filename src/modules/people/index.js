@@ -1,0 +1,64 @@
+// People. MakeHuman (CC0) bodies and clothes, CMU motion capture; see docs/credits/people.json. Debug: ?people=lineup[&row=x,z,heading] | off
+import * as THREE from 'three';
+import { open } from './body.js';
+import { makeMaterials, textureArray, Crowd } from './render.js';
+import { colours } from './looks.js';
+import { Graph } from './graph.js';
+import { Sim } from './sim.js';
+export const order = 50;
+const COMBOS = [['walk', 'walk'], ['walk2', 'walk2'], ['run', 'run'], ['idle', 'idle'], ['idle2', 'idle2'], ['talk', 'talk'], ['talk2', 'talk2'], ['walk+phone', 'walk', 'phone'], ['walk+cup', 'walk', 'cup'], ['walk+umbrella', 'walk', 'umbrella'], ['walk+pocket', 'walk', 'pocket'], ['idle+phone', 'idle', 'phone'], ['idle+cup', 'idle', 'cup'], ['idle+umbrella', 'idle', 'umbrella'], ['idle+pocket', 'idle2', 'pocket']];
+const CAP = 460, LOD = [9, 24, 62];
+export default async function create(ctx) {
+  const mode = ctx.params.get('people'); if (mode === 'off') return {};
+  const G = new Graph(ctx), P = await ctx.loadPack('models/people/people.bin'); if (!P) { console.warn('people: no asset pack'); return {}; }
+  if (mode !== 'lineup') ctx.tiles.layer({ name: 'people', priority: -390, lods: [{ radius: 260, load: (tx, tz, s) => G.load(tx, tz, s) }], unload: (t) => t && G.unload(t) });
+  const B = open(P), rnd = ctx.util.rng(20260621), ly = B.m.layers, hi = ctx.quality.people > 200;
+  const W = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), ask = (m) => new Promise((ok, no) => { W.onmessage = (e) => ok(e.data); W.onerror = (e) => no(new Error('people worker: ' + e.message)); W.postMessage(m); });
+  const first = ask({ pack: P, combos: COMBOS }).then(async ({ bake }) => [bake, await ask({ season: ctx.env.season, seed: 77 })]);
+  const [cloth, weave, hair, skin] = await Promise.all([textureArray(ctx, 'cloth', ly.cloth, 1024, 1024, true, hi ? 1 : .5), textureArray(ctx, 'weave', ly.cloth, 512, 512, false, hi ? 1 : .5), textureArray(ctx, 'hair', ly.hair, 1024, 1024, true, hi ? 1 : .5), textureArray(ctx, 'skin', ly.skin, 2048, 1024, true)]);
+  const [bake, look0] = await first; { const t = bake.tex = new THREE.DataTexture(bake.data, bake.W, bake.H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
+  const mats = makeMaterials(ctx, { cloth, weave, hair, skin }, bake), frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 1.2);
+  let av = null, crowd = null, looks = [], season = null, building = false, slots = [];
+  async function dress(s, made) {
+    building = true; const m = made || await ask({ season: s, seed: 77 });
+    const geos = m.geos.map(l => l.map(g => { if (!g) return null; const G = new THREE.BufferGeometry(); for (const k in g.a) G.setAttribute(k, new THREE.BufferAttribute(...g.a[k])); G.setIndex(new THREE.BufferAttribute(g.index, 1)); G.userData.lods = g.lods; return G; }));
+    while (sim.list.length) sim.kill(sim.list.length - 1); crowd?.dispose(); looks = m.looks; crowd = new Crowd(ctx, mats, geos, CAP); slots = Array.from({ length: CAP }, (_, i) => CAP - 1 - i); sim.warm = 3; season = s; if (av) av.a = null; building = false;
+  }
+  const api = {
+    cap: CAP, get limit() { return Math.min(CAP - 4, ctx.quality.people || 140); }, get R() { const n = ctx.quality.people || 140; return n < 100 ? 65 : n < 200 ? 85 : n < 300 ? 110 : 140; },
+    visible: (x, y, z) => { sph.center.set(x, y, z); return frustum.intersectsSphere(sph); },
+    make(kind) {
+      if (!slots.length) return null; const pool = []; looks.forEach((l, i) => { if (kind === 'kid' ? l.tags.has('kid') : l.tags.has(kind) && !l.tags.has('kid')) pool.push(i); }); if (!pool.length) looks.forEach((l, i) => { if (l.tags.has('casual') && !l.tags.has('kid')) pool.push(i); });
+      const k = pool[Math.floor(rnd() * pool.length)], l = looks[k], i = slots.pop(), sc = .965 + rnd() * .07, coat = ctx.env.season === 'winter';
+      crowd.static(i, l.id, .92 + rnd() * .14, colours(l, rnd)); const h = l.hold; return { i, look: l, k, sc, hip: B.J(l.id, 0, 1) * sc, gait: h ? `walk+${h}` : coat && rnd() < .35 ? 'walk+pocket' : rnd() < .75 ? 'walk' : 'walk2', rest: h ? `idle+${h}` : coat && rnd() < .5 ? 'idle+pocket' : rnd() < .5 ? 'idle' : 'idle2', ph: rnd(), pv: 0, w: 0, lod: -2, cn: null, x: 0, y: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, dist: 0 };
+    },
+    gone(a) { crowd.show(a.i, a.k, -1); slots.push(a.i); },
+    clip(a, name, now) { if (a.cn === name) return; const C = bake.clip[name]; if (!C) return; if (a.c && !now) { a.pv = a.c.row + a.ph * a.c.n; a.w = 1; } const walks = a.c?.travel && C.travel; a.c = C; a.cn = name; if (!walks) a.ph = C.travel ? 0 : rnd(); },
+    draw(a, dt) {
+      const C = a.c; a.ph = (a.ph + (C.travel ? a.v * dt / (C.travel * a.hip) : dt / C.dur)) % 1; if (a.w > 0) a.w = Math.max(0, a.w - dt * 3.2);
+      const d = Math.hypot(a.dist, ctx.camera.position.y - a.y) / (ctx.quality.viewScale || 1), t = a.lod; let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (t >= 0 && l > t && d < LOD[t] * 1.12) l = t; if (l !== t) { a.lod = l; crowd.show(a.i, a.k, l); }
+      crowd.pose(a.i, a.x, a.y, a.z, a.h, a.sc, (C.row + a.ph * C.n + .5) / bake.H, (a.pv + .5) / bake.H, a.w * a.w * (3 - 2 * a.w));
+    },
+  };
+  const sim = new Sim(ctx, G, rnd, api);
+  ctx.events.on('teleport', () => { while (sim.list.length) sim.kill(sim.list.length - 1); sim.at = [1e9, 0]; });
+  ctx.services.when('roads').then((R) => R.addObstacles?.((add) => { for (const a of sim.list) if (a.e?.k === 1 && a.dist < 150) add(a.x, a.z, .4, a.vx, a.vz); }));
+  await dress(look0.season, look0);
+  let line = null; const lineup = () => { const [x0, z0, h] = (ctx.params.get('row') || '491,-1513,180').split(',').map(Number), a = h * Math.PI / 180, n = 12; line = looks.map((l, k) => { const p = api.make('casual'); if (!p) return null; const c = k % n, r = Math.floor(k / n), u = (c - (n - 1) / 2) * .85, w = r * 1.5; crowd.static(p.i, l.id, 1, colours(l, rnd)); p.look = l; p.k = k; p.hip = B.J(l.id, 0, 1) * p.sc; p.x = x0 + Math.cos(a) * u - Math.sin(a) * w; p.z = z0 - Math.sin(a) * u - Math.cos(a) * w; p.h = a; p.c = null; api.clip(p, l.tags.has('jog') ? 'run' : l.hold ? `idle+${l.hold}` : ['idle', 'idle2', 'walk', 'talk'][k % 4], true); p.v = 0; return p; }).filter(Boolean); };
+  // ---- the player's own body (third person). object: empty group the player module moves (faces -z); the body itself lives in the crowd batch
+  const avatarLook = () => Math.max(0, looks.findIndex(l => l.tags.has('casual') && !l.tags.has('kid') && !l.hold && l.pack) >= 0 ? looks.findIndex(l => l.tags.has('casual') && !l.tags.has('kid') && !l.hold && l.pack) : 0);
+  const createAvatar = () => av ||= { object: Object.assign(new THREE.Group(), { name: 'avatar', visible: false }), a: null, update(dt, s = {}) {
+    if (!crowd || building) return; if (!this.a) { const k = avatarLook(), l = looks[k], a = api.make('casual'); if (!a) return; Object.assign(a, { look: l, k, sc: 1, hip: B.J(l.id, 0, 1), gait: 'walk', rest: 'idle' }); crowd.static(a.i, l.id, 1, colours(l, ctx.util.rng(11))); this.a = a; }
+    const a = this.a, o = this.object, c = ctx.camera.position; a.x = o.position.x; a.y = o.position.y; a.z = o.position.z; a.h = o.rotation.y + Math.PI; a.v = s.grounded === false ? 0 : s.speed || 0; a.dist = Math.hypot(a.x - c.x, a.z - c.z);
+    api.clip(a, s.speed > 2.6 ? 'run' : s.speed > .25 ? 'walk' : 'idle'); api.draw(a, dt);
+  } };
+  ctx.services.provide('people', { createAvatar, get count() { return sim.list.length; }, get list() { return sim.list; }, near: (x, z, r) => sim.list.filter(a => (a.x - x) ** 2 + (a.z - z) ** 2 < r * r), graph: G });
+  return {
+    get busy() { return building; },
+    update(dt) {
+      if (!crowd) return; if (av?.a && !av.object.visible && av.a.lod >= 0) { crowd.show(av.a.i, av.a.k, -1); av.a.lod = -2; } if (ctx.env.season !== season && !building) { line = null; dress(ctx.env.season); } dt = Math.min(dt, .1); const cam = ctx.camera; cam.updateMatrixWorld(); pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
+      if (building) return; if (mode === 'lineup') { if (!line) lineup(); for (const p of line) { p.dist = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); const g = ctx.services.get('ground'); p.y = g?.surfaceY ? g.surfaceY(p.x, p.z) : ctx.heightAt(p.x, p.z); api.draw(p, dt); } } else sim.update(dt);
+      crowd.flush();
+    },
+  };
+}

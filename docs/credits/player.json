@@ -1,0 +1,5 @@
+[
+  { "what": "Lake, river and pond mask (public/data/player/world.bin)", "source": "Overture Maps 2026-12 water theme (OpenStreetMap)", "url": "https://overturemaps.org", "licence": "ODbL 1.0", "author": "OpenStreetMap contributors, Overture Maps Foundation" },
+  { "what": "Bike Share Toronto station positions, names and capacities (public/data/player/world.bin)", "source": "Overture Maps 2026-12 infrastructure theme (OpenStreetMap)", "url": "https://overturemaps.org", "licence": "ODbL 1.0", "author": "OpenStreetMap contributors, Overture Maps Foundation" },
+  { "what": "Bicycle model, vehicle physics and controls", "source": "Written for this project", "url": "", "licence": "own work, no third-party assets", "author": "Toronto Simulator" }
+]

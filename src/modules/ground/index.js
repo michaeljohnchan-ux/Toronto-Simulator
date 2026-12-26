@@ -1,0 +1,45 @@
+/* GROUND. LOD0 (< ~650 m): surveyed curb-level partition of every surface, draped on the terrain, one uber material. LOD1 (< ~2.4 km): simplified partition, same material. Beyond: three instanced draw calls of
+   terrain patches coloured by a Sentinel-2 composite sharpened with the class raster. Service 'ground': classAt(x,z), surfaceY(x,z), nameOf(code). */
+import * as THREE from 'three';
+import { TILE, inRange, RANGE } from '../../core/util.js';
+import { patch, LAYERS } from './shader.js';
+import { createFar } from './far.js';
+export const order = 10;
+const NAMES = ['water', 'road', 'road', 'lane', 'service', 'driveway', 'parking', 'parking', 'sidewalk', 'paving', 'curb', 'median', 'plaza', 'grass', 'grass', 'pitch', 'court', 'sand', 'dirt', 'gravel', 'ballast', 'woods', 'path', 'gravel', 'road', 'crosswalk', 'bike', 'sidewalk', 'garden', 'platform', 'wood', 'rail', 'ballast', 'rubber', 'rock', 'runway', 'track', 'rubber', 'sidewalk', 'curb'];
+const SLOTS = 32, ROWS = 12;       // reference-parameter atlas: 32 tiles x 3072 references
+export default async function create(ctx) {
+  const { renderer, quality } = ctx, uni = { gA: { value: null }, gN: { value: null }, gW: { value: null }, gP: { value: null }, gFar: { value: null }, gFarT: { value: new THREE.Vector4(0, 0, 1, 1) }, gSeason: { value: new THREE.Vector4() }, gNear: { value: 1 } };
+  const prm = new THREE.DataTexture(new Float32Array(1024 * SLOTS * ROWS * 4), 1024, SLOTS * ROWS, THREE.RGBAFormat, THREE.FloatType); prm.needsUpdate = true; renderer.initTexture(prm); uni.gP.value = prm;
+  const px = (quality.textures || 1024) >= 1024 ? 1024 : 512, have = new Set(await ctx.loadJSON('data/ground/index.json') || []);
+  const texP = new Promise((res, rej) => { const w = new Worker(new URL('./tex.worker.js', import.meta.url), { type: 'module' }); w.onerror = rej; w.onmessage = (e) => { res(e.data); w.terminate(); }; w.postMessage({ base: ctx.url('textures/pbr/'), names: LAYERS, n: px }); });
+  const far = await createFar(ctx, uni); let ready, texReady = new Promise(r => { ready = r; });
+  const arr = (d) => { const t = new THREE.DataArrayTexture(d, px, px, LAYERS.length); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; }; return t; };
+  texP.then(tx => {
+  uni.gA.value = arr(tx.A); uni.gN.value = arr(tx.N); uni.gA.value.onUpdate = uni.gN.value.onUpdate = null;
+  const W = new THREE.DataTexture(tx.W, 512, 512, THREE.RGBAFormat); W.wrapS = W.wrapT = THREE.RepeatWrapping; W.minFilter = THREE.LinearMipmapLinearFilter; W.magFilter = THREE.LinearFilter; W.generateMipmaps = true; W.anisotropy = 4; W.needsUpdate = true; uni.gW.value = W; ready(); }).catch(e => { console.error('ground textures', e); ready(); });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }); mat.name = 'ground'; patch(mat, uni); ctx.materials.register(mat);
+  // --- worker pool
+  const jobs = new Map(); let jid = 0; const pool = [0, 1].map(() => { const w = new Worker(new URL('./mesh.worker.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => { const j = jobs.get(e.data.id); jobs.delete(e.data.id); e.data.error ? j.rej(new Error(e.data.error)) : j.res(e.data); w.free = true; pump(); }; w.free = true; w.onerror = (e) => console.error('ground worker', e.message); return w; });
+  const pend = [], pump = () => { while (pend.length) { const w = pool.find(q => q.free); if (!w) return; const p = ctx.camera.position, d = (j) => Math.hypot((j.msg.tx + .5) * TILE - p.x, (j.msg.tz + .5) * TILE - p.z) + j.msg.lod * 3000; let b = 0; for (let i = 1; i < pend.length; i++) if (d(pend[i]) < d(pend[b])) b = i; const j = pend.splice(b, 1)[0]; w.free = false; w.postMessage(j.msg, j.tr); } };
+  const free = Array.from({ length: SLOTS }, (_, i) => i), live = new Map(), group = new THREE.Group(); group.name = 'ground'; ctx.scene.add(group);
+  const excl = (tx, tz) => { const o = [], x = tx * TILE, z = tz * TILE; for (const e of ctx.exclusions.list) if (e.kinds.includes('ground') && e.bb[0] < x + TILE && e.bb[2] > x && e.bb[1] < z + TILE && e.bb[3] > z) o.push(e.poly); return o; };
+  const load = async (tx, tz, signal, lod) => {
+    const k = tx + '_' + tz; if (!have.has(k)) return null; const [pack, T] = await Promise.all([ctx.loadPack(`data/ground/${lod ? 'l1/' : ''}${k}.bin`, signal), ctx.terrain.load(tx, tz)]); if (!pack || !T) return null;
+    const slot = lod ? -1 : free.pop() ?? -1, id = ++jid, h = T.h.slice(); const r = await new Promise((res, rej) => { jobs.set(id, { res, rej }); pend.push({ msg: { id, pack, tx, tz, lod, terrain: { n: T.n, step: T.step, h }, refBase: Math.max(0, slot) * ROWS * 256, excl: excl(tx, tz) }, tr: [pack.lc.buffer, h.buffer] }); pump(); }); await texReady;
+    if (r.prm && slot >= 0) { const n = Math.min(ROWS, Math.ceil(r.prm.length / 4096)), d = new Float32Array(4096 * n); d.set(r.prm.subarray(0, d.length)); const t = new THREE.DataTexture(d, 1024, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; renderer.copyTextureToTexture(t, prm, null, new THREE.Vector2(0, slot * ROWS)); t.dispose(); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 4, true)); g.setAttribute('aST', new THREE.BufferAttribute(r.sta, 2)); g.setAttribute('aMat', new THREE.BufferAttribute(r.mat, 1)); g.setIndex(new THREE.BufferAttribute(r.idx, 1));
+    g.boundingBox = new THREE.Box3(new THREE.Vector3(0, r.y0, 0), new THREE.Vector3(TILE, r.y1, TILE)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(g, mat); m.name = `ground ${k} l${lod}`; m.position.set(tx * TILE, 0, tz * TILE); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = false; group.add(m);
+    const e = { k, m, slot, lod, q: lod ? null : r }; live.set(k + ':' + lod, e); far.hide(k, 1); return e;
+  };
+  ctx.tiles.layer({ name: 'ground', priority: -400, lods: [{ radius: 520, load }, { radius: 2300, load }], unload: (e) => { group.remove(e.m); e.m.geometry.dispose(); if (e.slot >= 0) free.push(e.slot); live.delete(e.k + ':' + e.lod); far.hide(e.k, -1); } });
+  // --- queries
+  const out = { y: 0, c: -1 }; const query = (x, z) => {
+    const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), e = live.get(tx + '_' + tz + ':0'); out.c = -1; if (!e) return false; const { pos, idx, cs, mat: M } = e.q, a = x - tx * TILE, b = z - tz * TILE, c = Math.min(127, a >> 3) + 128 * Math.min(127, b >> 3); let y = -1e9;
+    for (let i = cs[c] * 3, n = cs[c + 1] * 3; i < n; i += 3) { const A = idx[i] * 3, B = idx[i + 1] * 3, C = idx[i + 2] * 3, ax = pos[A], az = pos[A + 2], px = pos[B] - ax, pz = pos[B + 2] - az, qx = pos[C] - ax, qz = pos[C + 2] - az, d = px * qz - qx * pz; if (d < 1e-6 && d > -1e-6) continue; const rx = a - ax, rz = b - az, u = (rx * qz - qx * rz) / d, v = (px * rz - rx * pz) / d; if (u < -1e-3 || v < -1e-3 || u + v > 1.002) continue; const h = pos[A + 1] + u * (pos[B + 1] - pos[A + 1]) + v * (pos[C + 1] - pos[A + 1]); if (h > y) { y = h; out.c = M[idx[i]] & 255; } }
+    out.y = y; return out.c >= 0;
+  };
+  ctx.services.provide('ground', { classAt: (x, z) => query(x, z) ? NAMES[out.c] : far.water(x, z) ? 'water' : 'grass', codeAt: (x, z) => query(x, z) ? out.c : -1, surfaceY: (x, z) => query(x, z) ? out.y : ctx.heightAt(x, z), nameOf: (c) => NAMES[c], material: mat });
+  const season = () => { const m = ctx.env.date.getMonth() + ctx.env.date.getDate() / 31, g = (a, b, c, d) => Math.max(0, Math.min(1, (m - a) / (b - a))) * Math.max(0, Math.min(1, (d - m) / (d - c))); const w = m < 3 ? 1 - Math.max(0, m - 2.3) : m > 10.5 ? Math.min(1, m - 10.5) : 0; uni.gSeason.value.set(Math.max(w * .75, .12 + .22 * g(6, 7.5, 8, 9.5)), g(8.8, 9.8, 10.6, 11.6), w, 0); };
+  season(); let f = 0; return { get busy() { return jobs.size > 0; }, update() { if (f++ % 60 === 0) season(); far.update(); } };
+}

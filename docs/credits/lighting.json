@@ -1,0 +1,30 @@
+[
+ {
+  "what": "Building, tree and ground heights used for sky visibility, far shadows and lamp glow",
+  "source": "High Resolution Digital Elevation Model (HRDEM) lidar mosaic, Natural Resources Canada",
+  "url": "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b",
+  "licence": "Open Government Licence - Canada",
+  "author": "Natural Resources Canada"
+ },
+ {
+  "what": "Street-lamp positions (distant lights, lamp glow)",
+  "source": "City of Toronto Open Data: Topographic Mapping - Poles, via the furniture module",
+  "url": "https://open.toronto.ca/dataset/topographic-mapping-poles/",
+  "licence": "Open Government Licence - Toronto",
+  "author": "City of Toronto"
+ },
+ {
+  "what": "Road network used for bridge decks",
+  "source": "Overture Maps (OpenStreetMap)",
+  "url": "https://overturemaps.org/",
+  "licence": "ODbL",
+  "author": "OpenStreetMap contributors, Overture Maps Foundation"
+ },
+ {
+  "what": "AgX tone curve",
+  "source": "own GLSL using the published AgX approach",
+  "url": "https://github.com/sobotka/AgX",
+  "licence": "method only",
+  "author": "Troy Sobotka"
+ }
+]

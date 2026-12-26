@@ -1,0 +1,5 @@
+[
+  {"what": "City Hall, Nathan Phillips Square and Old City Hall: walkway, arch, stage, roof and tower geometry measured from 3D Massing 2026", "source": "City of Toronto Open Data, 3D Massing", "url": "https://open.toronto.ca/dataset/3d-massing/", "licence": "Open Government Licence - Toronto", "author": "City of Toronto"},
+  {"what": "Footprints, building parts, roof garden and square layout", "source": "Overture Maps / OpenStreetMap", "url": "https://www.openstreetmap.org/copyright", "licence": "ODbL 1.0", "author": "OpenStreetMap contributors, Overture Maps Foundation"},
+  {"what": "Ground, deck and roof levels from 1 m lidar", "source": "NRCan HRDEM", "url": "https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995", "licence": "Open Government Licence - Canada", "author": "Natural Resources Canada"}
+]

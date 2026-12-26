@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toronto Simulator</title>
+<meta name="claude:search" content="An explorable real-time 3D simulation of the City of Toronto built from open lidar and map data. Walk, drive or fly through downtown streets, landmarks, the waterfront and the islands, change the time of day and weather, and ride transit.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#dfe5e4">
+<style>
+@font-face{font-family:"TS Display";src:url(/fonts/ui/jost.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122,U+2212,U+2215}
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe5e4;color:#fff;font:15px/1.4 system-ui,sans-serif;overscroll-behavior:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+/* Station wall: the glass-tile walls of the 1954 Yonge line, used for loading and for arriving somewhere. */
+#wall{position:fixed;inset:0;z-index:100;overflow:hidden;color:#14181a;font-family:"TS Display",Futura,"Century Gothic",system-ui,sans-serif;--tile:#e4e9e8;--hi:#f2f5f4;--grout:#aeb8b8;--trim:#14181a;--red:#da251d;-webkit-user-select:none;user-select:none}
+#wall[hidden]{display:none}
+#wall.night{color:#eef2f1;--tile:#1c2225;--hi:#2a3236;--grout:#0b0e10;--trim:#eef2f1;--red:#f0392f}
+#wall .tiles{position:absolute;left:0;top:0;display:grid}
+#wall .tiles i{display:block;background:linear-gradient(172deg,var(--hi),var(--tile) 46%);box-shadow:inset 0 0 0 1px var(--grout),inset 0 2px 0 1px color-mix(in srgb,var(--hi) 70%,#fff 30%);transition:opacity .38s ease var(--d,0s),transform .38s cubic-bezier(.5,0,.8,.4) var(--d,0s)}
+#wall.night .tiles i{box-shadow:inset 0 0 0 1px var(--grout),inset 0 2px 0 1px #39434866}
+#wall .tiles i.t{background:var(--trim);box-shadow:inset 0 0 0 1px var(--grout)}
+#wall .tiles i.a{filter:brightness(.985)}#wall .tiles i.b{filter:brightness(1.012)}
+#wall.out .tiles i{opacity:0;transform:scale(.94)}
+#wall .sign{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px;transition:opacity .22s;box-sizing:border-box;text-align:center}
+#wall.out .sign{opacity:0}
+#wall svg.word{width:min(74vw,760px);height:auto;display:block;overflow:visible}
+#wall .name{font-weight:500;line-height:1.04;margin:0;max-width:94vw;text-wrap:balance}
+#wall .sub{font-size:19px;margin:14px 0 0;opacity:.72}
+#wall .line{position:relative;width:min(74vw,760px);height:18px;margin:clamp(34px,7vh,64px) 0 0}
+#wall .line:before,#wall .line b{content:"";position:absolute;left:0;top:7px;height:4px;width:100%;background:currentColor;transform-origin:0 50%}
+#wall .line b{background:var(--red);width:100%;transform:scaleX(var(--p,0));transition:transform .5s cubic-bezier(.2,.7,.3,1)}
+#wall .line u{position:absolute;top:0;width:12px;height:12px;margin-left:-9px;border:3px solid currentColor;border-radius:50%;background:var(--tile);transition:border-color .3s}
+#wall .line u.on{border-color:var(--red)}
+#wall .status{font-size:18px;margin:14px 0 0;min-height:1.4em}
+#wall .foot{position:absolute;left:24px;right:24px;bottom:calc(22px + env(safe-area-inset-bottom));font-size:15px;opacity:.72;text-wrap:balance}
+#wall .msg{max-width:34em;font-size:19px;line-height:1.42;margin:30px 0 0}
+#wall button{margin-top:22px;font:500 18px "TS Display",Futura,system-ui,sans-serif;color:#fff;background:var(--red);border:0;border-radius:3px;min-height:48px;padding:0 24px;cursor:pointer}
+#wall button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){#wall .tiles i{transition:opacity .3s;transform:none!important}#wall .line b{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Toronto in 3D"></canvas>
+<div id="ui"></div>
+<div id="wall" role="status" aria-live="polite">
+  <div class="tiles" aria-hidden="true"></div>
+  <div class="sign" id="wall-load">
+    <svg class="word" viewBox="0 0 652 100" role="img" aria-label="Toronto"><clipPath id="capline"><path d="M-9 0h670v100H-9z"/></clipPath><g fill="none" stroke="currentColor" stroke-width="15" clip-path="url(#capline)">
+      <path d="M0 7.500h70M35 0v100"/><circle cx="127" cy="50" r="42.500"/><path d="M200.500 100V7.500h27a21.500 21.500 0 0 1 0 43h-27M226 48l31 60"/><circle cx="320" cy="50" r="42.500"/><path d="M394.500 100V-2l59 104V0"/><path d="M475 7.500h70M510 0v100"/><circle cx="602" cy="50" r="42.500"/></g></svg>
+    <div class="line" aria-hidden="true"><b></b><u style="left:0" class="on"></u><u style="left:25%"></u><u style="left:50%"></u><u style="left:75%"></u><u style="left:calc(100% + 6px)"></u></div>
+    <p class="status">Opening the city</p>
+    <p class="foot"></p>
+  </div>
+  <div class="sign" id="wall-place" hidden><p class="name"></p><p class="sub"></p></div>
+</div>
+<script>
+/* Station wall: runs before the engine, has no dependencies. window.tosimWall = {arrive(name, sub, night), leave(), fail(title, text)} */
+(function () {
+  var q = new URLSearchParams(location.search), wall = document.getElementById('wall'), $ = function (s) { return wall.querySelector(s); }, grid = $('.tiles'), load = $('#wall-load'), place = $('#wall-place'), up = true, failed = false, timer = 0;
+  var calm = false; try { calm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
+  var tileUp = function () {
+    var w = innerWidth, h = innerHeight, cols = Math.max(4, Math.min(12, Math.round(w / 150))), tw = Math.ceil(w / cols), th = Math.round(tw * .72), trim = Math.round(Math.min(54, th * .5)), rows = Math.ceil((h - trim) / th), html = '', cx = (cols - 1) / 2, i, r, c;
+    grid.style.gridTemplateColumns = 'repeat(' + cols + ',' + tw + 'px)'; grid.style.gridTemplateRows = trim + 'px repeat(' + rows + ',' + th + 'px)';
+    for (r = 0; r <= rows; r++) for (c = 0; c < cols; c++) { i = Math.sin(r * 91.7 + c * 37.3) * 43758.5; i -= Math.floor(i); html += '<i class="' + (r ? i < .22 ? 'a' : i > .8 ? 'b' : '' : 't') + '" style="--d:' + (calm ? 0 : (Math.hypot((c - cx) / cols, (r - rows / 2) / rows) * .55 + i * .22).toFixed(3)) + 's"></i>'; }
+    grid.innerHTML = html;
+  };
+  var api = window.tosimWall = {
+    get up() { return up; },
+    arrive: function (name, sub, night) { clearTimeout(timer); up = true; wall.classList.toggle('night', !!night); load.hidden = true; load.style.display = 'none'; place.hidden = false; place.style.display = ''; var n = $('.name'), L = name.length; n.textContent = name; n.style.fontSize = 'clamp(30px,' + Math.min(11, 108 / Math.max(8, L)).toFixed(1) + 'vw,' + (L > 26 ? 64 : 92) + 'px)'; $('.sub').textContent = sub || ''; tileUp(); wall.hidden = false; wall.classList.remove('out'); },
+    leave: function () { if (!up || failed) return; up = false; wall.classList.add('out'); clearTimeout(timer); timer = setTimeout(function () { wall.hidden = true; grid.innerHTML = ''; }, calm ? 320 : 1250); wall.style.pointerEvents = 'none'; setTimeout(function () { wall.style.pointerEvents = ''; }, 1300); },
+    fail: function (title, text) { if (failed) return; failed = up = true; clearTimeout(timer); tileUp(); wall.hidden = false; wall.classList.remove('out'); load.style.display = 'none'; place.hidden = false; place.style.display = ''; var n = $('.name'); n.textContent = title; n.style.fontSize = 'clamp(30px,6vw,60px)'; var s = $('.sub'); s.className = 'msg'; s.textContent = text; var b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = function () { location.reload(); }; place.appendChild(b); wall.setAttribute('role', 'alert'); }
+  };
+  if (q.has('shot') && q.get('ui') !== '1' || q.has('nowall')) { up = false; wall.hidden = true; return; }
+  tileUp(); addEventListener('resize', function () { if (up) tileUp(); });
+  var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) { }
+  if (!gl) { api.fail('This browser can\u2019t draw the city', 'Toronto Simulator needs WebGL 2. Update your browser, turn on hardware acceleration in its settings, or open this page on another device.'); return; }
+  try { var lose = gl.getExtension('WEBGL_lose_context'); lose && lose.loseContext(); } catch (e) { }
+  var touch = false; try { touch = matchMedia('(pointer: coarse)').matches; } catch (e) { }
+  $('.foot').textContent = touch ? 'Left thumb walks, right thumb looks. The menu is at the top right.' : 'Click the view to look around. W A S D to walk, F to fly, M for the map.';
+  var say = { ground: 'Paving streets and sidewalks', buildings: 'Raising half a million buildings', sky: 'Setting the sun', lighting: 'Lighting the street lamps', water: 'Filling Lake Ontario', vegetation: 'Planting the street trees', traffic: 'Letting the traffic in', transit: 'Sending out the streetcars', people: 'Waking everyone up', landmarks: 'Topping off the CN Tower', storefronts: 'Hanging the shop signs', furniture: 'Setting out benches and hydrants', structures: 'Building the bridges', audio: 'Tuning the city', boats: 'Launching the ferries', player: 'Lacing your shoes' };
+  var bar = $('.line'), status = $('.status'), stops = [].slice.call(wall.querySelectorAll('.line u')), p = 0, max = 1, t0 = performance.now(), loadedAt = 0, hooked = false, line = '';
+  var set = function (v) { p = Math.max(p, Math.min(1, v)); bar.style.setProperty('--p', p.toFixed(3)); stops.forEach(function (s, i) { s.classList.toggle('on', p >= i / 4 - .001); }); };
+  var tell = function (s) { if (s && s !== line) { line = s; status.textContent = s; } };
+  addEventListener('tosim:fatal', function (e) { api.fail('Something stopped the city from loading', String(e.detail || 'Reload the page to try again.')); });
+  (function tick() {
+    if (failed) return; var e = window.__sim, now = performance.now();
+    if (!e) { if (now - t0 > 45000) { api.fail('The city didn\u2019t arrive', 'The page loaded, but the simulation did not start. Check your connection, then try again.'); return; } set(Math.min(.06, (now - t0) / 60000)); setTimeout(tick, 80); return; }
+    if (!hooked) { hooked = true; e.ctx.events.on('load', function (d) { set(.08 + .52 * d.done / Math.max(1, d.total)); if (d.name) tell(say[d.name]); }); }
+    if (e.loaded) {
+      loadedAt = loadedAt || now; var busy = e.ctx.tiles.busy; max = Math.max(max, busy); set(.6 + .4 * (1 - busy / max) * Math.min(1, (now - loadedAt) / 900)); tell('Bringing in the streets around you');
+      if ((busy === 0 && now - loadedAt > 900) || now - loadedAt > 7000) { set(1); tell('Welcome to Toronto'); setTimeout(function () { api.leave(); e.ctx.events.emit('ui:reveal'); }, 450); return; }
+    }
+    setTimeout(tick, 100);
+  })();
+})();
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

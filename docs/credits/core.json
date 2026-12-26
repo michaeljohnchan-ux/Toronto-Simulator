@@ -1,0 +1,3 @@
+[{"what":"Elevation and surface model (1 m lidar)","source":"NRCan High Resolution Digital Elevation Model Mosaic","url":"https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b","licence":"Open Government Licence - Canada","author":"Natural Resources Canada"},
+ {"what":"Buildings, roads, places, land use, street objects","source":"Overture Maps Foundation 2026-12-16.0 (OpenStreetMap contributors, Microsoft)","url":"https://overturemaps.org","licence":"ODbL 1.0 / CDLA-Permissive-2.0","author":"OpenStreetMap contributors, Overture Maps Foundation"},
+ {"what":"Rendering engine","source":"three.js","url":"https://threejs.org","licence":"MIT","author":"three.js authors"}]

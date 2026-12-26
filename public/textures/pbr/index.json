@@ -1,0 +1,703 @@
+{
+ "asphalt": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "asphalt_pit_lane",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.078,
+   0.079,
+   0.081
+  ],
+  "rough": 0.9,
+  "metal": 0.003,
+  "px": 2048
+ },
+ "asphalt_worn": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised with a crack network",
+  "slug": "asphalt_04",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.1211,
+   0.1211,
+   0.1211
+  ],
+  "rough": 0.92,
+  "metal": 0.003,
+  "px": 1024
+ },
+ "concrete": {
+  "metres": 4,
+  "source": "Poly Haven photoscan",
+  "slug": "concrete_wall_008",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.3195,
+   0.3077,
+   0.2808
+  ],
+  "rough": 0.84,
+  "metal": 0.003,
+  "px": 1024
+ },
+ "concrete_panels": {
+  "metres": 4,
+  "source": "Poly Haven photoscan, laid out as 2 m precast panels",
+  "slug": "granular_concrete",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.3665,
+   0.3475,
+   0.3094
+  ],
+  "rough": 0.85,
+  "metal": 0.008,
+  "px": 1024
+ },
+ "sidewalk": {
+  "metres": 3,
+  "source": "Poly Haven photoscans combined, re-synthesised; no joints (see sidewalk_slabs)",
+  "slug": "brushed_concrete_03+granular_concrete",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.3723,
+   0.3606,
+   0.3353
+  ],
+  "rough": 0.9,
+  "metal": 0.003,
+  "px": 2048
+ },
+ "pavers": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "pavement_03",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.255,
+   0.228,
+   0.198
+  ],
+  "rough": 0.88,
+  "metal": 0.007,
+  "px": 1024
+ },
+ "granite_pavers": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "granite_tile_03",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2701,
+   0.2621,
+   0.2521
+  ],
+  "rough": 0.62,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "cobble": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "cobblestone_floor_08",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2,
+   0.188,
+   0.17
+  ],
+  "rough": 0.816,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "brick_red": {
+  "metres": 2,
+  "source": "Poly Haven photoscan, re-laid on the 200 x 66.7 mm Ontario module",
+  "slug": "red_brick",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2022,
+   0.1113,
+   0.0783
+  ],
+  "rough": 0.877,
+  "metal": 0.0,
+  "px": 2048
+ },
+ "brick_buff": {
+  "metres": 2,
+  "source": "Poly Haven photoscan (recoloured), re-laid on the 200 x 66.7 mm Ontario module",
+  "slug": "factory_brick",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.3361,
+   0.2643,
+   0.1703
+  ],
+  "rough": 0.877,
+  "metal": 0.0,
+  "px": 2048
+ },
+ "brick_brown": {
+  "metres": 2,
+  "source": "Poly Haven photoscan, re-laid on the 200 x 66.7 mm Ontario module",
+  "slug": "brick_wall_10",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.1391,
+   0.0891,
+   0.0623
+  ],
+  "rough": 0.72,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "brick_painted": {
+  "metres": 2,
+  "source": "Poly Haven photoscan (painted white), re-laid on the 200 x 66.7 mm module",
+  "slug": "red_brick",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.5823,
+   0.5655,
+   0.5097
+  ],
+  "rough": 0.57,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "limestone": {
+  "metres": 3,
+  "source": "Poly Haven photoscan",
+  "slug": "sandstone_blocks_08",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.4819,
+   0.4431,
+   0.3678
+  ],
+  "rough": 0.8,
+  "metal": 0.002,
+  "px": 1024
+ },
+ "sandstone": {
+  "metres": 2.4,
+  "source": "Poly Haven photoscan (recoloured)",
+  "slug": "sandstone_blocks_05",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.205,
+   0.115,
+   0.082
+  ],
+  "rough": 0.879,
+  "metal": 0.004,
+  "px": 1024
+ },
+ "granite_dark": {
+  "metres": 3,
+  "source": "Poly Haven photoscan as polished 1500 x 750 mm panels",
+  "slug": "granite_tile_03",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.0421,
+   0.0411,
+   0.0431
+  ],
+  "rough": 0.177,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "marble": {
+  "metres": 3,
+  "source": "Generated: white veined slabs 1500 x 1000 mm",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.7126,
+   0.7013,
+   0.6784
+  ],
+  "rough": 0.244,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "stucco": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "plastered_wall",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.5197,
+   0.4597,
+   0.3748
+  ],
+  "rough": 0.93,
+  "metal": 0.003,
+  "px": 1024
+ },
+ "metal_panel": {
+  "metres": 3,
+  "source": "Generated: 1500 x 1000 mm composite cassettes",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.4592,
+   0.4733,
+   0.4889
+  ],
+  "rough": 0.369,
+  "metal": 0.538,
+  "px": 1024
+ },
+ "metal_brushed": {
+  "metres": 2,
+  "source": "Generated: horizontal satin brush",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.5603,
+   0.5694,
+   0.5792
+  ],
+  "rough": 0.34,
+  "metal": 1.0,
+  "px": 1024
+ },
+ "roof_copper": {
+  "metres": 3,
+  "source": "Generated: standing-seam copper with verdigris",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.1725,
+   0.3578,
+   0.2786
+  ],
+  "rough": 0.72,
+  "metal": 0.12,
+  "px": 1024
+ },
+ "roof_shingles": {
+  "metres": 2,
+  "source": "Generated: laminated asphalt shingles, scan granules",
+  "slug": "gravel_stones",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.078,
+   0.074,
+   0.07
+  ],
+  "rough": 0.94,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "roof_gravel": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "gravel_embedded_concrete",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.27,
+   0.255,
+   0.23
+  ],
+  "rough": 0.95,
+  "metal": 0.007,
+  "px": 1024
+ },
+ "roof_tar": {
+  "metres": 4,
+  "source": "Poly Haven photoscan",
+  "slug": "bitumen",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.0504,
+   0.0495,
+   0.0484
+  ],
+  "rough": 0.88,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "wood_planks": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "wooden_planks",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2698,
+   0.1751,
+   0.105
+  ],
+  "rough": 0.74,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "wood_dark": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "dark_wooden_planks",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.07,
+   0.0431,
+   0.027
+  ],
+  "rough": 0.6,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "grass": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "grass_ground",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.062,
+   0.088,
+   0.028
+  ],
+  "rough": 0.93,
+  "metal": 0.008,
+  "px": 2048
+ },
+ "grass_dry": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "grass_ground",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.165,
+   0.138,
+   0.072
+  ],
+  "rough": 0.95,
+  "metal": 0.007,
+  "px": 1024
+ },
+ "dirt": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "dirt",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.125,
+   0.088,
+   0.058
+  ],
+  "rough": 0.95,
+  "metal": 0.003,
+  "px": 1024
+ },
+ "gravel": {
+  "metres": 2,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "gravel_floor_02",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.25,
+   0.235,
+   0.21
+  ],
+  "rough": 0.94,
+  "metal": 0.008,
+  "px": 1024
+ },
+ "sand": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "coast_sand_01",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.36,
+   0.285,
+   0.19
+  ],
+  "rough": 0.95,
+  "metal": 0.003,
+  "px": 1024
+ },
+ "forest_floor": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "leaves_forest_ground",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.105,
+   0.07,
+   0.04
+  ],
+  "rough": 0.92,
+  "metal": 0.006,
+  "px": 1024
+ },
+ "rock": {
+  "metres": 4,
+  "source": "Poly Haven photoscan",
+  "slug": "rock_face_03",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2051,
+   0.19,
+   0.168
+  ],
+  "rough": 0.9,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "snow": {
+  "metres": 4,
+  "source": "Generated: settled snow",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.8262,
+   0.8639,
+   0.8976
+  ],
+  "rough": 0.75,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "bark": {
+  "metres": 1,
+  "source": "Poly Haven photoscan",
+  "slug": "bark_willow_02",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.115,
+   0.088,
+   0.064
+  ],
+  "rough": 0.94,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "ballast": {
+  "metres": 2,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "gravel_floor_02",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.155,
+   0.147,
+   0.138
+  ],
+  "rough": 0.93,
+  "metal": 0.008,
+  "px": 1024
+ },
+ "turf": {
+  "metres": 3,
+  "source": "Poly Haven photoscan, re-synthesised",
+  "slug": "grass_ground",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.04,
+   0.088,
+   0.03
+  ],
+  "rough": 0.88,
+  "metal": 0.008,
+  "px": 1024
+ },
+ "tile_ceramic": {
+  "metres": 2,
+  "source": "Generated: glazed 200 x 100 mm tile",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.6525,
+   0.6518,
+   0.6272
+  ],
+  "rough": 0.18,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "terrazzo": {
+  "metres": 2,
+  "source": "Generated: marble-chip terrazzo, 1 m bays, brass strips",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.4827,
+   0.4504,
+   0.4004
+  ],
+  "rough": 0.22,
+  "metal": 0.008,
+  "px": 1024
+ },
+ "sidewalk_slabs": {
+  "metres": 3,
+  "source": "Poly Haven photoscans combined; 1.5 m bays with tooled joints",
+  "slug": "brushed_concrete_03+granular_concrete",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.3684,
+   0.3566,
+   0.3318
+  ],
+  "rough": 0.88,
+  "metal": 0.003,
+  "px": 1024
+ },
+ "interlock": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "herringbone_pavement_03",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2151,
+   0.152,
+   0.118
+  ],
+  "rough": 0.88,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "brick_paving": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "double_brick_floor",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.1899,
+   0.0781,
+   0.052
+  ],
+  "rough": 0.84,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "concrete_stained": {
+  "metres": 3,
+  "source": "Poly Haven photoscan with generated salt bloom",
+  "slug": "granular_concrete",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.2906,
+   0.2807,
+   0.2611
+  ],
+  "rough": 0.88,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "roof_slate": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "grey_roof_tiles_02",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.1053,
+   0.1121,
+   0.1179
+  ],
+  "rough": 0.72,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "siding_wood": {
+  "metres": 2,
+  "source": "Poly Haven photoscan (painted off-white: tint it)",
+  "slug": "dark_planks",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.4602,
+   0.4506,
+   0.4208
+  ],
+  "rough": 0.66,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "metal_corrugated": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "corrugated_iron_03",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.4146,
+   0.4347,
+   0.4415
+  ],
+  "rough": 0.45,
+  "metal": 0.7,
+  "px": 1024
+ },
+ "metal_painted": {
+  "metres": 2,
+  "source": "Poly Haven photoscan (neutral paint: tint it)",
+  "slug": "green_metal_rust",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.5061,
+   0.5061,
+   0.5023
+  ],
+  "rough": 0.45,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "leaves_autumn": {
+  "metres": 2,
+  "source": "Poly Haven photoscan",
+  "slug": "forest_floor",
+  "licence": "CC0-1.0",
+  "avg": [
+   0.1901,
+   0.115,
+   0.048
+  ],
+  "rough": 0.85,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "siding_vinyl": {
+  "metres": 2,
+  "source": "Generated: lap siding, 100 mm exposure (tint it)",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.6089,
+   0.6046,
+   0.5774
+  ],
+  "rough": 0.5,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "ice": {
+  "metres": 3,
+  "source": "Generated: lake / rink ice with cracks and frost",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.5154,
+   0.5743,
+   0.6143
+  ],
+  "rough": 0.169,
+  "metal": 0.0,
+  "px": 1024
+ },
+ "chainlink": {
+  "metres": 0.5,
+  "source": "Generated: 50 mm mesh",
+  "slug": null,
+  "licence": "CC0-1.0",
+  "avg": [
+   0.4,
+   0.41,
+   0.41
+  ],
+  "rough": 0.5,
+  "metal": 0.85,
+  "px": 1024,
+  "note": "cut-out mask in alpha.png"
+ }
+}

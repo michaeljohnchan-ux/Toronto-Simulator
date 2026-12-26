@@ -1,0 +1,30 @@
+// One icon family: 24 px grid, 1.75 px strokes, square ends and mitred corners, drawn like enamel wayfinding pictograms.
+const P = {
+  walk: '<circle cx="13" cy="4.2" r="1.9" class="f"/><path d="M12.4 8.2 10.6 14l3.4 2.6.8 4.9M10.6 14l-1.7 3.6-3.1 3.4M12.4 8.2 8.6 9.9l-.9 3.4M12.4 8.2l2 2.9 3.2 1.2"/>',
+  drive: '<path d="M3 16.5v-4.2l2-1 1.8-4.8h9.4l2.2 4.8 2.6 1v4.2zM5.4 11.3h13"/><circle cx="7.4" cy="16.7" r="2" class="b"/><circle cx="16.8" cy="16.7" r="2" class="b"/>',
+  bike: '<circle cx="6" cy="16" r="3.7"/><circle cx="18" cy="16" r="3.7"/><path d="M6 16l3.6-6.6h6L18 16M9.6 9.4 12.4 16l3.2-6.6M12.4 16H6M8 7h3.2M15.6 9.4 14.9 6.6h2.7"/>',
+  fly: '<path d="M3 12.2 21 4l-6.4 17-3.2-7.1zM11.4 13.9 21 4"/>',
+  ride: '<path d="M6 5h12v13H6zM6 12.4h12M9.5 5 12 2.4 14.5 5M8.4 18 6.6 21M15.6 18l1.8 3"/><path d="M8.6 15.2h1.6M13.8 15.2h1.6"/>',
+  search: '<circle cx="10.4" cy="10.4" r="6.2"/><path d="m15 15 5.6 5.6"/>',
+  map: '<path d="M3.5 6.4 9 4.2l6 2.2 5.5-2.2v13.4L15 19.8l-6-2.2-5.5 2.2zM9 4.2v13.4M15 6.4v13.4"/>',
+  time: '<path d="M2.5 18h19M5 18a7 7 0 0 1 14 0M12 3.2v3.6M4.1 8.1l2.4 2.4M19.9 8.1l-2.4 2.4M7 21.2h10"/>',
+  camera: '<path d="M3 7.4h4.6L9.2 5h5.6l1.6 2.4H21v11.8H3z"/><circle cx="12" cy="13" r="3.6"/>',
+  settings: '<path d="M3 7h8.4M16.6 7H21M3 17h4.4M12.6 17H21"/><circle cx="14" cy="7" r="2.6"/><circle cx="10" cy="17" r="2.6"/>',
+  menu: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+  close: '<path d="m5 5 14 14M19 5 5 19"/>', back: '<path d="M14.5 5 7.5 12l7 7"/>', next: '<path d="m9.5 5 7 7-7 7"/>', plus: '<path d="M12 4.5v15M4.5 12h15"/>', minus: '<path d="M4.5 12h15"/>',
+  locate: '<circle cx="12" cy="12" r="5.4"/><path d="M12 2.6v4M12 17.4v4M2.6 12h4M17.4 12h4"/>', check: '<path d="m4.5 12.6 5 5L19.5 7"/>', play: '<path d="M7 4.6v14.8L19 12z" class="f"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+  pin: '<path d="M12 21.4 6.2 13a7 7 0 1 1 11.6 0z"/><circle cx="12" cy="9.2" r="2.3"/>', route: '<circle cx="6" cy="18.4" r="2.6"/><path d="M8.6 18.4h6.2a3.7 3.7 0 0 0 0-7.4H9.2a3.7 3.7 0 0 1 0-7.4H14"/><path d="M14 .9 18.4 3.6 14 6.3z" class="f"/>',
+  hide: '<path d="M2.6 12S6 5.8 12 5.8 21.4 12 21.4 12 18 18.2 12 18.2 2.6 12 2.6 12zM4 20 20 4"/>', info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v6M12 7v1.8"/>', download: '<path d="M12 3.5v11M7 10l5 5 5-5M4 20h16"/>', copy: '<path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4"/>',
+  sound: '<path d="M4 9.4h3.6L12.4 5v14l-4.8-4.4H4zM15.6 9a4.4 4.4 0 0 1 0 6M18.2 6.4a8 8 0 0 1 0 11.2"/>', keys: '<path d="M2.8 6.5h18.4v11H2.8zM6 10h1.6M10 10h1.6M14 10h1.6M17.4 10H19M7 14.2h10"/>', gauge: '<path d="M4 18a9 9 0 1 1 16 0M12 14.5l4.4-5"/><circle cx="12" cy="14.5" r="1.3" class="f"/>', focus: '<path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/><circle cx="12" cy="12" r="2.4"/>',
+  clear: '<circle cx="12" cy="12" r="4.4"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1"/>', night: '<path d="M19.6 14.6A8.4 8.4 0 0 1 9.4 4.4a8.4 8.4 0 1 0 10.2 10.2z"/>',
+  fair: '<path d="M8.6 3v1.8M3 8.6h1.8M4.6 4.6l1.3 1.3M12.6 4.6l-1.3 1.3M5.8 11.2a4 4 0 0 1 6.6-4.2"/><path d="M8.2 19.4a4 4 0 0 1 .3-8 5.4 5.4 0 0 1 10.2 1.5 3.3 3.3 0 0 1-.4 6.5z"/>', overcast: '<path d="M6.8 18.6a4.3 4.3 0 0 1 .3-8.6 5.9 5.9 0 0 1 11.2 1.6 3.6 3.6 0 0 1-.4 7z"/>',
+  fog: '<path d="M3.5 7h13M7.5 11h13M3.5 15h11M17 15h3.5M7 19h10"/>', rain: '<path d="M6.8 14a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.5A3.3 3.3 0 0 1 17.4 14zM8.6 16.8 7.2 21M12.8 16.8 11.4 21M17 16.8 15.6 21"/>', storm: '<path d="M6.8 13.6a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.5 3.3 3.3 0 0 1-.3 6.5"/><path d="M13 10.8 9.4 16.4h4.4L10.6 22"/>',
+  snow: '<path d="M12 2.8v18.4M4 7.4l16 9.2M20 7.4 4 16.6M9.4 4.6 12 7l2.6-2.4M9.4 19.4 12 17l2.6 2.4M3.9 10.9l3.4-1 -.8-3.5M20.1 13.1l-3.4 1 .8 3.5M20.1 10.9l-3.4-1 .8-3.5M3.9 13.1l3.4 1-.8 3.5"/>',
+  tower: '<path d="M12 .8v6M10.9 12 9.6 22.4M13.1 12l1.3 10.4M12 12v10.4M10.6 6.8h2.8M8.4 9.4h7.2l-1.7 2.6h-3.8z"/>', subway: '<path d="M6 4h12v12.6H6zM6 10.6h12M12 4v6.6M8.4 16.6 5.8 21M15.6 16.6l2.6 4.4M7.4 19h9.2"/>', bus: '<path d="M4.6 4.4h14.8v13H4.6zM4.6 11.4h14.8M7.4 17.4v2.8M16.6 17.4v2.8M7.6 14.4h1.6M14.8 14.4h1.6"/>', park: '<path d="M12 21.6v-8.4M12 16.6l3-2.2"/><circle cx="12" cy="8.6" r="5.8"/>', water: '<path d="M2.6 8.4c2.4-2.2 4-2.2 6.3 0s3.9 2.2 6.2 0 3.9-2.2 6.3 0M2.6 15.4c2.4-2.2 4-2.2 6.3 0s3.9 2.2 6.2 0 3.9-2.2 6.3 0"/>',
+  street: '<path d="M3 4.6h18v7.2H3zM12 11.8v9.8M6.4 8.2h11.2"/>', cross: '<path d="M8.4 2.6v18.8M15.6 2.6v18.8M2.6 8.4h18.8M2.6 15.6h18.8"/>', hood: '<path d="M4 5.2 11 3l9 4.2-2 12.4-9.4 1.6L3.4 14z"/><circle cx="11.6" cy="12" r="1.4" class="f"/>', art: '<path d="M7 21.4h10M12 21.4v-4M12 17.4c-6-3-6-12 0-14.8 1.6 3.2-2 4.6.4 7.2 2 2.2 4.600 3.600-.4 7.600z"/>', shop: '<path d="M4.4 9.6V20h15.2V9.6M3 9.400 4.800 4h14.400L21 9.400zM10 20v-6h4v6"/>', food: '<path d="M7.400 3v18M4.600 3v5.400a2.800 2.800 0 0 0 5.600 0V3M16.400 21v-7.600h-2.200c0-6 .8-9.400 2.200-10.400z"/>',
+  hand: '<path d="M8.400 12V5.400a1.500 1.500 0 0 1 3 0V10M11.400 10V4.200a1.500 1.500 0 0 1 3 0V10.400M14.400 10.400V6a1.500 1.500 0 0 1 3 0v8.600c0 4-2 6.800-5.600 6.800-3.200 0-4.600-1.600-6-4.400L4 13.400a1.500 1.500 0 0 1 2.600-1.400L8.400 14.400"/>', bell: '<path d="M5 17.400h14M6.800 17.400V11a5.200 5.200 0 0 1 10.400 0v6.400M10.400 20.400h3.200"/>', north: '<path d="M12 3 17 20l-5-3.400L7 20z" class="f"/>', reset: '<path d="M5 5v5h5M5.600 10a7.400 7.400 0 1 1-1 4.600"/>',
+};
+export const icon = (n, s = 24) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" focusable="false">${P[n] || P.pin}</svg>`;
+export const WEATHER = [['clear', 'Clear'], ['fair', 'Fair'], ['overcast', 'Overcast'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow']];
+export const weatherIcon = (w, night) => night && (w === 'clear' || w === 'fair') && w === 'clear' ? 'night' : P[w] ? w : 'clear';
+export const weatherName = (w) => (WEATHER.find(q => q[0] === w) || [0, w ? w[0].toUpperCase() + w.slice(1) : 'Clear'])[1];
