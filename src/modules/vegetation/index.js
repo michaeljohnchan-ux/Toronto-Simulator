@@ -15,15 +15,15 @@ export default async function create(ctx) {
   const V3 = (n) => Array.from({ length: n }, () => new THREE.Vector3()), V4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
   const lin = (hex, v) => { const c = new THREE.Color(hex); v.set(c.r, c.g, c.b); };
   const U = { uTime: E.uTime, uWind: E.uWind, uCamPos: E.uCamPos, uSunDir: E.uSunDir, uSnow: E.uSnow, uResY: { value: 1080 }, uPh: { value: V4(32) }, uSum: { value: V3(32) }, uAutA: { value: V3(32) }, uAutB: { value: V3(32) }, uBarkC: { value: V3(32) }, uBloom: { value: V3(32) }, uMod: { value: V4(N_MODEL) } };
-  TAXA.forEach((t, i) => { lin(t.summer, U.uSum.value[i]); U.uSum.value[i].multiply(new THREE.Vector3(.68, .78, .84)); lin(t.autA, U.uAutA.value[i]); lin(t.autB, U.uAutB.value[i]); lin(t.bark, U.uBarkC.value[i]); lin(t.blossom, U.uBloom.value[i]); });
+  TAXA.forEach((t, i) => { lin(t.summer, U.uSum.value[i]); U.uSum.value[i].multiply(new THREE.Vector3(.68, .78, .84)); lin(t.autA, U.uAutA.value[i]); lin(t.autB, U.uAutB.value[i]); lin(t.bark, U.uBarkC.value[i]); if (t.name !== 'birch') U.uBarkC.value[i].multiplyScalar(.66); lin(t.blossom, U.uBloom.value[i]); });
   //.load(ctx.url('textures/vegetation/' + n)); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
-  const img = (n) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + n)); i.src = ctx.url('textures/vegetation/' + n); });
+  const img = (n) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + n)); i.src = ctx.url('textures/vegetation/' + n); });
   const [ia, ib, ik] = await Promise.all(['leaf_a.webp', 'leaf_b.webp', 'bark.webp'].map(img)), tex = (i) => { const t = new THREE.Texture(i); t.anisotropy = 4; t.needsUpdate = true; return t; };
   U.uLeafA = { value: tex(ia) }; U.uLeafB = { value: tex(ib) };
   { const c = document.createElement('canvas'); c.width = 512; c.height = 2048; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(ik, 0, 0); const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, 512, 2048).data.buffer), 512, 512, 4); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; U.uBark = { value: t }; }
 
   // ---- distances ----
-  const D = {}; const dist = (q) => { const low = q.name === 'low', k = low ? .62 : q.name === 'medium' ? .82 : 1; D.n0 = 36 * k; D.n1 = 44 * k; D.m0 = 118 * k; D.m1 = 138 * k; D.imp = 4400; D.f1 = D.imp * ctx.tiles.scale; D.f0 = D.f1 * .86; }; dist(ctx.quality);
+  const D = {}; const dist = (q) => { const low = q.name === 'low', k = low ? .62 : q.name === 'medium' ? .82 : 1; D.n0 = 25 * k; D.n1 = 32 * k; D.m0 = 92 * k; D.m1 = 110 * k; D.imp = 4400; D.f1 = D.imp * ctx.tiles.scale; D.f0 = D.f1 * .86; }; dist(ctx.quality);
   const near = treeMaterial(ctx, 'mesh', U, [0, -1, D.n0, D.n1]), mid = treeMaterial(ctx, 'mesh', U, [D.n0, D.n1, D.m0, D.m1]), imp = treeMaterial(ctx, 'imp', U, [D.m0, D.m1, D.f0, D.f1]), clump = treeMaterial(ctx, 'imp', U, [D.f0, D.f1, 1e8, 1e9]);
   const setLod = () => { near.uLod.value.set(0, -1, D.n0, D.n1); mid.uLod.value.set(D.n0, D.n1, D.m0, D.m1); imp.uLod.value.set(D.m0, D.m1, D.f0, D.f1); clump.uLod.value.set(D.f0, D.f1, 1e8, 1e9); };
 
@@ -93,6 +93,6 @@ export default async function create(ctx) {
   ctx.services.provide('trees', { taxa: TAXA.map(t => t.name), refresh: () => atlas.refresh(), near(x, z, r) { const out = []; for (let j = Math.floor((z - r) / 32); j <= Math.floor((z + r) / 32); j++) for (let i = Math.floor((x - r) / 32); i <= Math.floor((x + r) / 32); i++) { const t = tiles.get((i >> 5) + '_' + (j >> 5)); if (!t || !t.n) continue; const ce = (j & 31) * 32 + (i & 31); for (let k = t.start[ce]; k < t.start[ce + 1]; k++) { const q = t.order[k], X = t.tx * TILE + t.d[q * FL], Z = t.tz * TILE + t.d[q * FL + 2]; if (Math.hypot(X - x, Z - z) <= r) out.push({ x: X, y: t.d[q * FL + 1], z: Z, h: t.h[q], r: t.r[q], taxon: TAXA[t.tax[q]].name }); } } return out; } });
   ctx.events.on('quality', q => { dist(q); setLod(); grass.setup(q); dirty = true; });
   const size = new THREE.Vector2();
-  return { get busy() { return ready < MODELS.length || atlas.queue.length > 0; }, atlas, tiles,
+  return { get busy() { return ready < MODELS.length || atlas.queue.length > 0; }, atlas, tiles, grass,
     update() { season(); ctx.renderer.getDrawingBufferSize(size); U.uResY.value = size.y; if (atlas.queue.length) atlas.step(2); select(); solids(); grass.update(camera.position); } };
 }
