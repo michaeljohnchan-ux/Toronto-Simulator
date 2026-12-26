@@ -5,7 +5,7 @@ export default tower({
   id: '88-scott', name: '88 Scott', x: 831, z: -662, g: 6.8, foot: [POD], solid: [[POD, 23], [A, 113], [B, 176], [D, 197]],
   info: { built: '2017', architect: 'Page + Steele / IBI Group', height: 197, text: 'A modern take on the stepped skyscraper, rising behind the limestone facades of the mid-century Perkins Building.' },
   make(T) {
-    const st = 0xcbbfa8, g = S.condo({ fh: 3, bay: 1.5, gl: 'grey', fr: 'GREY', rgb: 0xd9d6ce }), c = S.curtain({ fh: 3, bay: 1.5, gl: 'blue', fr: 'LGREY' });
+    const st = 0xcbbfa8, g = S.condo({ fh: 3, bay: 1.5, gl: 'grey', fr: 'GREY', rgb: 0xd9d6ce }), c = S.skin({ fh: 3, bay: 1.5, gl: 'blue', fr: 'LGREY' });
     T.wall(S.punched({ fh: 4.4, bay: 2.8, layer: 'limestone', rgb: st, win: [0.24, 0.16, 0.76, 0.84], flags: 0 }), POD, 0, 22, { skirt: true }).roof(POD, 22, { style: S.plain(st, 'limestone') }).bands(st, POD, [5, 21.2], 0.7, 0.3, 'limestone');
     for (const [P, a, b, s] of [[A, 22, 112, g], [B, 112, 175, g], [C, 175, 187, c], [D, 187, 197, c]]) { T.wall(s, P, a, b, { cap: {} }).bands(0xe6e2d8, P, [b - 0.2], 1, 0.4); for (const e of T.edges(P)) if (e.L > 9) for (const s of T.far ? [0.4, e.L - 0.4] : [0.4, e.L / 3, e.L * 2 / 3, e.L - 0.4]) T.solid(0xe6e2d8).ebox(e, s - 0.35, s + 0.35, a, b + 1.2, 0, 0.45, 0, 'kb'); }
     const ys = []; for (let y = 28; y < 108; y += 3) ys.push(y); T.stacks(T.edges(A).filter(e => e.L > 12).map(e => ({ e, s0: e.L / 3 + 0.5, s1: e.L * 2 / 3 - 0.5, d: 1.5 })), ys, { fh: 3, slab: 0xeceae3 }); T.lamp(7, 10, 197);

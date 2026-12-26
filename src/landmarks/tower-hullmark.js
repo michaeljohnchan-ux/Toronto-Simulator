@@ -8,7 +8,7 @@ export default [tower({
   info: { built: '2014', architect: 'Kirkor Architects', height: 168, text: 'The gateway to North York Centre, built directly over Sheppard-Yonge station.' },
   make(T) { T.podium(HP, 26, { gf: 6, c: 0xc9cdce }); for (const [P, h] of [[H1, 168], [H2, 122]]) { T.shaft(P, { y0: 26, h, top: 6, d: 1.6, slab: 0xeeefec, wall: S.condo({ gl: 'bluegreen', fr: 'LGREY' }), skip: (k, i) => k % 2 === 0 && i % 10 === 9 }); const e = T.edges(P)[1]; T.wall(S.curtain({ fh: 3, gl: 'blue', fr: 'LGREY' }), inset(P, 7), h - 8, h + 1, { cap: {} }); } },
 }), tower({
-  id: 'hullmark-west', name: 'Tridel Gibson Square corner tower', x: -2218, z: -13110, g: 96.5, foot: [NP], solid: [[NP, 41], [N, 175]], info: { height: 175, text: 'A lens-shaped tower facing Hullmark Centre across Yonge Street.' },
+  id: 'hullmark-west', name: 'Yonge and Sheppard west tower', x: -2218, z: -13110, g: 96.5, foot: [NP], solid: [[NP, 41], [N, 175]], info: { height: 175, text: 'A lens-shaped tower facing Hullmark Centre across Yonge Street.' },
   make(T) { const P = T.far ? N : round(N, 3, 2); T.podium(NP, 40, { up: S.curtain({ fh: 4, gl: 'blue', fr: 'LGREY' }), gf: 6, c: 0xb9c0c3 }); T.wall(S.skin({ fh: 3, bay: 1.5, gl: 'blue', fr: 'LGREY', rgb: 0xaebbc1, win: [0, 0.14, 1, 1] }), P, 40, 165, { cap: {} }).wall(S.louvre(), inset(N, 3), 165, 175, { cap: {} }).bands(0xe2e7e8, P, [40, 102, 164.6], 0.9, 0.4).lamp(2, 0, 175); },
 }), tower({
   id: 'emerald-park', name: 'Emerald Park', x: -2225, z: -13026, g: 103.1, foot: [EP], solid: [[EP, 14], [E1, 128], [E2, 144]], info: { built: '2015', architect: 'Rosario Varacalli', height: 144, text: 'Two green-glass towers with bulging, faceted sides, which give the pair its gem-like name.' },
