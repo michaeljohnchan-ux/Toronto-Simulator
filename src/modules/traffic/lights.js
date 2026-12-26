@@ -17,6 +17,6 @@ export class NightLights {
   end(ox, oz) {
     const k = this.ctx.env.night; this.pts.visible = this.n > 0; if (this.n) { for (let i = 0; i < this.n; i++) { this.P[i * 3] -= ox; this.P[i * 3 + 2] -= oz; } this.mat.uniforms.uK.value = 0.25 + 0.75 * k; this.mat.uniforms.uH.value = this.ctx.renderer.domElement.height / 2; this.pts.geometry.setDrawRange(0, this.n); for (const [a, s] of [[this.aP, 3], [this.aC, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * s); a.needsUpdate = true; } }
     const S = this.ctx.services.get('lighting'); if (!S?.addLight) return; this.near.sort((a, b) => a[0] - b[0]); const n = k > 0.25 ? Math.min(this.max, this.near.length) : 0; while (this.h.length < n) this.h.push(S.addLight({ x: 0, y: -50, z: 0, color: 0xfff0d8, intensity: 0, range: 42, nightOnly: false, dir: [0, -0.1, -1], cone: 0.5 }));
-    for (let i = 0; i < this.h.length; i++) { const h = this.h[i]; if (i >= n) { h.set({ enabled: false }); continue; } const c = this.near[i][1], L = c.dims.length / 2; h.set({ enabled: true, x: c.x + c.dx * (L + 0.1), y: c.y + 0.72, z: c.z + c.dz * (L + 0.1), intensity: 420, dir: [c.dx, -0.075, c.dz] }); }
+    for (let i = 0; i < this.h.length; i++) { const h = this.h[i]; if (i >= n) { h.set({ enabled: false }); continue; } const c = this.near[i][1], L = c.dims.length / 2; h.set({ enabled: true, x: c.x + c.dx * (L + 0.1), y: c.y + 0.72, z: c.z + c.dz * (L + 0.1), intensity: 280, dir: [c.dx, -0.075, c.dz] }); }
   }
 }
