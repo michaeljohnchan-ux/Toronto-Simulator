@@ -44,12 +44,22 @@ export class Crowd {
   constructor(ctx, mats, geos, cap) {           // geos: [[solidGeo, hairGeo|null], ...] one per look
     this.ctx = ctx; this.cap = cap; this.inst = new Float32Array(cap * 6 * 4); this.instTex = new THREE.DataTexture(this.inst, 6, cap, THREE.RGBAFormat, THREE.FloatType); this.instTex.needsUpdate = true; mats.uni.uInst.value = this.instTex;
     this.meshes = [0, 1].map(h => { const G = geos.map(g => g[h]), nv = G.reduce((a, g) => a + (g ? g.attributes.position.count : 0), 0), ni = G.reduce((a, g) => a + (g ? g.index.count : 0), 0);
-      const b = new THREE.BatchedMesh(cap, nv, ni, h ? mats.hair : mats.solid); b.sortObjects = false; b.frustumCulled = false; b.castShadow = b.receiveShadow = true; b.customDepthMaterial = h ? mats.dHair : mats.dSolid; b.name = h ? 'people-hair' : 'people';
+      const b = new THREE.BatchedMesh(cap, nv, ni, h ? mats.hair : mats.solid); b.sortObjects = false; b.frustumCulled = false; b.castShadow = !h; b.receiveShadow = true; b.customDepthMaterial = h ? mats.dHair : mats.dSolid; b.name = h ? 'people-hair' : 'people';
       b.lod = G.map(g => { if (!g) return null; const id = b.addGeometry(g), I = b._geometryInfo[id]; I.boundingBox = new THREE.Box3(new THREE.Vector3(-.75, -.1, -.75), new THREE.Vector3(.75, 2.3, .75)); I.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35); return g.userData.lods.map(([s, c]) => { b._geometryInfo.push({ ...I, start: I.start + s, count: c, reservedIndexCount: 0, reservedVertexCount: 0 }); b._geometryCount++; return b._geometryInfo.length - 1; }); });
       const first = b.lod.find(Boolean)[0]; for (let i = 0; i < cap; i++) { b.addInstance(first); b.setVisibleAt(i, false); } b.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); ctx.scene.add(b); return b; });
+    this.look = new Int16Array(cap).fill(-1); this.shadowCams = new Map(); const S = this.meshes[0]; S.onBeforeShadow = (r, o, cam, shadowCam) => this.shadow(S, shadowCam);
     this.meshes[1]._matricesTexture.dispose(); this.meshes[1]._matricesTexture = this.meshes[0]._matricesTexture; this.M = this.meshes[0]._matricesTexture.image.data; geos.forEach(g => g.forEach(x => x?.dispose()));
   }
-  show(i, look, lod) { for (const b of this.meshes) { const g = b.lod[look]; if (lod < 0 || !g) { b.setVisibleAt(i, false); continue; } b.setGeometryIdAt(i, g[lod]); b.setVisibleAt(i, true); } }
+  /** shadow draw list: the two finest cascades only, people within 40 m of the viewer, coarsest level (one finer within 8 m) */
+  shadow(b, cam) {
+    const W = this.shadowCams, f = this.ctx.engine.frame; W.set(cam, [cam.right, f]); let rank = 0; for (const [k, w] of W) if (f - w[1] > 30) W.delete(k); else if (k !== cam && w[0] < cam.right) rank++;
+    b._multiDrawCount = 0; if (rank > 1) return;
+    const M = this.M, C = this.ctx.camera.position, ix = b._indirectTexture.image.data, e = cam.matrixWorldInverse.elements, R = cam.right + 1.4, T = cam.top + 1.4; let n = 0;
+    for (let i = 0; i < this.cap; i++) { const k = this.look[i]; if (k < 0) continue; const x = M[i * 16 + 12], y = M[i * 16 + 13] + 1, z = M[i * 16 + 14], d = (x - C.x) ** 2 + (y - C.y) ** 2 + (z - C.z) ** 2; if (d > 1600 || Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > R || Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > T) continue;
+      const g = b._geometryInfo[b.lod[k][d < 64 ? 3 : 4]]; b._multiDrawStarts[n] = g.start * 4; b._multiDrawCounts[n] = g.count; ix[n++] = i; }
+    b._multiDrawCount = n; b._indirectTexture.needsUpdate = true;
+  }
+  show(i, look, lod) { this.look[i] = lod < 0 ? -1 : look; for (const b of this.meshes) { const g = b.lod[look]; if (lod < 0 || !g) { b.setVisibleAt(i, false); continue; } b.setGeometryIdAt(i, g[lod]); b.setVisibleAt(i, true); } }
   static(i, id, skin, cols) { const o = i * 24; this.inst[o + 3] = id; this.inst[o + 7] = skin; for (let k = 0; k < 5; k++) { const c = cols[k] || cols[0]; this.inst[o + 4 + k * 4] = c[0]; this.inst[o + 5 + k * 4] = c[1]; this.inst[o + 6 + k * 4] = c[2]; } }
   pose(i, x, y, z, h, s, va, vb, w) { const c = Math.cos(h) * s, n = Math.sin(h) * s, M = this.M, o = i * 16, q = i * 24; M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; this.inst[q] = va; this.inst[q + 1] = vb; this.inst[q + 2] = w; }
   flush() { this.meshes[0]._matricesTexture.needsUpdate = true; this.instTex.needsUpdate = true; }

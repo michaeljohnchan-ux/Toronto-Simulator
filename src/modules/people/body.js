@@ -54,7 +54,7 @@ export function buildLook(B, spec) {
     if (!hairPass) {
       const n = m.body.n, pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const r = P.bsrc[i] * 3; for (let k = 0; k < 3; k++) { pos[i * 3 + k] = V[r + k]; nrm[i * 3 + k] = P.bn[(id * n + i) * 3 + k] / 127; } if (hid(i)) for (let k = 0; k < 3; k++) pos[i * 3 + k] -= nrm[i * 3 + k] * .008; }
       const lods = [0, 1, 2, 2].map(l => { const [s, c] = m.body.lods[l], o = []; for (let t = s; t < s + c; t += 3) { const a = P.bidx[t], b = P.bidx[t + 1], d = P.bidx[t + 2]; if (!(hid(a) && hid(b) && hid(d))) o.push(a, b, d); } return o; });
-      parts.push({ n, pos, nrm, lods, uv: (i) => [(tu + P.buv[i * 2] / 65535) / 4, (tv + P.buv[i * 2 + 1] / 65535) / 2], aux: (i) => [sk, 6, P.bao[i]], bi: P.bbi, bw: P.bbw, bo: 0 });
+      parts.push({ skin: 1, n, pos, nrm, lods, uv: (i) => [(tu + P.buv[i * 2] / 65535) / 4, (tv + P.buv[i * 2 + 1] / 65535) / 2], aux: (i) => [sk, 6, P.bao[i]], bi: P.bbi, bw: P.bbw, bo: 0 });
       const en = m.eye.n, ep = new Float32Array(en * 3); fitVerts(P.eref, P.ew, P.eoff, 0, en, V, scaleOf(B, id), ep); const el = [...P.eidx];
       parts.push({ n: en, pos: ep, nrm: geoNormals(ep, P.eidx, 0, P.eidx.length, en), lods: [el, el, [], []], uv: (i) => [(tu + P.euv[i * 2] / 65535) / 4, (tv + P.euv[i * 2 + 1] / 65535) / 2], aux: () => [sk, 7, 235], bone: B.bone.head });
     }
@@ -65,14 +65,14 @@ export function buildLook(B, spec) {
       parts.push({ n: f.n, pos: f.pos, nrm: f.nrm, lods, uv: (i) => [P.iuv[(o + i) * 2] / 65535, P.iuv[(o + i) * 2 + 1] / 65535], aux: (i) => [it.layer, it.kind === 'lash' ? 10 : it.kind === 'hair' ? 5 : P.islot[o + i], P.iao[o + i]], bi: P.ibi, bw: P.ibw, bo: o });
     }
     if (!hairPass) for (const p of props) { const a = Array.from(p.idx); parts.push({ n: p.n, pos: p.pos, nrm: p.nrm, lods: [a, a, p.far ? a : [], p.far ? a : []], uv: () => [0, 0], aux: () => [0, p.slot, 255], bone: p.bone }); }
-    if (!hairPass) for (const q of SH) parts.push({ n: m.body.n, pos: q.pos, nrm: q.nrm, lods: [0, 1, 2, 2].map(l => { const [s, c] = m.body.lods[l], o = []; for (let t = s; t < s + c; t += 3) { const a = P.bidx[t], b = P.bidx[t + 1], d = P.bidx[t + 2]; if (q.sel[a] && q.sel[b] && q.sel[d] && q.top[a] + q.top[b] + q.top[d] > 0) o.push(a, b, d); } return o; }), uv: () => [0, 0], aux: (i) => [0, q.slot, 235], bi: P.bbi, bw: P.bbw, bo: 0 });
+    if (!hairPass) for (const q of SH) parts.push({ skin: 1, n: m.body.n, pos: q.pos, nrm: q.nrm, lods: [0, 1, 2, 2].map(l => { const [s, c] = m.body.lods[l], o = []; for (let t = s; t < s + c; t += 3) { const a = P.bidx[t], b = P.bidx[t + 1], d = P.bidx[t + 2]; if (q.sel[a] && q.sel[b] && q.sel[d] && q.top[a] + q.top[b] + q.top[d] > 0) o.push(a, b, d); } return o; }), uv: () => [0, 0], aux: (i) => [0, q.slot, 235], bi: P.bbi, bw: P.bbw, bo: 0 });
     // weld: keep only vertices some LOD uses
     let nv = 0; const maps = parts.map(p => { const M = new Int32Array(p.n).fill(-1); for (const l of p.lods) for (const i of l) if (M[i] < 0) M[i] = nv++; return M; });
     if (!nv) { out.push(null); continue; }
-    const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), aux = new Uint8Array(nv * 4), bi = new Uint8Array(nv * 4), bw = new Uint8Array(nv * 4), lods = [[], [], [], []];
+    const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), aux = new Uint8Array(nv * 4), bi = new Uint8Array(nv * 4), bw = new Uint8Array(nv * 4), lods = [[], [], [], [], []];
     parts.forEach((p, q) => { const M = maps[q]; for (let i = 0; i < p.n; i++) { const o = M[i]; if (o < 0) continue; const x = p.nrm[i * 3], y = p.nrm[i * 3 + 1], z = p.nrm[i * 3 + 2], l = 127 / (Math.hypot(x, y, z) || 1); pos.set([p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]], o * 3); nrm.set([x * l, y * l, z * l, 0], o * 4); const t = p.uv(i); uv[o * 2] = t[0] * 65535; uv[o * 2 + 1] = t[1] * 65535; aux.set(p.aux(i), o * 4);
         if (p.bone !== undefined) { bi[o * 4] = p.bone; bw[o * 4] = 255; } else for (let k = 0; k < 4; k++) { bi[o * 4 + k] = p.bi[(p.bo + i) * 4 + k]; bw[o * 4 + k] = p.bw[(p.bo + i) * 4 + k]; } }
-      p.lods.forEach((l, j) => { const L = lods[j]; for (const i of l) L.push(M[i]); }); });
+      [p.lods[0], p.lods[p.skin ? 1 : 0], p.lods[1], p.lods[2], p.lods[3]].forEach((l, j) => { const L = lods[j]; for (const i of l) L.push(M[i]); }); });
     const g = new THREE.BufferGeometry(), total = lods.reduce((a, l) => a + l.length, 0), index = new Uint32Array(total), r = []; let o = 0; for (const l of lods) { index.set(l, o); r.push([o, l.length]); o += l.length; }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true)); g.setAttribute('pUv', new THREE.BufferAttribute(uv, 2, true)); g.setAttribute('pAux', new THREE.BufferAttribute(aux, 4)); g.setAttribute('pBi', new THREE.BufferAttribute(bi, 4)); g.setAttribute('pBw', new THREE.BufferAttribute(bw, 4, true)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.userData.lods = r; out.push(g);
   }

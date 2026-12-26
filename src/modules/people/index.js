@@ -7,7 +7,7 @@ import { Graph } from './graph.js';
 import { Sim } from './sim.js';
 export const order = 50;
 const COMBOS = [['walk', 'walk'], ['walk2', 'walk2'], ['run', 'run'], ['idle', 'idle'], ['idle2', 'idle2'], ['talk', 'talk'], ['talk2', 'talk2'], ['walk+phone', 'walk', 'phone'], ['walk+cup', 'walk', 'cup'], ['walk+umbrella', 'walk', 'umbrella'], ['walk+pocket', 'walk', 'pocket'], ['idle+phone', 'idle', 'phone'], ['idle+cup', 'idle', 'cup'], ['idle+umbrella', 'idle', 'umbrella'], ['idle+pocket', 'idle2', 'pocket']];
-const CAP = 460, LOD = [9, 24, 62];
+const CAP = 460, LOD = [2.6, 9, 24, 62];
 export default async function create(ctx) {
   const mode = ctx.params.get('people'); if (mode === 'off') return {};
   const G = new Graph(ctx), P = await ctx.loadPack('models/people/people.bin'); if (!P) { console.warn('people: no asset pack'); return {}; }
@@ -36,7 +36,7 @@ export default async function create(ctx) {
     clip(a, name, now) { if (a.cn === name) return; const C = bake.clip[name]; if (!C) return; if (a.c && !now) { a.pv = a.c.row + a.ph * a.c.n; a.w = 1; } const walks = a.c?.travel && C.travel; a.c = C; a.cn = name; if (!walks) a.ph = C.travel ? 0 : rnd(); },
     draw(a, dt) {
       const C = a.c; a.ph = (a.ph + (C.travel ? a.v * dt / (C.travel * a.hip) : dt / C.dur)) % 1; if (a.w > 0) a.w = Math.max(0, a.w - dt * 3.2);
-      const d = Math.hypot(a.dist, ctx.camera.position.y - a.y) / (ctx.quality.viewScale || 1), t = a.lod; let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (t >= 0 && l > t && d < LOD[t] * 1.12) l = t; if (l !== t) { a.lod = l; crowd.show(a.i, a.k, l); }
+      const d = Math.hypot(a.dist, ctx.camera.position.y - a.y) / (ctx.quality.viewScale || 1), t = a.lod; let l = 0; while (l < 4 && d >= LOD[l]) l++; if (t >= 0 && l > t && d < LOD[t] * 1.12) l = t; if (l !== t) { a.lod = l; crowd.show(a.i, a.k, l); }
       crowd.pose(a.i, a.x, a.y, a.z, a.h, a.sc, (C.row + a.ph * C.n + .5) / bake.H, (a.pv + .5) / bake.H, a.w * a.w * (3 - 2 * a.w));
     },
   };
