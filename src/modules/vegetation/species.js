@@ -55,7 +55,7 @@ export const TAXA = [
   T('cedar', ['cedar'], 0x445f2f, 0, 0, { ever: true, bark: 0x75614e }),
   T('pine', ['pine'], 0x405a37, 0, 0, { ever: true, bark: 0x6a5444 }),
   T('whitepine', ['pine'], 0x4d6d49, 0, 0, { ever: true, bark: 0x5c5148 }),
-  T('cherry', ['cherry'], 0x4d6b32, 0xc75d2b, 0xd2903b, { out: 129, turn: 286, fall: 300, blossom: 0xf6d3dc, bloomDay: 118, bark: 0x5b4640 }),
+  T('cherry', ['cherry'], 0x4d6b32, 0xc75d2b, 0xd2903b, { out: 129, turn: 286, fall: 300, blossom: 0xf6d3dc, bloomDay: 121, bark: 0x5b4640 }),
   T('crab', ['crab', 'cherry'], 0x516e37, 0xb8843b, 0xa35e31, { out: 130, turn: 288, fall: 304, blossom: 0xf0a9c0, bloomDay: 132, bark: 0x665a50 }),
   T('ornamental', ['crab', 'cherry'], 0x567237, 0xbd4e2b, 0xcc8f36, { turn: 288, fall: 304, blossom: 0xf4f0ea, bloomDay: 134, bark: 0x6a6056 }),
   T('sumac', ['shrub', 'crab'], 0x587c2f, 0xc62718, 0xdc5a20, { turn: 278, fall: 296 }),

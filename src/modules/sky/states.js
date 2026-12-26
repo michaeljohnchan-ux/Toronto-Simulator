@@ -27,7 +27,7 @@ export class WeatherMachine {
     this.ctx.events.emit('weather', name);
   }
   /** seasonal ground snow with no snowfall */
-  seasonSnow() { const m = this.ctx.env.date.getMonth(), d = this.ctx.env.date.getDate() / 31; const y = [0.72, 0.78, 0.3, 0, 0, 0, 0, 0, 0, 0, 0.02, 0.35], n = [0.78, 0.3, 0, 0, 0, 0, 0, 0, 0, 0.02, 0.35, 0.72]; return lerp(y[m], n[m], d); }
+  seasonSnow() { const m = this.ctx.env.date.getMonth(), d = this.ctx.env.date.getDate() / 31; const y = [0.6, 0.72, 0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0], n = [0.72, 0.35, -0.2, 0, 0, 0, 0, 0, 0, 0, 0, 0.6]; return Math.max(0, lerp(y[m], n[m], d)); }
   update(dt) {
     if (this.ctx.env.weather !== this.name) this.set(this.ctx.env.weather);
     if (this.t < 1) { this.t = Math.min(1, this.t + dt / this.dur); copy(this.from, STATES[this.name], smoothstep(0, 1, this.t), this.cur); }

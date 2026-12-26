@@ -9,7 +9,7 @@ import { TimePanel } from './time.js';
 import { GoTo } from './goto.js';
 import { Settings } from './settings.js';
 import { Photo } from './photo.js';
-import { clamp } from '../../core/util.js';
+import { clamp, midMonth } from '../../core/util.js';
 export const order = 900;                 // last: sees the final camera of the frame
 const MODAL = new Set(['goto', 'map', 'settings', 'help', 'credits', 'menu', 'photo']), FULL = new Set(['goto', 'map', 'photo']);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms)), mq = (q) => { try { return matchMedia(q).matches; } catch { return false; } };
@@ -73,7 +73,7 @@ class UI {
     if (this.travelling || !Number.isFinite(t.x)) return; this.travelling = true; const { ctx } = this, wall = window.tosimWall, near = Math.hypot(t.x - this.pose.x, t.z - this.pose.z) < 250 && !t.weather, P = ctx.services.get('player');
     try {
       this.closePanel(); const w = this.city.where(t.x, t.z), name = t.name || w.street || w.hood || 'Toronto', hood = t.sub ?? (w.hood !== name ? w.hood : ''); if (wall && !near) { wall.arrive(name, hood, t.time != null ? t.time > 20.6 || t.time < 6 : ctx.env.night > .5); await sleep(300); }
-      if (t.time != null) ctx.env.time = t.time; if (t.month) { ctx.env.date = new Date(2026, t.month - 1, 21); ctx.events.emit('season', ctx.env.date); } if (t.preset || t.weather) this.setWeather(t.weather || 'clear', 0);
+      if (t.time != null) ctx.env.time = t.time; if (t.month) { ctx.env.date = midMonth(t.month - 1); ctx.events.emit('season', ctx.env.date); } if (t.preset || t.weather) this.setWeather(t.weather || 'clear', 0);
       const v = t.yaw == null && !t.preset ? { ...t, ...this.approach(t) } : t, fly = v.y != null; if (P?.setMode) { const now = P.mode; if (fly && now !== 'fly') P.setMode('fly'); else if (!fly && (t.preset || !['fly', 'walk', 'drive', 'bike'].includes(now))) now !== 'walk' && P.setMode('walk'); await ctx.terrain.load(Math.floor(v.x / 1024), Math.floor(v.z / 1024)); P.teleport(v.x, v.z, v.yaw, fly ? (typeof v.y === 'string' ? ctx.heightAt(v.x, v.z) + parseFloat(v.y) : v.y) : undefined); if (v.pitch != null) P.look?.(v.yaw ?? P.yaw, v.pitch); }
       else { await ctx.terrain.load(Math.floor(v.x / 1024), Math.floor(v.z / 1024)); ctx.engine.setCam(v.x, v.y ?? '+1.7', v.z, v.yaw || 0, v.pitch || 0); }
       if (this.route && Math.hypot(this.route.to[0] - t.x, this.route.to[1] - t.z) < 60) this.clearRoute();

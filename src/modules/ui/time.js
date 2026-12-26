@@ -1,7 +1,7 @@
 // Time and weather: the real sun path for the chosen date, a month strip of daylight hours, clock speed and weather.
 import { h, ico, clock, MONTHS, choice } from './dom.js';
 import { WEATHER } from './icons.js';
-import { clamp } from '../../core/util.js';
+import { clamp, midMonth } from '../../core/util.js';
 const W = 640, H = 196, L = 14, R = 14, Y0 = 134, UP = 1.42, DN = .5, X = (t) => L + t / 24 * (W - L - R), Y = (deg) => Y0 - (deg > 0 ? deg * UP : deg * DN);
 const SPEED = [{ id: 0, label: 'Stopped' }, { id: 1, label: 'Real time' }, { id: 60, label: '1 min a second' }, { id: 900, label: '15 min a second' }];
 export const altAt = (env, t) => Math.asin(clamp(env.sunAt(t)[1], -1, 1)) * 57.29578;
@@ -25,7 +25,7 @@ export class TimePanel {
   }
   set(t) { this.anim = null; this.env.time = (t + 24) % 24; this.sync(); }
   glide(t) { if (this.U.reduced) return this.set(t); this.anim = { a: this.env.time, b: t, k: 0 }; }
-  month(i) { this.env.date = new Date(2026, i, 21); this.U.ctx.events.emit('season', this.env.date); this.key = ''; this.sync(); }
+  month(i) { this.env.date = midMonth(i); this.U.ctx.events.emit('season', this.env.date); this.key = ''; this.sync(); }
   open() { this.key = ''; this.speed.set(SPEED.reduce((a, b) => Math.abs(b.id - this.env.timeScale) < Math.abs(a.id - this.env.timeScale) ? b : a).id); this.sync(); this.dial.focus({ preventScroll: true }); }
   update(dt) { if (this.anim) { const a = this.anim; a.k = Math.min(1, a.k + dt / 1.6); const s = a.k * a.k * (3 - 2 * a.k); this.env.time = a.a + (a.b - a.a) * s; if (a.k >= 1) this.anim = null; } if (!this.el.hidden) this.sync(); }
   sync() {

@@ -46,7 +46,7 @@ export class Engine {
   async start() {
     const { ctx, params } = this, ev = ctx.events;
     ctx.tiles.scale = this.quality.viewScale; await Promise.all([ctx.terrain.init(), loadLandmarks(ctx)]);
-    if (params.has('time')) ctx.env.time = +params.get('time'); if (params.has('month')) ctx.env.date = new Date(2026, +params.get('month') - 1, 21); if (params.has('weather')) ctx.env.weather = params.get('weather');
+    if (params.has('time')) ctx.env.time = +params.get('time'); if (params.has('month')) ctx.env.date = util.midMonth(+params.get('month') - 1); if (params.has('weather')) ctx.env.weather = params.get('weather');
     ctx.env.update(0);
     const c = (params.get('cam') || '').split(',');
     if (c.length >= 3) this.setCam(+c[0], c[1].trim().startsWith('+') || c[1].startsWith(' ') ? '+' + c[1].trim().replace('+', '') : +c[1], +c[2], +(c[3] || 0), +(c[4] || 0)); else this.setCam(-250, 260, 1500, 12, -4);

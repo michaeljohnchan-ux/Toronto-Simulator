@@ -1,5 +1,7 @@
 // Small shared helpers. Coordinates: metres, origin CN Tower, +x east, +z SOUTH, +y up, y=0 lake surface.
 export const TILE = 1024;
+/** the day shown for a month (0-11): the 21st, but early May for the cherry blossom */
+export const midMonth = (m) => new Date(2026, m, m === 4 ? 6 : 21);
 export const RANGE = { tx0: -21, tx1: 21, tz0: -24, tz1: 7 };       // whole city
 export const CORE = { tx0: -5, tx1: 5, tz0: -6, tz1: 3 };           // full-detail downtown core
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
