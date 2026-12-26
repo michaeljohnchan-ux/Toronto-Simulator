@@ -1,6 +1,7 @@
 // Routes, paths and timetables (public/data/transit/net.bin, built by pipeline/build_transit.py).
 import { TYPES } from './types.js';
-const DWELL = { streetcar: 15, bus: 10, subway: 24, lrt: 20, go: 60, up: 50, via: 90, freight: 0 }, VM = { streetcar: 10.5, bus: 11.5, subway: 19, lrt: 14, go: 30, up: 30, via: 32, freight: 16 }, ACC = { go: 0.5, up: 0.6, via: 0.4, freight: 0.12, subway: 0.9, lrt: 0.9 };
+// dwell: long enough to see a train pull in and still walk to a door
+const DWELL = { streetcar: 15, bus: 10, subway: 28, lrt: 22, go: 50, up: 45, via: 60, freight: 0 }, VM = { streetcar: 10.5, bus: 11.5, subway: 19, lrt: 14, go: 30, up: 30, via: 32, freight: 16 }, ACC = { go: 0.5, up: 0.6, via: 0.4, freight: 0.12, subway: 0.9, lrt: 0.9 };
 /** trapezoid motion: distance covered after u of T seconds over D metres with acceleration a */
 export function move(D, T, a, u) { if (u <= 0) return 0; if (u >= T) return D; const q = a * a * T * T - 4 * a * D; if (q <= 0) { const k = u / T; return D * k * k * (3 - 2 * k); } const v = (a * T - Math.sqrt(q)) / 2, t = v / a; return u < t ? a * u * u / 2 : u > T - t ? D - a * (T - u) ** 2 / 2 : v * (u - t / 2); }
 export class Leg {
@@ -18,12 +19,21 @@ export class Leg {
 export class Route {
   constructor(r, D, Y, F) {
     Object.assign(this, { id: r.id, short: r.id, name: r.name, mode: r.mode, colour: r.color, color: r.color, head: r.head, veh: r.veh, guest: r.guest }); this.legs = r.legs.map(l => new Leg(l, D, Y, F)); this.type = TYPES[r.veh]; this.acc = ACC[r.mode] || 1.05;
-    const T = this.type.length, mid = !['streetcar', 'bus'].includes(r.mode), ev = this.ev = [], vm = VM[r.mode], dw = DWELL[r.mode], need = (D) => { const v = Math.min(vm, Math.sqrt(D * this.acc)); return D / v + v / this.acc + (r.mode === 'streetcar' || r.mode === 'bus' ? D / 55 : 0); }; let t = 0, prev = null, shift = 0;
+    // tt (pipeline/transit_timetable.mjs): f stretches running times, pad = wait at the far end, phi = offset, n trains exactly head seconds apart, so that trains never meet on a shared track
+    const T = this.type.length, tt = r.tt || {}, F1 = tt.f || 1, road = r.mode === 'streetcar' || r.mode === 'bus', mid = !road, heavy = ['go', 'up', 'via', 'freight'].includes(r.mode), ev = this.ev = [], vm = VM[r.mode], dw = DWELL[r.mode], need = (D) => { const v = Math.min(vm, Math.sqrt(D * this.acc)); return (D / v + v / this.acc) * F1 + (road ? D / 55 : 0); }; let t = 0, prev = null, shift = 0; const P1 = {}, P2 = {}; this.phi = tt.phi ?? null;
+    // two events are one stop when the train stands on the same rails (it turned back in place)
+    const same = (a, b) => { if (!a || !b || a.pass || b.pass || a.leg === b.leg) return false; this.legs[a.leg].at(a.s - T / 2, P1); this.legs[b.leg].at(b.s - T / 2, P2); return Math.hypot(P1.x - P2.x, P1.z - P2.z) < 6; };
     r.legs.forEach((l, k) => {
-      const L = this.legs[k], E = l.stops.map(q => ({ leg: k, name: q[1], s: Math.min(L.len, mid ? Math.max(T, q[0] + T / 2) : q[0]), px: q[2], pz: q[3], lat: q[4], ta: q[6], td: q[7] })); if (!L.closed) { if (!E.length || E[0].s > T + 60) E.unshift({ leg: k, s: Math.min(T, L.len), pass: 1 }); if (E.at(-1).s < L.len - 60) E.push({ leg: k, s: L.len, pass: 1 }); }
-      for (const e of E) { const wrap = !prev || prev.leg !== k, d = wrap ? 0 : e.s - prev.s; if (!wrap && d < 2) continue; const min = prev ? wrap ? 40 : prev.d + need(d) - t : 0; e.a = Math.max(t + min, e.ta != null ? e.ta + shift : 0); if (e.ta != null) shift = Math.max(0, e.a - e.ta); e.d = e.a + (e.pass ? 5 : wrap && mid ? dw * 2.5 : dw) + (e.ta != null ? Math.min(40, Math.max(0, e.td - e.ta)) : 0); if (wrap && prev) { e.a = prev.d + 30; e.d = e.a + dw * 2; } t = e.d; prev = e; ev.push(e); }
+      const L = this.legs[k], end = heavy ? 420 : 60, E = l.stops.map(q => ({ leg: k, name: q[1], s: Math.min(L.len, mid ? Math.max(T, q[0] + T / 2) : q[0]), px: q[2], pz: q[3], lat: q[4], ta: q[6], td: q[7] })); if (!L.closed) { if (!E.length || E[0].s > T + end) E.unshift({ leg: k, s: Math.min(T, L.len), pass: 1 }); if (E.at(-1).s < L.len - end) E.push({ leg: k, s: L.len, pass: 1 }); }
+      for (const e of E) {
+        const wrap = !prev || prev.leg !== k, d = wrap ? 0 : e.s - prev.s; if (!wrap && d < 2) continue; e.a = prev ? wrap ? prev.d : prev.d + need(d) : 0; if (e.ta != null) { e.a = Math.max(e.a, e.ta + shift); shift = Math.max(0, e.a - e.ta); }
+        e.d = e.a + (e.pass ? 5 : dw) + (e.ta != null ? Math.min(40, Math.max(0, e.td - e.ta)) : 0);
+        if (wrap && prev) { if (same(prev, e)) { prev.turn = 1; e.back = 1; e.d = e.a + dw + 10; } else { e.a = prev.d + 30 + (heavy ? tt.pad || 0 : 0); e.d = e.a + (e.pass ? 5 : dw * 2); } if (prev.turn && heavy && tt.pad) { e.d += tt.pad; } }
+        t = e.d; prev = e; ev.push(e);
+      }
     });
-    const f = ev[0], l = ev.at(-1); this.period = Math.max(r.legs[0].period || 0, l && f ? l.d + (this.legs[0].closed ? need(this.legs[0].len - l.s + f.s) + 60 : 40) : 600); this.n = Math.max(1, Math.round(this.period / r.head)); this.turn = r.legs[0].turn ?? 1e9; this.signs = [r.legs[0].sign, r.legs[1]?.sign ?? r.legs[0].sign2 ?? r.legs[0].sign];
+    const f = ev[0], l = ev.at(-1), ring = !this.legs[0].closed && this.legs.length > 1 && same(l, f); if (ring) { l.turn = 1; f.back = 1; const x = dw + (heavy ? 10 : 0) - (f.d - f.a); if (x > 0) for (const e of ev) { e.d += x; if (e !== f) e.a += x; } }
+    this.period = Math.max(r.legs[0].period || 0, l && f ? l.d + (this.legs[0].closed ? need(this.legs[0].len - l.s + f.s) + 60 : ring ? 0 : 40) : 600); this.n = tt.n || Math.max(1, Math.round(this.period / r.head)); if (tt.n) this.period = tt.n * r.head; this.turn = r.legs[0].turn ?? 1e9; this.signs = [r.legs[0].sign, r.legs[1]?.sign ?? r.legs[0].sign2 ?? r.legs[0].sign];
   }
   headsign(leg, s) { return this.legs.length > 1 ? this.signs[leg] : this.signs[s > this.turn ? 1 : 0]; }
   /** timetable state at tau seconds: o.{i (event being served or next), leg, s, dwell (seconds into dwell or -1), left, v} */
@@ -36,4 +46,4 @@ export class Route {
   /** inverse for a running vehicle: tau at which the timetable has it between stop i-1 and i at s */
   tauAt(i, s) { const E = this.ev, n = E.length, f = E[i], e = E[(i + n - 1) % n], L = this.legs[f.leg]; let D = f.s - e.s, x = s - e.s; if (i === 0) { D += L.len; if (x < 0) x += L.len; } const T = f.a - e.d + (i === 0 ? this.period : 0); let a = 0, b = T; for (let k = 0; k < 18; k++) { const m = (a + b) / 2; move(D, T, this.acc, m) < x ? a = m : b = m; } return e.d + a; }
 }
-export async function loadNet(ctx) { const p = await ctx.loadPack('data/transit/net.bin'); if (!p) return null; return p.meta.routes.map(r => new Route(r, p.d, p.y, p.f)); }
+export async function loadNet(ctx) { const p = await ctx.loadPack('data/transit/net.bin'); if (!p) return null; const R = p.meta.routes.map(r => new Route(r, p.d, p.y, p.f)); R.plats = p.meta.plats || []; R.access = p.meta.access || []; return R; }

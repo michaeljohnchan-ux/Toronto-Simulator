@@ -1,12 +1,14 @@
 """Transit network -> public/data/transit/{net.json,net.bin}.
 Buses and most streetcars: the real TTC schedule (GTFS, Open Government Licence - Toronto), map-matched to the shared road / track graph of build_roads.py.
 Trains, and streetcar routes that are on construction diversion or replaced by buses in this feed, are written by hand (transit_routes.py) as waypoints and routed on the
-same graph with a turn-aware Dijkstra; their stops are the OSM stop_position / platform nodes the path passes."""
+same graph with a turn-aware Dijkstra; their stops are the OSM stop_position / platform nodes the path passes.
+Always run transit_timetable.mjs afterwards (headways, phases): python3 pipeline/build_transit.py && node pipeline/transit_timetable.mjs"""
 import heapq, json, pickle, sys, time, collections
 import numpy as np, shapely
 from scipy.spatial import cKDTree
 from scipy import ndimage as nd
 from common import *
+from transit_routes import UNION_DOORS
 
 OUT = DATA / "transit"
 RIGHT = lambda d: np.array([-d[1], d[0]])
@@ -34,7 +36,7 @@ class Graph:
         s.dir = []
         for e in s.E:
             P = e["P"]; a = P[min(len(P) - 1, 1)] - P[0]; b = P[-1] - P[-2]; s.dir += [(a / np.hypot(*a), b / np.hypot(*b)), (-b / np.hypot(*b), -a / np.hypot(*a))]
-        s.wrong = np.zeros(len(s.E) * 2)
+        s.wrong = np.zeros(len(s.E) * 2); s.used = set()      # used: tracks the other direction runs on; avoided where there is a second track
         if kind != "road": s._sides()
     def _sides(s):
         """fraction of an edge with a parallel track on its right-hand side: trains keep right."""
@@ -54,7 +56,7 @@ class Graph:
         if s.kind == "road":
             if (e["ow"] == 1 and de & 1) or (e["ow"] == -1 and not de & 1): return 1e9
             return L * {"motorway": 3, "trunk": 1.5, "primary": 1, "secondary": 1, "tertiary": 1.15, "unclassified": 1.7, "residential": 2.2, "service": 4}.get(e["cls"], 50)
-        k = {"tram": 25, "subway": 25, "light_rail": 25, "gauge": 0.35}[s.kind]; k = soft or k; return L * (1 + k * s.wrong[de]) + (3 if s.kind != "gauge" else 0.5)
+        k = {"tram": 25, "subway": 25, "light_rail": 25, "gauge": 0.35}[s.kind]; k = soft or k; return L * (1 + k * s.wrong[de]) * (1.6 if de >> 1 in s.used else 1) + (3 if s.kind != "gauge" else 0.5)
     def near(s, p, r):
         ids = s.tree.query_ball_point(p, r); return {int(k) for k in s.eid[ids]}
     def route(s, stages, start=None, goal=None, cap=1e18):
@@ -171,7 +173,7 @@ def main():
     near = {(a + i, b + j) for a, b in near for i in (-1, 0, 1) for j in (-1, 0, 1)}
     RD = [r for r in roads(subtype="road") if r["cls"] in ("motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service") and r["sub"] not in ("driveway", "parking_aisle", "alley")]
     RD = [r for r in RD if any(tuple(q) in near for q in (r["xz"][::3] // 40).astype(int))]
-    G["road"] = Graph(RD, "road"); print({k: len(g.E) for k, g in G.items()}, time.time() - t0, flush=True)
+    SG_ROADS = [r for r in roads(subtype="road") if r["name"] and r["cls"] in ("primary", "secondary", "tertiary", "residential", "unclassified")]; G["road"] = Graph(RD, "road"); print({k: len(g.E) for k, g in G.items()}, time.time() - t0, flush=True)
     # street crossings
     byname = collections.defaultdict(list)
     for r in RD:
@@ -205,7 +207,49 @@ def main():
     stopsAll = {k: v for k, v in dict(tram=[s for s in S if s["c"] == "stop_position" and s["t"].get("tram") == "yes"], subway=[s for s in S if s["c"] == "stop_position" and s["t"].get("subway") == "yes"],
         light_rail=[s for s in S if s["c"] == "stop_position" and s["t"].get("light_rail") == "yes"], gauge=[s for s in S if s["c"] == "stop_position" and s["t"].get("train") == "yes"], road=[s for s in S if s["c"] == "bus_stop" and "TTC" in (s["t"].get("network") or "TTC") or s["c"] == "bus_stop" and "Toronto Transit" in (s["t"].get("network") or "")]).items()}
     tramplat = [s for s in S if s["c"] in ("bus_stop", "platform") and s["t"].get("tram") == "yes"]
+    PF = [r for r in overture("infrastructure", ["geometry", "class", "source_tags", "level"]).to_pylist() if r["class"] == "platform"]; PG = []
+    for r, q in zip(PF, wkb_to_local([r["geometry"] for r in PF])):
+        t = dict(r["source_tags"] or [])
+        if t.get("bus") == "yes" or t.get("tram") == "yes" or q.geom_type == "Point": continue
+        if (t.get("layer") or t.get("level") or "0").startswith("-") or t.get("tunnel") or t.get("covered") == "yes" and t.get("subway") == "yes": continue      # same rule as build_structures_emit.py: these are not drawn
+        PG += [x for x in getattr(q.buffer(1.8, cap_style="flat", join_style="mitre") if "Line" in q.geom_type else q, "geoms", [q.buffer(1.8, cap_style="flat", join_style="mitre") if "Line" in q.geom_type else q]) if x.area > 30]
+    PT = shapely.STRtree(PG); TRK = shapely.STRtree([shapely.LineString(r["xz"]) for r in ALL if r["cls"] == "standard_gauge"]); SPOT = {}; plats = []
     STR = {k: cKDTree([(s["x"], s["z"]) for s in v]) for k, v in stopsAll.items()}; TPT = cKDTree([(s["x"], s["z"]) for s in tramplat])
+    def berth(c, P, s, TL, rid):
+        """centre the train on its platform (stop nodes are usually at one end of it); lat < 0: platform on the left, > 0 right, 0 both. Where the map has no platform, one is laid beside the track."""
+        U0 = c[1] == "Toronto Union Station"; w = np.arange(max(TL / 2 if U0 else 0, c[0] - 450), min(s[-1], c[0] + 450), 4.0); X = np.column_stack([np.interp(w, s, P[:, j]) for j in (0, 1)]); d = np.gradient(X, axis=0); d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]; n = np.c_[-d[:, 1], d[:, 0]]; cov = {}
+        for sd in (-1, 1):
+            q = shapely.linestrings(np.stack([X + n * sd * 1.3, X + n * sd * 3.9], 1)); m = np.zeros(len(w), bool); m[np.unique(PT.query(q, predicate="intersects")[0])] = True; lb, k = nd.label(nd.binary_closing(np.pad(m, 6), iterations=5)[6:-6]); best = None
+            for j in range(1, k + 1):
+                i = np.flatnonzero(lb == j); a, b = w[i[0]], w[i[-1]]
+                if b - a < min(110, TL * .65): continue
+                e = max(0, a - c[0], c[0] - b)
+                if e < 160 and (best is None or b - a - 3 * e > best[2]): best = (a, b, b - a - 3 * e)
+            if best: cov[sd] = best
+        if cov:
+            sd = max(cov, key=lambda k: cov[k][1] - cov[k][0]); a, b = cov[sd][:2]; other = -sd in cov and cov[-sd][0] < (a + b) / 2 - 30 and cov[-sd][1] > (a + b) / 2 + 30
+            if other: a, b = max(a, cov[-sd][0]), min(b, cov[-sd][1])
+            m = float(np.clip((a + b) / 2, TL / 2 + 1, s[-1] - TL / 2 - 1)); lat = 0.0 if other else 3.2 * sd; L = b - a
+        else:
+            m = float(np.clip(c[0], TL / 2 + 1, s[-1] - TL / 2 - 1)); L = min(TL, 300); t = np.linspace(m - L / 2, m + L / 2, int(L // 12) + 2); X = np.column_stack([np.interp(t, s, P[:, j]) for j in (0, 1)]); d = np.gradient(X, axis=0); d /= np.hypot(*d.T)[:, None]; n = np.c_[-d[:, 1], d[:, 0]]
+            free = {sd: len(TRK.query(shapely.Polygon(np.r_[X + n * sd * 2.4, (X + n * sd * 6.2)[::-1]]), predicate="intersects")) for sd in (1, -1)}; sd = min(free, key=lambda k: free[k]); ring = np.r_[X + n * sd * 1.62, (X + n * sd * 5.0)[::-1]]; lat = 3.2 * sd
+            if not any(shapely.Polygon(ring).buffer(-.3).intersects(shapely.Polygon(q)) for q in plats): plats.append(np.round(ring, 2).tolist())
+            print("  ++ platform", rid, c[1], "tracks in the way", free)
+        if cov and not U0:            # the mapped platform is too far from the mapped track: a strip closes the gap to the train
+            for sd in ((1, -1) if lat == 0 else (int(np.sign(lat)),)):
+                t = np.arange(max(a, m - TL / 2 - 8), min(b, m + TL / 2 + 8), 6.0); X = np.column_stack([np.interp(t, s, P[:, j]) for j in (0, 1)]); d = np.gradient(X, axis=0); d /= np.hypot(*d.T)[:, None]; n = np.c_[-d[:, 1], d[:, 0]] * sd; g = np.full(len(t), np.inf)
+                for i, ln in enumerate(shapely.linestrings(np.stack([X, X + n * 5.5], 1))):
+                    for k in PT.query(ln, predicate="intersects"): g[i] = min(g[i], shapely.Point(X[i]).distance(shapely.intersection(ln, PG[k])))
+                lb, k = nd.label(nd.binary_dilation(np.isfinite(g) & (g > 2.15), iterations=1) & np.isfinite(g))
+                for j in range(1, k + 1):
+                    i = np.flatnonzero(lb == j)
+                    if len(i) < 5: continue
+                    ring = np.r_[X[i] + n[i] * 1.62, (X[i] + n[i] * np.maximum(g[i] + .3, 1.9)[:, None])[::-1]]; q = shapely.Polygon(ring).buffer(0)
+                    if q.area < 1 or any(q.intersection(shapely.Polygon(o).buffer(0)).area > .4 * q.area for o in plats): continue
+                    plats.append(np.round(ring, 2).tolist()); print("  ++ gap closed", rid, c[1], "side", sd, len(i) * 6, "m, up to", round(float(g[i].max()), 1))
+        if U0: m = float(s[np.argmin(np.hypot(P[:, 0] - 541, P[:, 1] + 237))])      # both directions stop at the same spot: the train turns back in place
+        i = min(np.searchsorted(s, m), len(s) - 1); q = np.array([np.interp(m, s, P[:, j]) for j in (0, 1)]); v = P[i] - P[i - 1]; v = v / np.hypot(*v); q = q + np.array([-v[1], v[0]]) * (lat or 3.2); print("   ", rid, c[1], "moved", round(m - c[0]), "platform", round(L), "side", lat)
+        return (m, c[1], float(q[0]), float(q[1]), lat, c[5])
     for R in ROUTES:
         g = G[R["graph"]]; rec = {k: v for k, v in R.items() if k not in ("legs", "graph")}; rec["graph"] = R["graph"]; rec["legs"] = []; last = None; ok = True
         for LG in R["legs"]:
@@ -219,7 +263,7 @@ def main():
                 elif isinstance(w, str) and w[0] == "@": ids = g.near(ENDS[w[1:]], 14)
                 elif isinstance(w, str):
                     ids = set()
-                    for p in station(R["graph"], w): ids |= g.near(p, 3.5) or g.near(p, 12)
+                    for p in station(R["graph"], w): ids |= g.near(p, 10) if LG.get("reverse") and g.kind == "gauge" and w != "Toronto Pearson Terminal 1" else g.near(p, 3.5) or g.near(p, 12)      # the way back may use the next track
                 else: ids = g.near(w[:2], w[2] if len(w) > 2 else 15)
                 if not ids: print("  !! no edges at", R["id"], w); ok = False
                 st.append(ids)
@@ -229,7 +273,7 @@ def main():
             elif LG.get("reverse") and last is not None:                       # double-ended: leave along the arrival track
                 start = last[-1] ^ 1; k = len(last) - 1; ln = g.E[start >> 1]["len"]; lead = [start]
                 while ln < LG["reverse"] and k > 0: k -= 1; lead.append(last[k] ^ 1); ln += g.E[last[k] >> 1]["len"]
-                des = g.route([{lead[-1] >> 1}] + st[1:], lead[-1])
+                g.used = {d >> 1 for d in last} if g.kind == "gauge" else set(); des = g.route([{lead[-1] >> 1}] + st[1:], lead[-1]); g.used = set()
                 if des: des = lead[:-1] + des
             else: des = g.route(st)
             if not des: print("  !! no path", R["id"], LG["via"]); fails.append((R["id"], LG["via"])); ok = False; break
@@ -296,6 +340,14 @@ def main():
                     if g.kind == "gauge" and c[0] > stops[-1][0]: stops[-1] = c
                     continue
                 stops.append(c)
+            if g.kind == "gauge" and only:
+                for nm in only:                                             # stations whose stop node sits on the other track
+                    if any(c[1] == nm for c in stops): SPOT.setdefault(nm, []).extend((c[2], c[3]) for c in stops if c[1] == nm); continue
+                    cc = [project(x, z) + (x, z) for x, z in SPOT.get(nm, []) + station("gauge", nm) + ([(536, -240)] if nm == only[0] else [])]
+                    cc = [q for q in cc if q[0] < 60]
+                    if cc: q = min(cc); stops.append((q[1], nm, q[3], q[4], 0.0, ""))
+                    else: print("  ?? no stop", R["id"], nm)
+                TL = {"go12": 339.9, "go10": 286.7, "upx": 78.9, "via": 180.9}[R["veh"]]; stops = [berth(c, P, s, TL, R["id"]) for c in sorted(stops)]
             # -------- vertical profile
             tun = F == 2; br = F == 1
             if g.kind == "subway":
@@ -345,7 +397,21 @@ def main():
             meta.append(rec); print(R["id"], R["name"], [(round(l["len"]), len(l["stops"]), len(l["sig"])) for l in rec["legs"]], f"{time.time()-t0:.0f}s", flush=True)
             if "-v" in sys.argv: [print("    ", l["sign"], ":", " · ".join(c[1] for c in l["stops"])) for l in rec["legs"]]
     A = {k: np.concatenate(v) for k, v in arr.items()}
-    write_gz(OUT / "net.bin", pack_arrays({"routes": meta}, A)); print("fails", fails); print((OUT / "net.bin").stat().st_size, len(A["y"]))
+    write_gz(OUT / "net.bin", pack_arrays({"routes": meta, "plats": plats, "access": access(meta, stopsAll, SG_ROADS)}, A)); print("fails", fails); print((OUT / "net.bin").stat().st_size, len(A["y"]))
+
+def access(meta, stopsAll, RD):
+    """street-level entrances: [station, mode, x, z, heading of the street side] for heavy rail and subway stations. The runtime moves the player between here and the platform."""
+    st = collections.defaultdict(list)
+    for r in meta:
+        if r["mode"] in ("go", "up", "via", "subway"):
+            for l in r["legs"]: [st[("rail" if r["mode"] != "subway" else "subway", q[1])].append((q[2], q[3])) for q in l["stops"]]
+    N = [r for r in RD if r["name"] and r["cls"] in ("primary", "secondary", "tertiary", "residential", "unclassified") and not r["tunnel"].any() and not r["bridge"].any()]; T = shapely.STRtree([shapely.LineString(r["xz"]) for r in N]); out = []
+    for (m, nm), p in st.items():
+        if nm == "Toronto Union Station": out += [[nm, m, *q] for q in UNION_DOORS]; continue
+        grp = [np.mean(p, axis=0)] if m == "subway" else [np.array(q) for q in p]; c = shapely.MultiPoint(grp); i = int(T.nearest(c)); g = T.geometries[i]; d = shapely.shortest_line(g, c); a = np.array(d.coords[0]); b = np.array(d.coords[-1]); v = b - a; L = np.hypot(*v)
+        if L < 1: k = g.project(shapely.Point(a)); t = np.subtract(g.interpolate(k + 2).coords[0], g.interpolate(max(0, k - 2)).coords[0]); v = np.array([-t[1], t[0]]); L = np.hypot(*v)
+        v = v / max(L, 1e-6); e = a + v * (N[i]["width"] / 2 + 2.6); out.append([nm, m, round(float(e[0]), 1), round(float(e[1]), 1)]); print("  entrance", m, nm, N[i]["name"], out[-1][2:], "from platform", round(float(np.hypot(*(b - a)))))
+    return out
 
 def every(P, d):
     L = arclen(P); n = max(2, int(L[-1] / d) + 1); k = np.linspace(0, L[-1], n); return np.column_stack([np.interp(k, L, P[:, 0]), np.interp(k, L, P[:, 1])])
