@@ -149,13 +149,13 @@ function getScreenMat(ctx) {
     s.fragmentShader = s.fragmentShader.replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
 uniform sampler2D adL,adP,adK; uniform float uTime,uNight; flat varying vec4 vScr;
 float ah(float n){return fract(sin(n*91.7+vScr.z*17.3)*43758.5453);}
-vec3 ad(vec2 p,float n){ float asp=vScr.x/vScr.y,i=floor(ah(n)*7.999),kb=1.06+.05*sin(uTime*.23+n); p=(p-.5)/kb+.5; vec2 q=p,dx,dy; if(asp>=1.){ float r=asp/2.; q=(q-.5)*(r>1.?vec2(1.,1./r):vec2(r,1.))+.5; vec2 cell=vec2(mod(i,2.),floor(i/2.)),u=vec2((cell.x+q.x)*.5,1.-(cell.y+1.-q.y)*.25); return textureGrad(adL,u,dFdx(vUv)*vec2(.5,.25),dFdy(vUv)*vec2(.5,.25)).rgb; }
+vec3 ad(vec2 p,float n){ float asp=vScr.x/vScr.y,i=floor(ah(n)*7.999),kb=1.02+.02*sin(uTime*.23+n); p=(p-.5)/kb+.5; vec2 q=p,dx,dy; if(asp>=1.){ float r=asp/2.; q=r>1.?vec2(q.x,(q.y-.5)/r+.5):vec2(q.x*r,q.y); vec2 cell=vec2(mod(i,2.),floor(i/2.)),u=vec2((cell.x+q.x)*.5,1.-(cell.y+1.-q.y)*.25); return textureGrad(adL,u,dFdx(vUv)*vec2(.5,.25),dFdy(vUv)*vec2(.5,.25)).rgb; }
  float r=asp*2.; q=(q-.5)*(r>1.?vec2(1.,1./r):vec2(r,1.))+.5; vec2 cell=vec2(mod(i,4.),floor(i/4.)),u=vec2((cell.x+q.x)*.25,1.-(cell.y+1.-q.y)*.5); return textureGrad(adP,u,dFdx(vUv)*vec2(.25,.5),dFdy(vUv)*vec2(.25,.5)).rgb; }`)
       .replace('#include <map_fragment>', `{ vec2 p=vUv; vec3 c; if(vScr.w>1.5){ c=texture2D(adK,vec2(p.x*vScr.x/vScr.y/32.+uTime*.012,p.y)).rgb*1.4; } else if(vScr.w>.5){ c=ad(p,3.)*(.82+.18*smoothstep(0.,.3,p.y)); }
  else { float D=6.+4.*ah(1.),T=(uTime+vScr.z*3.1)/D,n=floor(T),f=smoothstep(0.,.09,fract(T)),k=ah(n+50.); vec3 A=ad(p,n-1.),B=ad(p,n); float w=k<.35?step(p.x,f):k<.7?step(1.-p.y,f):f; c=mix(A,B,w); c*=1.+.35*exp(-pow((p.x+p.y*.4-fract(T*2.)*2.2+.3)*6.,2.));
   vec2 g=vUv*vScr.xy/.045,fg=fwidth(g); float dv=clamp(1.2-max(fg.x,fg.y)*2.,0.,1.); vec2 l=fract(g)-.5; c*=mix(1.,smoothstep(.55,.2,length(l))*1.9,dv*.8); }
  diffuseColor.rgb=c*(vScr.w>.5&&vScr.w<1.5?mix(.62,1.,uNight):mix(1.15,1.45,uNight)); }`); };
-  m.customProgramCacheKey = () => 'yscreen'; return ctx.materials.register(m, { wet: false, snow: false, lights: false, shadows: false });
+  m.customProgramCacheKey = () => 'yscreen2'; return ctx.materials.register(m, { wet: false, snow: false, lights: false, shadows: false });
 }
 function screenMesh(ctx, d, list) {
   const p = [], n = [], u = [], s = [], ix = []; list.forEach((q, i) => { q.seed = i * 1.37 + (d.id || '').length; const k = p.length / 3, wn = [q.n[0] * C18 + q.n[2] * S18, q.n[1], -q.n[0] * S18 + q.n[2] * C18]; q.world = q.c.map(c => { const [x, z] = W(c[0], c[2]); return [x, c[1], z]; }); q.wn = wn;
