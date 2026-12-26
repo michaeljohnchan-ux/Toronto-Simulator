@@ -2,7 +2,7 @@
    ravine, core building with three rounded concrete towers, escalator link stepping down the slope, exhibition halls on the valley floor. */
 import { HB, plain, glass, facade, farPrisms, rel, mulberry, terrainFor } from './_hoods_lib.js';
 import S from './_hoods_sites.js';
-const X = 3670, Z = -8190, CON = 0xc3bcae, CON2 = 0xb2ab9d, RF = 0x9a978f;
+const X = 3670, Z = -8190, CON = 0xd6d1c6, CON2 = 0xc6c1b5, RF = 0x9a978f;
 const LINK = (() => { const a = [3613, -8211], b = [3640, -8167], n = 6, l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], w = 3.4, r = []; for (let i = 0; i < n; i++) { const p = l * i / n, q = l * (i + 1) / n, c = (d, s) => [a[0] + u[0] * d - u[1] * w * s, a[1] + u[1] * d + u[0] * w * s]; r.push([[c(p, -1), c(q, -1), c(q, 1), c(p, 1)], 48.6 - i * 2.6]); } return r; })();   // stepped roof levels
 const LOW = 33.8, POLYS = [S.lower, S.entry, S.entryN, S.annex, S.drum, S.wedge, S.core, ...S.lobes, S.neck, S.bridge];
 export default {

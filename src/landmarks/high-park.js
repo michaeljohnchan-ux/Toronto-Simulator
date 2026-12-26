@@ -2,7 +2,7 @@
 import { HB, plain, glass, leaves, clump, facade, hip, farPrisms, rel, rect, mulberry, terrainFor } from './_hoods_lib.js';
 import S from './_hoods_sites.js';
 const LX = -5879.6, LZ = 351.6, A = -.335, G = 15.3, WH = 0xf0eadb, SH = 0x5e564c;   // lodge: long axis runs north-south, front to the lake
-const MAIN = rect(LX + 1.2, LZ + 3.2, 11, 9.6, -A), BACK = rect(LX - 1.6, LZ - 5.4, 9, 8.2, -A), LODGE = [[-5882.2, 340.7], [-5888.8, 343], [-5883, 360.3], [-5878, 363.1], [-5872.3, 361.4], [-5869.8, 355.9], [-5872.4, 347.3], [-5876.2, 348.5], [-5878.8, 341.1]];
+const MAIN = rect(LX + 1.2, LZ + 3.2, 11, 9.6, A), BACK = rect(LX - 1.6, LZ - 5.4, 9, 8.2, A), LODGE = [[-5882.2, 340.7], [-5888.8, 343], [-5883, 360.3], [-5878, 363.1], [-5872.3, 361.4], [-5869.8, 355.9], [-5872.4, 347.3], [-5876.2, 348.5], [-5878.8, 341.1]];
 const lodge = {
   id: 'colborne-lodge', name: 'Colborne Lodge', x: LX, z: LZ, y: 0, near: 450, far: 3000, hide: { building: [LODGE], tree: [LODGE] },
   info: { built: '1837', architect: 'John George Howard', text: 'Regency cottage of John and Jemima Howard, who gave the city the land for High Park in 1873. It had one of the first indoor bathrooms in Toronto.' },
@@ -29,7 +29,7 @@ const park = {
   info: { built: '1876', text: 'A giant maple leaf planted in flowers on the slope above Grenadier Pond.' }, floors: [{ poly: PIER, y: WATER + .75 }],
   async build(lib, ctx) {
     await terrainFor(ctx, [[PX, PZ], [-6500, 0], [-6360, 180]]); const b = new HB(), R = mulberry(12), H = (x, z) => ctx.heightAt(x, z) + .17;
-    const bed = (p, cols, step, edge) => { const Q = HB.ccw(rel(p, PX, PZ)), y = Math.max(...p.map(q => H(...q))) + .16, x = p.map(q => q[0]), z = p.map(q => q[1]); b.col(0x3d2c1f); b.prism('plain', Q, y - 1, y, { cap: 'plain' }); b.col(edge); Q.forEach((a, i) => { const c = Q[(i + 1) % Q.length]; b.beam('plain', [a[0], y + .04, a[1]], [c[0], y + .04, c[1]], .16, .2); });
+    const bed = (p, cols, step, edge) => { const Q = HB.ccw(rel(p, PX, PZ)), y = Math.max(...p.map(q => H(...q))) + .16, x = p.map(q => q[0]), z = p.map(q => q[1]); b.col(0x4b7a36); b.prism('plain', Q, y - 1, y, { cap: false }); b.col(0x3d2c1f); b.cap('plain', Q, y); b.col(edge); Q.forEach((a, i) => { const c = Q[(i + 1) % Q.length]; b.beam('plain', [a[0], y + .04, a[1]], [c[0], y + .04, c[1]], .16, .2); });
       for (let u = Math.min(...x); u < Math.max(...x); u += step) for (let v = Math.min(...z); v < Math.max(...z); v += step) { const X = u + R() * step, Z = v + R() * step; if (inPoly(X, Z, p)) { const s = .2 + R() * .1, a = R() * 3.14, c = Math.cos(a) * s, q = Math.sin(a) * s, g = X - PX, h = Z - PZ; b.col(cols[Math.floor(R() * cols.length)], .75 + R() * .5); b.quad('leaf', [g - c, y + .16 + R() * .1, h - q], [g + q, y + .16, h - c], [g + c, y + .2 + R() * .08, h + q], [g - q, y + .16, h + c], [[0, 0], [1, 0], [1, 1], [0, 1]]); } } };
     bed(LEAF, [0xc4161c, 0xd8232a, 0xb01217, 0xe03a34], .2, 0xe9e4da); for (const [x, z] of BEDS) bed(Array.from({ length: 14 }, (_, i) => [x + Math.cos(i / 14 * 6.283) * 1.7, z + Math.sin(i / 14 * 6.283) * 1.7]), [0xf4c430, 0xf2ede0, 0xe87a2a], .3, 0x4b7a36);
     // pond edge: stones at the waterline and cattail reeds, leaving gaps where people come down to the water

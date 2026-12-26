@@ -1,6 +1,6 @@
 /* Aga Khan Museum (Fumihiko Maki, 2014) and Ismaili Centre (Charles Correa, 2014): creased white granite box with courtyard and hexagonal
    auditorium roof; faceted glass prayer hall roof on a stone drum; five reflecting pools on their mapped outlines. */
-import { HB, plain, glass, facade, farPrisms, rel, inset, rect, terrainFor, THREE } from './_hoods_lib.js';
+import { HB, plain, glass, facade, farPrisms, rel, inset, terrainFor, THREE } from './_hoods_lib.js';
 const X = 4215, Z = -9215, G = 64.8;
 const MUS = [[4302.4, -9296.2], [4254, -9326.5], [4209.3, -9255.3], [4218.8, -9249.3], [4221.7, -9250.1], [4228.4, -9245.9], [4229, -9243], [4257.7, -9225.1]], BOX = [[4302.4, -9296.2], [4254, -9326.5], [4209.3, -9255.3], [4257.7, -9225.1]];
 const COURT = [[4249.6, -9282.6], [4257.4, -9294.9], [4269.7, -9287.1], [4261.9, -9274.8]].map(([x, z]) => [x - 3.5, z + .8]);
@@ -26,8 +26,6 @@ export default {
       for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { const o = k * .5, A = q(k, i, o), B = q(k, i + 1, o), U = q(k + 1, i, o + .5), V = q(k + 1, i - 1, o + .5); b.c = [.95, .9, .78]; b.tri('frost', B, A, U); b.tri('frost', A, V, U); b.col(0xeceae2); for (const [s, e] of [[A, B], [A, U], [A, V]]) b.beam('plain', s, e, .2, .2, 4); } }
     // reflecting pools: black granite rim, still water
     for (const p of POOLS) { const q = ccw(rel(p, X, Z)), c = q.reduce((s, a) => [s[0] + a[0] / 4, s[1] + a[1] / 4], [0, 0]), y = Math.max(...q.map(a => h2(...a)), h2(...c)) + .16; b.col(0x1b1c1e); b.prism('plain', inset(q, .5), y - .9, y, { cap: false }); const I = inset(q, -.02), O = inset(q, .5); q.forEach((_, i) => { const j = (i + 1) % 4; b.quad('plain', [O[j][0], y, O[j][1]], [O[i][0], y, O[i][1]], [I[i][0], y, I[i][1]], [I[j][0], y, I[j][1]]); }); b.col(0xffffff); b.cap('water', I, y - .04); }
-    // granite paths across the garden
-    { const g = h2(0, -10) + .19; b.col(0xd8d5cd); for (const [p, a] of [[rect(-18, 0, 6, 74, -.56), 0], [rect(18, 5, 5, 74, -.56), 0]]) { const q = ccw(p), y = Math.max(...q.map(t => h2(...t))) + .17; if (y - g < 1) b.prism('plain', q, y - .5, y, { cap: 'plain' }); void a; } }
     return b.build({ granite: lib.mat({ vertexColors: true, roughness: .32 }), stone: lib.mat({ pbr: 'limestone', scale: 3, vertexColors: true }), plain: plain(lib), glass: glass(ctx), frost: frost(ctx), water: lib.mat({ color: 0x0b1012, roughness: .04, metalness: 0, vertexColors: true }) });
   },
   buildFar: (lib) => farPrisms(lib, X, Z, [[MUS, 63, 77.4, 0xe9e6e0, 0xdedbd4], [ISM, 63, 70.4, 0xd8cdb8, 0xc9c2b4], [HIGH, 70, 77.6, 0xd8cdb8, 0xc9c2b4], [ring(20, 12), 63, 70.6, 0xd8cdb8, 0xc9c2b4], [ring(10, 8), 70, 80, 0xcfd8da, 0xdfe6e6], [ring(5, 8), 80, 83.5, 0xcfd8da, 0xdfe6e6]]),
