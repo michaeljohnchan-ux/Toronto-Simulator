@@ -95,7 +95,7 @@ export default async function create(ctx) {
   const hide = (n) => { if (n.o) n.o.visible = false; n.ch?.forEach(hide); };
   const ready = (n) => n.st === 2, pend = [];
   function visit(n, x, z, sc) {
-    const h = n.h, d = dist(h, n, x, z), split = n.q === 2 ? 230 * sc : n.q === 1 ? 58 * sc : 0;
+    const h = n.h, d = dist(h, n, x, z), split = n.q === 2 ? 165 * sc : n.q === 1 ? 40 * sc : 0;
     if (!h.big && n.q > 0 && d < split * (n.ch ? 1.15 : 1)) { if (!n.ch) { const m = n.q === 2 ? 4 : 2, s = n.size / m; n.ch = []; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) n.ch.push(N0(h, n.q - 1, n.x0 + i * s, n.z0 + j * s, s)); }
       let ok = true; for (const c of n.ch) if (!ready(c)) { ok = false; request(c, dist(h, c, x, z)); } if (ok) { if (n.o) n.o.visible = false; for (const c of n.ch) visit(c, x, z, sc); return; } }
     else if (n.ch && d > split * 1.3) { n.ch.forEach(freeNode); n.ch = null; } n.ch?.forEach(hide);

@@ -1,0 +1,5 @@
+[
+ {"what": "Building outlines and heights measured for the Yonge-Dundas landmarks", "source": "City of Toronto Open Data, 3D Massing 2026", "url": "https://open.toronto.ca/dataset/3d-massing/", "licence": "Open Government Licence - Toronto", "author": "City of Toronto"},
+ {"what": "Fountain, canopy and pavilion positions at Sankofa Square", "source": "OpenStreetMap via Overture Maps", "url": "https://www.openstreetmap.org/copyright", "licence": "ODbL 1.0", "author": "OpenStreetMap contributors"},
+ {"what": "Roof, canopy and ground heights", "source": "NRCan High Resolution Digital Elevation Model (lidar)", "url": "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b", "licence": "Open Government Licence - Canada", "author": "Natural Resources Canada"}
+]
