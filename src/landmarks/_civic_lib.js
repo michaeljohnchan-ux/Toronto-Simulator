@@ -103,12 +103,12 @@ export class Pool {
     const m = this.mat = new THREE.MeshStandardMaterial({ color: 0x39494b, roughness: 0.08, metalness: 0 });
     m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 pP; varying vec4 pR; uniform mat4 mR;').replace('#include <project_vertex>', '#include <project_vertex>\npP=(modelMatrix*vec4(transformed,1.)).xyz; pR=mR*vec4(pP,1.);');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 pP; varying vec4 pR; uniform sampler2D tR; uniform float uHas,uIce,uTime,uNight; uniform vec3 uSkyColor,uHorizonColor; uniform vec2 uWind; vec2 pN;\n${HASH}`)
-        .replace('#include <map_fragment>', `{vec2 q=pP.xz; float t=uTime; float e=.05; vec2 a=q*1.6+vec2(t*.5,t*.3), b=q*3.7-vec2(t*.6,-t*.45); float h=cn(a)+.5*cn(b); pN=vec2(cn(a+vec2(e,0.))+.5*cn(b+vec2(e,0.))-h,cn(a+vec2(0.,e))+.5*cn(b+vec2(0.,e))-h)/e*.05*(1.-uIce);
+        .replace('#include <map_fragment>', `{vec2 q=pP.xz; float t=uTime; float e=.05; vec2 a=q*1.6+vec2(t*.5,t*.3), b=q*3.7-vec2(t*.6,-t*.45); float h=cn(a)+.5*cn(b); pN=vec2(cn(a+vec2(e,0.))+.5*cn(b+vec2(e,0.))-h,cn(a+vec2(0.,e))+.5*cn(b+vec2(0.,e))-h)/e*.011*(1.-uIce);
  vec2 g=abs(fract(q/1.2)-.5); diffuseColor.rgb*=1.-.12*step(.485,max(g.x,g.y));
  float sc=0.; for(int i=0;i<4;i++){float an=float(i)*1.7+.4; vec2 r=mat2(cos(an),-sin(an),sin(an),cos(an))*q; r.y+=sin(r.x*.35+float(i))*1.2; sc=max(sc,(1.-smoothstep(.0,.05,abs(fract(r.y*.9+cn(r*.4)*2.)-.5)))*step(.35,cn(r*.8+float(i)*9.)));}
  vec3 ice=mix(vec3(.66,.74,.78),vec3(.86,.89,.9),cn(q*.5)*.6+cn(q*3.)*.3+sc*.45); diffuseColor.rgb=mix(diffuseColor.rgb,ice,uIce);}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.32,uIce);')
-        .replace('#include <opaque_fragment>', `{vec3 V=normalize(cameraPosition-pP); float fr=.03+.97*pow(1.-clamp(V.y,0.,1.),4.); vec2 uvR=pR.xy/pR.w+pN*(1.-uIce*.9); vec4 r=texture2D(tR,uvR); r.rgb=max(r.rgb,0.); float k=uHas*step(0.,pR.w)*r.a; outgoingLight=mix(outgoingLight,r.rgb,k*clamp(fr*1.25+.06,0.,1.)*mix(1.,.35,uIce));}
+        .replace('#include <opaque_fragment>', `{vec3 V=normalize(cameraPosition-pP); float fr=.03+.97*pow(1.-clamp(V.y,0.,1.),4.); vec2 uvR=pR.xy/pR.w+pN*(1.-uIce*.9); vec4 r=texture2D(tR,uvR); r.rgb=max(r.rgb,0.); float k=uHas*step(0.,pR.w)*smoothstep(.0,.02,r.r+r.g+r.b); /* not alpha: lighting keeps its AO share there */ outgoingLight=mix(outgoingLight,r.rgb,k*clamp(fr*1.25+.06,0.,1.)*mix(1.,.35,uIce));}
 #include <opaque_fragment>`); };
     m.customProgramCacheKey = () => 'cvpool'; ctx.materials.register(m, { snow: false, wet: false });
   }

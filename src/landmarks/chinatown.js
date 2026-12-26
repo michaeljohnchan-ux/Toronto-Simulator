@@ -24,7 +24,7 @@ export default {
   info: { built: '1960s onward', text: 'Toronto\'s downtown Chinatown moved west to Spadina after the first one was cleared for City Hall. The red gateway masts at Dundas went up with the Spadina streetcar line in 1997.' },
   hide: { building: rows.map(r => r[0]), sign: rows.map(r => r[0]) }, solids: rowSolids(rows),
   async build(lib, ctx) {
-    await terrainFor(ctx, [[-1040, -1400], [-900, -1090], [-800, -900], [-1040, -1000]]); const b = new HB(), signs = new Signs(lib, 2048, 2048, 90), h = (x, z) => ctx.heightAt(x, z), R = mulberry(12);
+    await terrainFor(ctx, [[-1040, -1400], [-900, -1090], [-800, -900], [-1040, -1000]]); const b = new HB(), signs = new Signs(lib, 4096, 2048, 60), h = (x, z) => ctx.heightAt(x, z), R = mulberry(12);
     buildRow(b, rows, { X, Z, signs, ground: h, seed: 11, style, cjk, mural0: 9 });
     // gateway masts in the median, lantern strings along both sidewalks
     const at = (x, z, a, f) => b.at(x - X, h(x, z), z - Z, a, 1, f); at(-884.5, -1062, .3, () => mast(b, 0)); at(-908.5, -1136, .3 + Math.PI, () => mast(b, 1));

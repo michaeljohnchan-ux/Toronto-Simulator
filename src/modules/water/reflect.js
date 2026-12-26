@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { U as LU } from '../lighting/shared.js';
 /** Half-resolution mirrored view of the big silhouettes for the water shader. Only objects tagged on layer 9 are drawn; tagging re-runs every second. */
+const SKIP = /people|crowd|ped|furniture|traffic|cars|transit|storefront|sign|grass|flower|rain|snow|puddle/i;
 const LAYER = 9, V = () => new THREE.Vector3();
 export class Reflection {
   constructor(ctx, D, U, lake) {
@@ -14,14 +15,17 @@ export class Reflection {
         if (!on && !m?.userData?.water && !(Array.isArray(m) ? false : m?.isShaderMaterial && !o.isPoints && !o.isInstancedMesh && o.name === '')) { if (o.isPoints || o.isSprite) on = night; else { const g = o.geometry; if (g) { if (!g.boundingSphere) g.computeBoundingSphere(); let R = g.boundingSphere?.radius ?? 0; const s = o.matrixWorld.getMaxScaleOnAxis(); if (o.isInstancedMesh || o.isBatchedMesh) on = R * s > 2.6 && o.count > 0; else { this.sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const d = Math.max(1, this.sph.center.distanceTo(c) - this.sph.radius); on = o.frustumCulled === false ? R > 20 : this.sph.radius / d > .012; } } } }
         on ? o.layers.enable(LAYER) : o.layers.disable(LAYER); }
       for (const k of o.children) walk(k, f); };
-    for (const o of scene.children) walk(o, false);
+    const off = (o) => o.traverse(c => c.layers.disable(LAYER)); for (const o of scene.children) { if (SKIP.test(o.name) || SKIP.test(o.children[0]?.name || '')) { if (!o.userData.mirOff || this.tags % 8 === 0) { o.userData.mirOff = true; off(o); } } else walk(o, false); } this.tags = (this.tags || 0) + 1;
   }
   pickPlane() { const c = this.ctx.camera, e = c.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l; if (this.D.lakeSDF(c.position.x, c.position.z) > -400) { this.plane = 0; return; } for (const d of [4, 12, 25, 50, 90]) { const w = this.D.inlandAt(c.position.x + fx * d, c.position.z + fz * d); if (w && w.kind !== 2 && Math.hypot(w.fx, w.fz) < .35) { this.plane = w.y; return; } } this.plane = 0; }
   update(dt) {
     const { ctx, U, cam } = this, R = ctx.renderer, main = ctx.camera, q = ctx.quality.reflections, P = U.uReflP.value; const now = performance.now(); this.age = (now - (this.last ?? -1e6)) / 1000; this.f++;
-    const h = main.position.y - this.plane; if (!q || h > 1400 || h < .02 || (!this.lake.n && this.plane === 0)) { P.y = 0; if (this.age > 1) { this.last = now; this.pickPlane(); } return; }
+    const h = main.position.y - this.plane; const agl = Math.max(0, main.position.y - ctx.heightAt(main.position.x, main.position.z));
+    // nothing to mirror: no lake within reach of the view, or standing in the streets behind the waterfront
+    const dry = this.plane === 0 && (!this.lake.n || this.lake.near > 400 + agl * 5 || (agl < 25 && this.D.lakeSDF(main.position.x, main.position.z) < -250));
+    if (!q || h > 1400 || h < .02 || dry) { P.y = 0; if (this.age > 1) { this.last = now; this.pickPlane(); } return; }
     if (this.age > 1 || !this.rt) { this.last = now; this.pickPlane(); this.tag(); }
-    if (q < 2 && this.rt && this.f & 1 && P.y > 0) return;
+    if (this.rt && this.f & 1 && P.y > 0) return;
     R.getDrawingBufferSize(this.sz); const k = q > 1 ? .75 : .5, w = Math.max(16, Math.round(this.sz.x * k)), ht = Math.max(16, Math.round(this.sz.y * k));
     if (!this.rt || this.rt.width !== w || this.rt.height !== ht) { this.rt?.depthTexture.dispose(); this.rt?.dispose(); this.rt = new THREE.WebGLRenderTarget(w, ht, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthTexture: new THREE.DepthTexture(w, ht, THREE.FloatType) }); this.rt.texture.name = 'waterMirror'; }
     // mirrored camera (position, view and up reflected in the plane)

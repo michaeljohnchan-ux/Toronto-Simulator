@@ -49,7 +49,7 @@ vec3 tx=texture2D(map,vMapUv).rgb; float tl=dot(tx,vec3(.33))/max(.05,dot(textur
 vec2 fw=fwidth(q)+1e-6; float px=max(fw.x,fw.y); vec2 ed=min(cf,csz-cf); float jw=uB.z*.5;
 vec2 jc=clamp((vec2(jw)+px*.5-ed)/px,0.,1.)*min(vec2(1.),2.*jw/vec2(px)); oJ=max(jc.x,jc.y);
 float cr=oh(cid+.5), fd=clamp(csz.y/px*.5-.5,0.,1.); vec3 bc=mix(uTint,uTint2,mix(.5,cr,fd)); bc*=1.+uB.w*(oh(cid*1.7+9.)-.5)*2.*fd;
-${o.mode === 'tex' ? 'bc=tx*mix(uTint,uTint2,on(vec2(vOp.x+vOp.z*.73,vOp.y)*.07));' : 'bc*=mix(1.,tl,uM.w);'} ${o.mode === 'slate' ? 'bc*=mix(1.,.72+.28*smoothstep(0.,.05,csz.y-cf.y),fd);' : ''}
+${o.mode === 'tex' ? `bc=mix(vec3(dot(tx,vec3(.3,.55,.15))),tx,${(o.sat ?? 1).toFixed(2)})*${(o.gain ?? 1).toFixed(2)}*mix(uTint,uTint2,on(vec2(vOp.x+vOp.z*.73,vOp.y)*.07));` : 'bc*=mix(1.,tl,uM.w);'} ${o.mode === 'slate' ? 'bc*=mix(1.,.72+.28*smoothstep(0.,.05,csz.y-cf.y),fd);' : ''}
 vec2 mp=vec2(vOp.x+vOp.z*.73,vOp.y); float mc=ofb(mp*.13+vOp.zx*.05); bc*=1.+uM.x*(mc-.5)*2.;
 float up=smoothstep(.6,.2,abs(vOn.y)); float st=ofb(vec2(mp.x*.9,vOp.y*.06)); bc*=1.-uM.y*up*smoothstep(.45,.8,st); bc*=1.-.22*up*uM.y*8.*smoothstep(1.4,.0,vOp.y)*.5;
 ${o.mode === 'check' ? 'bc=mix(uTint,uTint2,mix(.5,mod(cid.x+cid.y,2.),fd))*(1.+uB.w*(cr-.5)*fd)*mix(1.,tl,uM.w);' : ''}
@@ -71,9 +71,9 @@ export const S = {
   limestone: { mode: 'tex', pbr: 'limestone', tint: 0xfaf1e2, tint2: 0xeee3d0, normal: 0.8, macro: 0.13, streak: 0.16 },
   limestoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xc4b79f, tint2: 0xb8ab93, macro: 0.13, streak: 0.12, texAmt: 0.2, normal: 0.25 },
   sandstoneTrim: { mode: 'plain', pbr: 'concrete', scale: 4, tint: 0xa58a68, macro: 0.2, streak: 0.2, texAmt: 0.4, normal: 0.4 },
-  brickRed: { mode: 'tex', pbr: 'brick_red', scale: 2, tint: 0xe0c8bc, tint2: 0xc4aca2, normal: 1, macro: 0.2, streak: 0.2 },
-  brickBuff: { mode: 'tex', pbr: 'brick_buff', scale: 2, tint: 0xf4e4cc, tint2: 0xd8c4a8, normal: 1, macro: 0.24, streak: 0.25 },
-  copper: { mode: 'seam', pbr: 'roof_copper', tint: 0x6fa592, tint2: 0x5f9584, bw: 0.55, bh: 2.4, joint: 0.03, vary: 0.05, macro: 0.2, streak: 0.12, bump: 0.7, rough: 0.72, metal: 0.05, texAmt: 0.35 },
+  brickRed: { mode: 'tex', pbr: 'brick_red', scale: 2, sat: 0.8, gain: 1.45, tint: 0xe0c8bc, tint2: 0xc4aca2, normal: 1, macro: 0.2, streak: 0.2 },
+  brickBuff: { mode: 'tex', pbr: 'brick_buff', scale: 2, sat: 0.62, gain: 1.12, tint: 0xf4e8d8, tint2: 0xd8ccb8, normal: 1, macro: 0.24, streak: 0.25 },
+  copper: { mode: 'seam', pbr: 'roof_copper', tint: 0x7f9f90, tint2: 0x6f8f80, bw: 0.55, bh: 2.4, joint: 0.03, vary: 0.05, macro: 0.2, streak: 0.12, bump: 0.7, rough: 0.72, metal: 0.05, texAmt: 0.35 },
   lead: { mode: 'plain', pbr: 'roof_tar', tint: 0x6d7072, macro: 0.2, streak: 0, texAmt: 0.5, rough: 0.8 },
   gravel: { mode: 'plain', pbr: 'roof_gravel', tint: 0x8b8880, macro: 0.25, streak: 0, texAmt: 0.9, rough: 0.95 },
   iron: { mode: 'plain', pbr: 'metal_panel', tint: 0x23272a, macro: 0.05, streak: 0, texAmt: 0.2, rough: 0.5, metal: 0.5 },

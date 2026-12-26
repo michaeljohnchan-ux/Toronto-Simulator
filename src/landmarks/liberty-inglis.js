@@ -1,0 +1,18 @@
+import { WB, kit, nightLights, survey, solidsOf } from './_waterfront_lib.js';
+import DATA from './_waterfront_data.js';
+// Liberty Village: brick factory blocks (Overture footprints, lidar massing) and the Inglis sign in plain type.
+const D = Math.PI / 180, BR = (lib, wall, o = {}) => lib.facade({ floor: 4.3, bay: 3.4, frame: [1.1, 1.3], spandrel: 0.28, wall, glass: 0x34444a, litRatio: 0.45, wallTex: 'brick', base: 0.8, ...o });
+function block(id, slug, name, info, wall, extra, far = 4500) {
+  const S = DATA[slug]; return { id, name, x: S.o[0], z: S.o[1], y: 0, near: 900, far, hide: { building: S.f }, solids: solidsOf(S), info,
+    build(lib, ctx) { const b = new WB(); survey(b, S, S.o, 'wBrick', 'roof'); for (const [, P, Y] of S.p) { if (Array.isArray(Y)) continue; const n = P.length / 2; for (let j = 0; j < n; j++) { const k = (j + 1) % n, p = [P[j * 2], P[j * 2 + 1]], q = [P[k * 2], P[k * 2 + 1]]; if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 5) b.beam('c:#b9ae9b', [p[0], Y + 0.1, p[1]], [q[0], Y + 0.1, q[1]], 0.45, 0.5); } } extra?.(b, S); nightLights(ctx, S.f.flatMap(f => f.filter((_, i) => i % 4 === 0)).slice(0, 6).map(p => ({ x: p[0], y: S.g + 5, z: p[1], intensity: 70, range: 18 }))); return b.finish(ctx, { ...kit(lib), wBrick: BR(lib, wall) }); },
+    buildFar(lib, ctx) { const b = new WB(); survey(b, S, S.o, 'c:#855644', 'c:#7b766d'); extra?.(b, S, true); return b.finish(ctx, kit(lib)); } };
+}
+const market = block('liberty-market', 'lvmarket', 'Liberty Market Building', { text: 'A former munitions and appliance works, now shops, studios and offices.' }, 0x9a5f4a, (b, S, far) => { if (!far) b.text('LIBERTY MARKET', -2576.4 - S.o[0] - 0.3, 20.5, 546.6 - S.o[1], -Math.PI / 2 + 16.4 * D, 1.6, { color: '#f2ead8' }); });
+const toy = block('toy-factory-lofts', 'lvtoy', 'Toy Factory Lofts', { text: 'The Irwin Toy factory on Hanna Avenue, converted to lofts.' }, 0x8f5644);
+const carpet = block('toronto-carpet-factory', 'lvcarpet', 'Toronto Carpet Factory', { built: '1899 onward', text: 'A courtyard of brick mills that once employed over a thousand people. It made blankets and coats in the First World War.' }, 0x9b5a45, (b, S, far) => { const x = -3067.5 - S.o[0], z = 491 - S.o[1], n = far ? 8 : 16; b.cyl(far ? 'c:#8d5542' : 'brick', x, 16, z, 2.1, 1.35, 43.5, n, { cap: false }); b.cyl(far ? 'c:#8d5542' : 'brick', x, 59.5, z, 1.7, 1.7, 1.7, n, { floor: true, cap: 'c:#2a2624' }); }, 7000);
+// Inglis sign: the billboard faced the expressway; it stands here on the big retail block on the old plant lands (position approximate).
+const H = DATA.lvhanna, SO = [-2391, 622], inglis = {
+  id: 'inglis-sign', name: 'Inglis sign', x: SO[0], z: SO[1], y: 0, near: 1200, far: 3500, info: { text: 'The appliance maker’s red neon sign showed a new saying to expressway drivers for decades. The plant also built Bren guns in the Second World War.' },
+  build(lib, ctx) { const b = new WB(); b.at(0, 19.9, 0, -(180 - 164.1) * D * -1, 1, () => { for (let i = -4; i <= 4; i++) { b.rod('g:#5d6468', [i * 2.6, 0, 0], [i * 2.6, 8.8, 0], 0.12, 5); b.rod('g:#5d6468', [i * 2.6, 0, -3.4], [i * 2.6, 7.5, 0], 0.09, 5); } for (const y of [0.6, 4, 8.6]) b.rod('g:#5d6468', [-10.6, y, 0], [10.6, y, 0], 0.1, 5); b.text('INGLIS', 0, 6.3, 0.3, 0, 4.6, { color: '#ff2a1f', weight: 800 }); b.box('c:#17191b', 0, 0.9, 0.15, 21, 2.7, 0.3); b.box('c:#c9cdcf', 0, 3.6, 0.15, 21.2, 0.12, 0.4); b.text('HAVE A GOOD DAY, TORONTO', 0, 2.25, 0.36, 0, 1.25, { color: '#ffd27a' }); }); nightLights(ctx, [{ x: SO[0] + 3, y: 25, z: SO[1] + 8, color: 0xff4a38, intensity: 160, range: 28 }]); return b.finish(ctx, kit(lib)); },
+};
+export default [market, toy, carpet, inglis];

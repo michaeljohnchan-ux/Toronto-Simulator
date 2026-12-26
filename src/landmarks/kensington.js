@@ -22,7 +22,7 @@ export default {
   info: { built: '1880s onward', text: 'Victorian houses with shops built out to the sidewalk: vintage clothes on Kensington Avenue, food and cafés on Augusta. A National Historic Site since 2006.' },
   hide: { building: rows.map(r => r[0]), sign: rows.map(r => r[0]) }, solids: rowSolids(rows),
   async build(lib, ctx) {
-    await terrainFor(ctx, [[-1300, -1450], [-1000, -1450], [-1300, -1000], [-1000, -1000]]); const b = new HB(), signs = new Signs(lib, 2048, 2048, 95), R = mulberry(4), h = (x, z) => ctx.heightAt(x, z);
+    await terrainFor(ctx, [[-1300, -1450], [-1000, -1450], [-1300, -1000], [-1000, -1000]]); const b = new HB(), signs = new Signs(lib, 4096, 2048, 62), R = mulberry(4), h = (x, z) => ctx.heightAt(x, z);
     buildRow(b, rows, { X, Z, signs, ground: h, seed: 3, mural0: 2 });
     const at = (x, z, a, f) => b.at(x - X, h(x, z), z - Z, a, 1, f);
     at(-1250.2, -1373, 1.27 + Math.PI, () => gardenCar(b, R)); at(-1001.5, -1371, 1.2, () => catPole(b)); at(-976.5, -1299, 1.2, () => globePole(b));

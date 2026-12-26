@@ -75,7 +75,7 @@ void tap(vec2 f,vec2 o,float w,inout vec4 A,inout vec4 B){ if(abs(f.x)>.985||abs
 void vegFrag(inout vec4 col,vec3 vp){
   float n=vIgn(gl_FragCoord.xy); if(n>=vFade.x||n<vFade.y) discard; vec4 A=vec4(0.),B=vec4(0.); tap(vF0,vO0,vW.x,A,B); tap(vF1,vO1,vW.y,A,B); tap(vF2,vO2,vW.z,A,B);
   if(A.a<.42-.07*vRot.z) discard; float ia=1./A.a; A.rgb*=ia; B*=ia; vec3 N=normalize(B.xyz*2.-1.+1e-4); vegNrm=vec3(vRot.x*N.x+vRot.y*N.z,N.y,-vRot.y*N.x+vRot.x*N.z); vegAO=clamp(B.w,0.,1.);
-  float lf=smoothstep(.25,.6,A.b); lf*=step(vPh.z*.9,fract(A.g*7.3+vLeafV.y*3.7)*.98+.02*step(vPh.z,.5)); vec3 leaf=leafColor(A.r*1.72,A.g,vLeafV.y); col.rgb=mix(vBarkC*.62,leaf,lf); vegLeaf=lf; vegRough=mix(.95,.68,lf); vegTrans=leaf*vec3(1.06,1.12,.46)*lf;
+  float lf=smoothstep(.25,.6,A.b); lf*=step(vPh.z*.9,fract(A.g*7.3+vLeafV.y*3.7)*.98+.02*step(vPh.z,.5)); vec3 leaf=leafColor(A.r*1.72,A.g,vLeafV.y); col.rgb=mix(vBarkC*.62,leaf,lf); vegLeaf=lf; vegRough=mix(.95,.68,lf); { float sh=mix(.40,.86,smoothstep(.25,.95,vegAO))*mix(.72,1.,smoothstep(-.35,.6,vegNrm.y)); col.rgb*=mix(1.,sh,lf); vegTrans=leaf*vec3(1.06,1.12,.46)*lf*.45*sh; }
   float sn=uSnow*smoothstep(.1,.7,vegNrm.y+.25)*mix(.55,.72,lf); col.rgb=mix(col.rgb,vec3(.86,.89,.94),sn);
 }
 vec3 vegNormal(vec3 N,vec3 vp){ return normalize((viewMatrix*vec4(vegNrm,0.)).xyz); }

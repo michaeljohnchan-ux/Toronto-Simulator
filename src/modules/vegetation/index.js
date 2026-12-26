@@ -15,7 +15,7 @@ export default async function create(ctx) {
   const V3 = (n) => Array.from({ length: n }, () => new THREE.Vector3()), V4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
   const lin = (hex, v) => { const c = new THREE.Color(hex); v.set(c.r, c.g, c.b); };
   const U = { uTime: E.uTime, uWind: E.uWind, uCamPos: E.uCamPos, uSunDir: E.uSunDir, uSnow: E.uSnow, uResY: { value: 1080 }, uPh: { value: V4(32) }, uSum: { value: V3(32) }, uAutA: { value: V3(32) }, uAutB: { value: V3(32) }, uBarkC: { value: V3(32) }, uBloom: { value: V3(32) }, uMod: { value: V4(N_MODEL) } };
-  TAXA.forEach((t, i) => { lin(t.summer, U.uSum.value[i]); U.uSum.value[i].multiply(new THREE.Vector3(.80, .87, .96)); lin(t.autA, U.uAutA.value[i]); lin(t.autB, U.uAutB.value[i]); lin(t.bark, U.uBarkC.value[i]); lin(t.blossom, U.uBloom.value[i]); });
+  TAXA.forEach((t, i) => { lin(t.summer, U.uSum.value[i]); U.uSum.value[i].multiply(new THREE.Vector3(.68, .78, .84)); lin(t.autA, U.uAutA.value[i]); lin(t.autB, U.uAutB.value[i]); lin(t.bark, U.uBarkC.value[i]); lin(t.blossom, U.uBloom.value[i]); });
   //.load(ctx.url('textures/vegetation/' + n)); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
   const img = (n) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + n)); i.src = ctx.url('textures/vegetation/' + n); });
   const [ia, ib, ik] = await Promise.all(['leaf_a.webp', 'leaf_b.webp', 'bark.webp'].map(img)), tex = (i) => { const t = new THREE.Texture(i); t.anisotropy = 4; t.needsUpdate = true; return t; };
