@@ -16,7 +16,7 @@ const I = Object.fromEntries(INTERIORS.map((k, i) => [k, i]));
 const D = {
   gift: [[I.gift, I.gallery], 10, 19, .2, .3, .3, .6, .4], restaurant: [[I.restaurant, I.bar, I.restaurant], 11, 23, .05, .3, .35, .5, .1], cafe: [[I.cafe, I.cafe, I.fastfood], 7, 21, 0, .35, .45, .6, .15], bar: [[I.bar, I.restaurant], 12, 26, .05, .15, .5, .3, .05],
   fastfood: [[I.fastfood], 10, 25, .05, .2, .25, .9, .5], bakery: [[I.cafe, I.fastfood], 8, 20, .05, .4, .3, .7, .2], convenience: [[I.grocery, I.pharmacy], 7, 25, .25, .35, .15, 1, .9], grocery: [[I.grocery], 8, 21, .15, .55, .1, 1, .8],
-  clothing: [[I.clothing], 10, 20, .12, .12, .25, .8, .3], jewellery: [[I.gift, I.clothing], 10, 18, .7, .2, .2, 1, .5], hair: [[I.salon], 10, 19, .12, .25, .45, .8, .5], nails: [[I.salon], 10, 20, .1, .2, .3, .8, .7], pharmacy: [[I.pharmacy], 9, 22, .05, .05, .2, 1, .9],
+  clothing: [[I.clothing], 10, 20, .12, .12, .25, .8, .3], jewellery: [[I.gift, I.gift], 10, 18, .7, .2, .2, 1, .5], hair: [[I.salon], 10, 19, .12, .25, .45, .8, .5], nails: [[I.salon], 10, 20, .1, .2, .3, .8, .7], pharmacy: [[I.pharmacy], 9, 22, .05, .05, .2, 1, .9],
   bank: [[I.office], 9, 24, 0, 0, .25, .8, .6], clinic: [[I.office, I.pharmacy], 9, 18, .05, .1, .15, .8, .9], office: [[I.office], 9, 18, .1, .1, .15, .7, .8], electronics: [[I.gift, I.pharmacy], 10, 19, .5, .1, .3, 1, .9], books: [[I.gift, I.gallery], 10, 20, .1, .3, .35, .7, .2],
   home: [[I.gift, I.gallery], 9, 18, .15, .2, .15, .7, .4], laundry: [[I.salon, I.office], 7, 21, .2, .2, .2, .9, .9], cannabis: [[I.gallery, I.pharmacy], 10, 23, .1, .05, .3, .9, .6], liquor: [[I.grocery, I.pharmacy], 10, 22, .05, .05, .2, 1, .7], gym: [[I.gym], 6, 23, 0, 0, .2, .9, .8],
   gallery: [[I.gallery], 11, 19, .05, .05, .25, 1, .5], pets: [[I.gift, I.pharmacy], 10, 19, .1, .3, .3, .8, .5], flowers: [[I.gift, I.cafe], 9, 19, .1, .6, .2, .8, .4], auto: [[I.office], 8, 18, .4, 0, .1, .6, .9], hotel: [[I.office, I.restaurant], 0, 24, 0, .3, .2, .8, .2],
@@ -28,9 +28,15 @@ export const DEF = TYPES.map(k => D[k]);
 // names for units the data leaves blank: what the shop sells, nothing invented
 export const GENERIC = [['CONVENIENCE', T.convenience], ['VARIETY', T.convenience], ['DRY CLEANERS', T.laundry], ['NAILS', T.nails], ['BARBER', T.hair], ['ALTERATIONS', T.laundry], ['SHOE REPAIR', T.laundry], ['COIN LAUNDRY', T.laundry], ['FRUIT & VEGETABLES', T.grocery], ['COMPUTER REPAIR', T.electronics],
   ['TRAVEL', T.office], ['TATTOO', T.gallery], ['PIZZA', T.fastfood], ['HAIR SALON', T.hair], ['FLOWERS', T.flowers], ['SHAWARMA', T.fastfood], ['PHONE REPAIR', T.electronics], ['VAPE', T.cannabis], ['ESPRESSO BAR', T.cafe], ['BAKERY', T.bakery], ['WALK-IN CLINIC', T.clinic], ['INCOME TAX', T.office], ['VINTAGE', T.clothing], ['ANTIQUES', T.gift], ['FRAMING', T.gallery], ['OPTICAL', T.optical], ['MASSAGE', T.nails], ['TAILOR', T.laundry]];
+// the same for Chinatown: plain words in both languages that mean the same thing
+const GENERIC_ZH = [['HAIR SALON', T.hair, '髮型屋'], ['TRAVEL', T.office, '旅行社'], ['JEWELLERY', T.jewellery, '珠寶金行'], ['OPTICAL', T.optical, '眼鏡'], ['BAKERY', T.bakery, '麵包西餅'], ['ACUPUNCTURE', T.clinic, '針灸'], ['PHONE REPAIR', T.electronics, '手機維修'], ['INCOME TAX', T.office, '會計報稅'], ['GIFTS', T.gift, '禮品'], ['BEAUTY', T.nails, '美容'], ['VARIETY', T.convenience, '便利店'], ['BUBBLE TEA', T.cafe, '珍珠奶茶'], ['BOOKS', T.books, '書局']];
+/** Chinese on the City's own street-name signs in Chinatown */
+export const STREET_ZH = { 'Spadina Avenue': '士巴丹拿道', 'Dundas Street West': '登打士西街' };
+// a shop whose Chinese name nobody has looked up only gets the word for its trade if it is that kind of shop; the coffee bars, tattoo studios and sneaker shops of Spadina have English signs
+const ASIAN = /dragon|jade|lucky|fortune|ho king|swatow|rosewood|sichuan|canton|dumpling|noodle|seafood|chin|herb|ginseng|saigon|pho\b|viet|thai|hong|hang|hing|ming|fung|wing|kwang|phat|chau|\bdai\b|\bkim|jewel|trading|fruit|beauty|bakery|hair|meat|bbq|b\.b\.q|mart\b|supermarket|hot ?pot|tea\b|asia|import|optical|pharmacy|watch|gift/i;
 // second line in the neighbourhood's language: the kind of shop, never a made-up translation of a name
 export const VOCAB = {
-  zh: { restaurant: ['酒家', '餐廳', '小館', '美食'], cafe: ['茶餐廳', '奶茶', '咖啡'], fastfood: ['快餐', '外賣'], bakery: ['麵包西餅', '餅店'], convenience: ['便利店', '士多'], grocery: ['超級市場', '鮮果蔬菜', '海產雜貨', '參茸海味'], clothing: ['時裝', '服飾'], jewellery: ['珠寶金行', '金飾'], hair: ['髮型屋', '美髮'], nails: ['美容美甲', '足浴按摩'], pharmacy: ['藥房', '中西藥行'], bank: ['銀行'], clinic: ['診所', '牙科', '中醫針灸'], office: ['旅行社', '會計報稅', '律師樓'], electronics: ['手機電腦', '電器'], books: ['書店', '文具'], home: ['五金', '家具廚具'], laundry: ['洗衣'], gift: ['禮品', '精品百貨'], optical: ['眼鏡'], bar: ['酒吧', '卡拉OK'], flowers: ['花店'], generic: ['百貨'] },
+  zh: { restaurant: ['餐廳', '美食'], cafe: ['奶茶', '茶'], fastfood: ['快餐', '外賣'], bakery: ['麵包西餅', '餅店'], convenience: ['便利店', '士多'], grocery: ['超級市場', '雜貨'], clothing: ['時裝', '服飾'], jewellery: ['珠寶金行', '金飾'], hair: ['髮型屋', '美髮'], nails: ['美容'], pharmacy: ['藥房'], bank: ['銀行'], clinic: ['診所'], electronics: ['電子用品'], books: ['書店'], home: ['家居用品'], laundry: ['洗衣'], gift: ['禮品', '精品百貨'], optical: ['眼鏡'], bar: ['酒吧'], flowers: ['花店'] },
   ko: { restaurant: ['식당', '한식당', '숯불갈비', '분식'], cafe: ['카페', '커피'], fastfood: ['치킨', '분식'], bakery: ['제과점', '떡집'], convenience: ['편의점'], grocery: ['식품', '슈퍼마켓'], clothing: ['패션'], hair: ['미용실', '헤어'], nails: ['네일', '피부관리'], pharmacy: ['약국'], bank: ['은행'], clinic: ['치과', '한의원'], office: ['여행사', '이민'], electronics: ['휴대폰'], books: ['서점'], bar: ['노래방', '호프'], optical: ['안경'], gift: ['선물'], generic: ['상점'] },
   el: { restaurant: ['ΕΣΤΙΑΤΟΡΙΟ', 'ΤΑΒΕΡΝΑ'], cafe: ['ΚΑΦΕΝΕΙΟ', 'ΚΑΦΕ'], bakery: ['ΖΑΧΑΡΟΠΛΑΣΤΕΙΟ', 'ΑΡΤΟΠΟΙΕΙΟ'], pharmacy: ['ΦΑΡΜΑΚΕΙΟ'], grocery: ['ΠΑΝΤΟΠΩΛΕΙΟ', 'ΚΡΕΟΠΩΛΕΙΟ'], fastfood: ['ΣΟΥΒΛΑΚΙ'], bar: ['ΟΥΖΕΡΙ'], office: ['ΤΑΞΙΔΙΑ'], hair: ['ΚΟΜΜΩΤΗΡΙΟ'], jewellery: ['ΚΟΣΜΗΜΑΤΑ'] },
   it: { restaurant: ['RISTORANTE', 'TRATTORIA'], cafe: ['CAFFÈ', 'ESPRESSO BAR'], bakery: ['PASTICCERIA', 'PANETTERIA'], grocery: ['ALIMENTARI', 'MACELLERIA'], fastfood: ['PIZZERIA'], bar: ['ENOTECA'], clothing: ['ABBIGLIAMENTO'], hair: ['PARRUCCHIERE'] },
@@ -54,8 +60,8 @@ const MUTED = [['#1d1f21', '#f2efe8'], ['#24323a', '#f0e9da'], ['#2e3b2f', '#e9d
 /** Everything about one sign + frontage. s = {type, flags, seed, name, lang, w, h}. style: 0 lightbox 1 channel letters 2 painted/wood with goosenecks 3 printed panel 4 neon 5 halo letters */
 export function design(s) {
   if (s.shop) return { type: s.type, key: TYPES[s.type], ...SH[s.shop].d };
-  const r = (k) => hash(s.seed, k); let type = s.type, name = s.name, generic = false;
-  if (type === 255 || !name) { if (type === T.vacant) name = ''; else { const g = pick(GENERIC, r(1)); name = g[0]; if (type === 255) type = g[1]; generic = true; } }
+  const r = (k) => hash(s.seed, k); let type = s.type, name = s.name, generic = false, own = '';
+  if (type === 255 || !name) { if (type === T.vacant) name = ''; else { const g = pick(s.lang === 1 ? GENERIC_ZH : GENERIC, r(1)); name = g[0]; if (type === 255 || s.lang === 1) type = g[1]; own = g[2]; generic = true; } }
   const key = TYPES[type], d = DEF[type], chain = name && CHAINS.find(c => c[0].test(name)); let bg, fg, font, style;
   const cheap = ['convenience', 'laundry', 'grocery', 'fastfood', 'electronics', 'office', 'clinic', 'nails'].includes(key) || s.lang === 1 || s.lang === 6 || generic;
   if (chain) [, bg, fg, font, style] = chain;
@@ -63,7 +69,7 @@ export function design(s) {
   if (s.sign) { const [b, f, st] = s.sign; if (b && f) { bg = b; fg = f; if (!chain) font = pick(FONTS[key] || SANS, r(4)); if (st == null) style = chain ? style : 1; } if (st != null) style = st; }      // colours as painted on the real sign (pipeline/stores)
   if (type === T.bigbox || type === T.bank) style = 1;
   const lang = LANG[s.lang], V = VOCAB[lang]; let sub = '';
-  if (V && !chain && !/[\u0370-\u03ff\u0900-\u097f\u2e80-\u9fff\uac00-\ud7af]/.test(name || '')) { const l = V[key] || ((lang === 'zh' || lang === 'ko' || lang === 'hi') ? V.generic : null); if (l && r(6) < { zh: .92, ko: .75, el: .5, hi: .6 }[lang] || l && r(6) < .35 && !{ zh: 1, ko: 1, el: 1, hi: 1 }[lang]) sub = pick(l, r(7)); }
+  if (own) sub = own; else if (V && !chain && (s.lang !== 1 || ASIAN.test(name || '')) && !/[\u0370-\u03ff\u0900-\u097f\u2e80-\u9fff\uac00-\ud7af]/.test(name || '')) { const l = V[key] || ((lang === 'ko' || lang === 'hi') ? V.generic : null); if (l && r(6) < { zh: .92, ko: .75, el: .5, hi: .6 }[lang] || l && r(6) < .35 && !{ zh: 1, ko: 1, el: 1, hi: 1 }[lang]) sub = pick(l, r(7)); }
   if (s.sign?.[3]) sub = s.sign[3];
   // frontage: 0 aluminium 1 traditional timber 2 tiled/brick with aluminium 3 black steel grid 4 stone/metal chain
   const q = r(8), front = type === T.bank || type === T.bigbox || type === T.hotel || chain ? 4 : s.h > 18 ? 4 : cheap ? (q < .45 ? 0 : q < .85 ? 2 : 1) : key === 'bar' ? (q < .6 ? 1 : 3) : (q < .3 ? 1 : q < .55 ? 0 : q < .8 ? 3 : 2);

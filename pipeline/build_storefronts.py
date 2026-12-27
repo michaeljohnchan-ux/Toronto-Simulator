@@ -143,7 +143,7 @@ def apply_stores(P, index, AD, BB, say):
             if like(ifn[i], f): idead.add(int(i))
     for f in sorted(glob.glob(str(Path(__file__).parent / "stores" / "*.json"))):
         for e in json.load(open(f)):
-            p = where(e)
+            p = e.get("at") or where(e)                    # "at": [x, z] on the pavement in front of the door, for corner buildings whose address point is not on the front
             if p is None or not (BB[0] < p[0] < BB[2] and BB[1] < p[1] < BB[3]): cnt["outside or no address"] += 1; continue
             adr = (int(re.match(r"\d+", str(e["no"]))[0]), nstreet(e["street"])) if e.get("no") is not None else None
             if e["op"] == "close":
@@ -160,7 +160,7 @@ def apply_stores(P, index, AD, BB, say):
                 if e.get("only") and adr:
                     for i in near(p, 45):
                         if P[i]["adr"] == adr and i not in m and not P[i].get("ok"): dead.add(i)
-                at = P[m[0]]["p"] if m and math.hypot(P[m[0]]["p"][0] - p[0], P[m[0]]["p"][1] - p[1]) < 30 else np.array(p); old = [P[i] for i in m]
+                at = P[m[0]]["p"] if m and math.hypot(P[m[0]]["p"][0] - p[0], P[m[0]]["p"][1] - p[1]) < 30 and not e.get("at") else np.array(p); old = [P[i] for i in m]
                 for i in m: dead.add(i)
                 if e.get("was"): forget(p, e["was"])
                 forget(p, e["name"]); ty = e["type"] if e["type"] in TI else (old[0]["ty"] if old else "gift"); q = dict(p=np.array(at, float), name=clean(e["name"]), cf=1.2, ty=ty, w=1.5, adr=adr or (old[0]["adr"] if old else None), ap=np.array(p, float), ok=1, fn=full(e["name"]), sg=None)

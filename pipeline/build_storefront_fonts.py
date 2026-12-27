@@ -7,7 +7,7 @@ from fontTools.varLib import instancer
 from common import DATA, ROOT
 src = Path(sys.argv[1]); out = DATA / "storefronts/fonts"; out.mkdir(parents=True, exist_ok=True); C = collections.Counter()
 for f in (DATA / "storefronts").glob("*_*.bin"):
-    b = gzip.decompress(f.read_bytes()); n = struct.unpack("<I", b[:4])[0]; C.update("".join(json.loads(b[4:4 + n])["meta"]["names"]))
+    b = gzip.decompress(f.read_bytes()); n = struct.unpack("<I", b[:4])[0]; M = json.loads(b[4:4 + n])["meta"]; C.update("".join(M["names"]) + "".join(q[3] or "" for q in M.get("signs", []) if q and len(q) > 3))
 voc = set((ROOT / "src/modules/storefronts/types.js").read_text()); allc = {ord(c) for c in set(C) | voc if ord(c) > 0x2ff}
 latin = set(range(0x20, 0x7f)) | set(range(0xa0, 0x180)) | {0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2026}
 greek = set(range(0x386, 0x3cf)); han = {c for c in allc if 0x2e80 <= c < 0xa000 or 0x3000 <= c < 0x3100 or 0xff00 <= c < 0xfff0}; hang = {c for c in allc if 0xac00 <= c < 0xd7b0}; deva = set(range(0x900, 0x980)); cyr = {c for c in allc if 0x400 <= c < 0x530}
