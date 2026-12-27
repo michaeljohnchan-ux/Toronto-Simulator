@@ -25,7 +25,7 @@ export async function world({ time = 17, drawn = true, lod = 0, only = '', excl 
     async tile(tx, tz) {
       const k = tx + '_' + tz; if (done.has(k)) return; done.add(k); const H = await ctx.terrain.load(tx, tz); await net.load(tx, tz); if (!drawn) return;
       const g = await loadPack(`data/ground/${lod ? 'l1/' : ''}${k}.bin`), s = await loadPack(`data/structures/${k}.bin`), ox = tx * TILE, oz = tz * TILE;
-      if (g && H) { const r = G({ id: 1, pack: g, tx, tz, lod, terrain: { n: H.n, step: H.step, h: H.h.slice() }, refBase: 0, excl: excl(tx, tz) }); if (r.error) throw Error(r.error); if (!only) T.add(r.pos, r.idx, ox, oz, 'ground'); if (!lod) gq.set(k, r); }
+      if (g && H) { const r = G({ id: 1, pack: g, tx, tz, lod, terrain: { n: H.n, step: H.step, h: H.h.slice(), w: H.w }, refBase: 0, excl: excl(tx, tz) }); if (r.error) throw Error(r.error); if (!only) T.add(r.pos, r.idx, ox, oz, 'ground'); if (!lod) gq.set(k, r); }
       if (s && !only) { decks.add(tx, tz, s); const r = St({ id: 1, type: 'tile', pack: s, full: true, ox, oz }); if (r.err) throw Error(r.err); for (const m of ['road', 'conc', 'ball', 'plain']) if (r.out[m]) T.add(r.out[m].p, r.out[m].i, ox, oz, m); }
     },
     code: (x, z) => query(x, z) ? out.c : -1,

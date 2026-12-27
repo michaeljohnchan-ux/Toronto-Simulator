@@ -14,12 +14,8 @@ def unit(v): return v / (np.hypot(*v) + 1e-12)
 def at(c, L, s): return np.c_[np.interp(s, L, c[:, 0]), np.interp(s, L, c[:, 1])]
 def rdp(c, t): import shapely; return shapely.get_coordinates(shapely.simplify(shapely.LineString(c), t))
 
-def _runs(r):
-    b = np.flatnonzero(np.diff(np.r_[0, (np.asarray(r["bridge"]) & 1).astype(int), 0])); c = np.asarray(r["xz"], float)
-    return [c[max(0, i - 1):j + 1] for i, j in zip(b[::2], b[1::2]) if len(c[max(0, i - 1):j + 1]) > 1 and clen(c[max(0, i - 1):j + 1])[-1] > 1]
 def chains():
-    global DECK
-    R = [r for r in roads(BOUNDS, "rail") if r["cls"] == "tram"]; P = []; DECK = [at(c, clen(c), np.arange(0, clen(c)[-1], .5)) for r in R for c in _runs(r)]; DECK = cKDTree(np.vstack(DECK))      # rails on bridges are drawn by the structures module on the mapped line: nothing moves there
+    R = [r for r in roads(BOUNDS, "rail") if r["cls"] == "tram"]; P = []
     for r in R:
         c = np.asarray(r["xz"], float); c = c[np.r_[True, np.hypot(*np.diff(c, axis=0).T) > 1e-3]]
         if len(c) < 2: continue
@@ -55,9 +51,8 @@ def fit(q, fix):
     D3 = sp.diags([-1, 3, -3, 1], [0, 1, 2, 3], shape=(n - 3, n)); A3 = (D3.T @ D3) * ELL ** 6; D2 = sp.diags([1, -2, 1], [0, 1, 2], shape=(n - 2, n)); A2 = (D2.T @ D2) * .6; p = q; r = np.ones(n)
     for k in fix: r = np.minimum(r, np.clip((np.arange(n) if k == 0 else np.arange(n)[::-1]) / min(9, n / 3), .02, 1) ** 3)      # the map lets a branch leave at an angle: free to bend near a switch
     w = r.copy()
-    deck = DECK.query(q)[0] < .3
     for it in range(7):
-        w[deck] = 3000; W = w.copy(); b = q * W[:, None]
+        W = w.copy(); b = q * W[:, None]
         E = sp.lil_matrix((n, n))
         for k, (pt, u) in fix.items():
             i, j = (0, 1) if k == 0 else (n - 1, n - 2); W[i] += 1e6; b[i] += np.asarray(pt) * 1e6
@@ -103,8 +98,9 @@ def network():
                     if not len(j): continue
                     d = np.hypot(*(Q[m][j] - p).T).min()
                 if d > 1.5: continue
+                if m == k: best = k if best is None and d < .8 else best; continue
                 ls = _seg(C[m], p)
-                if ls[0] < .5 and (m != k) and 1e-6 < ls[1]: best = m if best is None or clen(C[m])[-1] > clen(C[best])[-1] else best
+                if ls[0] < .5 and 1e-6 < ls[1]: best = m if best is None or clen(C[m])[-1] > clen(C[best])[-1] else best
             if best is not None: h[e] = best
         return h
     H = [hosts(k) for k in range(len(C))]; done = {}
@@ -112,7 +108,10 @@ def network():
         fix = {}
         for e, m in H[k].items():
             if m not in done: continue
-            _, s = _seg(C[m], C[k][e]); a, b = move(C[m], done[m], s); u = unit(C[k][min(3, len(C[k]) - 1)] - C[k][0]) if e == 0 else unit(C[k][-1] - C[k][max(-4, -len(C[k]))]); c = b @ u; fix[e] = (a, b * np.sign(c) if abs(c) > .75 else u)
+            _, s = _seg(C[m], C[k][e])
+            if m == k:                                   # a track that starts on itself (a loop)
+                n = len(Q[k]); i = 7 + int(np.hypot(*(Q[k][7:n - 7] - C[k][e]).T).argmin()); g = unit(Q[k][i + 1] - Q[k][i - 1]); s = (i + float((C[k][e] - Q[k][i]) @ g)) * clen(C[k])[-1] / (n - 1)
+            a, b = move(C[m], done[m], s); u = unit(C[k][min(3, len(C[k]) - 1)] - C[k][0]) if e == 0 else unit(C[k][-1] - C[k][max(-4, -len(C[k]))]); c = b @ u; fix[e] = (a, b * np.sign(c) if abs(c) > .75 else u)
             if abs(c) <= .75: fix[e] = (a, u)
         return fit(Q[k], fix)
     while len(done) < len(C):
@@ -147,15 +146,19 @@ def warp(line, step=1.0, tol=.012):
         if len(J):
             J = J[np.abs(D[J] @ d[i]) > .9]
             for k in dict.fromkeys(K[J].tolist()):
-                f = F[J[K[J] == k]]; sm, u = N[k][3], N[k][2]; j = f[np.hypot(*(u[f] - p).T).argmin()]; n = len(sm) - 1; g = None
-                for a in (max(0, j - 1), min(n - 1, j)):
-                    v = u[a + 1] - u[a]; t = np.clip((p - u[a]) @ v / (v @ v), 0, 1); r = np.hypot(*(u[a] + v * t - p))
-                    if g is None or r < g[0]: g = (r, a, t)
-                if g[0] < .45: c.append((k, sm[g[1]] * (1 - g[2]) + sm[g[1] + 1] * g[2], g[0]))
-        if not c: c = [(-1, p, .6)]
+                f = np.sort(F[J[K[J] == k]]); sm, u = N[k][3], N[k][2]; n = len(sm) - 1
+                for f in np.split(f, np.flatnonzero(np.diff(f) > 6) + 1):      # a long track can pass here twice
+                    j = f[np.hypot(*(u[f] - p).T).argmin()]; g = None
+                    for a in (max(0, j - 1), min(n - 1, j)):
+                        v = u[a + 1] - u[a]; t = np.clip((p - u[a]) @ v / (v @ v), 0, 1); r = np.hypot(*(u[a] + v * t - p))
+                        if g is None or r < g[0]: g = (r, a, t)
+                    if g[0] < .45: c.append((k, sm[g[1]] * (1 - g[2]) + sm[g[1] + 1] * g[2], g[0], g[1]))
+        if not c: c = [(-1, p, .6, 0)]
         un = np.array([x[2] * .5 for x in c])
+        # changing over costs what the two tracks lie apart at that place
         if i:
-            st = q[i] - q[i - 1]; tr = np.array([[min(((x[1] - y[1] - st) ** 2).sum() * 150, 3) + (.05 if x[0] != y[0] else 0) for y in cand[-1]] for x in c]) + cost[-1]; back.append(tr.argmin(1)); un = un + tr.min(1)
+            st = q[i] - q[i - 1]; same = lambda x, y: x[0] == y[0] and abs(x[3] - y[3]) < 7
+            tr = np.array([[0 if same(x, y) else .05 + min(((x[1] - next((z[1] for z in c if same(z, y)), y[1] + st)) ** 2).sum() * 150, 30) for y in cand[-1]] for x in c]) + cost[-1]; back.append(tr.argmin(1)); un = un + tr.min(1)
         else: back.append(None)
         cost.append(un); cand.append(c)
     j = int(cost[-1].argmin())

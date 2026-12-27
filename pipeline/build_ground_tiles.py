@@ -162,7 +162,7 @@ def tile(tx, tz, stats=None):
     band = lambda d: shapely.difference(shapely.buffer(Ucurb, d, quad_segs=3), Uall)
     if not Ucurb.is_empty:
         cut = [] if not core else [ribbon(O[i][0], {"alley": 2.6, "driveway": 2.0}.get(O[i][3], 3.4), 1.2) for i in svc if road_near(L[i], 2.5)] + list(eg[lane]) + st.key.get("drv", [])
-        b1 = band(1.05); add(shapely.intersection(shapely.union_all(lit(cut)), b1) if cut else [], "APRON"); X = [(c, v) for c, v in P.get("X", []) if near(LineString(c))]
+        b1 = band(1.7); add(shapely.intersection(shapely.union_all(lit(cut)), b1) if cut else [], "APRON"); X = [(c, v) for c, v in P.get("X", []) if near(LineString(c))]
         if X:                                           # curb ramp of plain concrete with a 0.6 m deep cast-iron tactile plate just behind the curb
             q = lit([ribbon(c, 1.35, 2.5) for c, _ in X]); add(shapely.intersection(shapely.union_all(q), band(1.45)), "APRON"); bp_ = shapely.difference(band(.8), shapely.buffer(Ucurb, .2, quad_segs=3))
             pl_ = shapely.intersection(lit([ribbon(c, .75, 2.5) for c, _ in X]), bp_); k = shapely.area(pl_) > .25; add(pl_[k], "APRON", [st.ref(c, [.75, cumlen(c)[-1]]) for (c, _), j in zip(X, k) if j], var=1)

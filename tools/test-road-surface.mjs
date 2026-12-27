@@ -11,24 +11,26 @@ const REAL = [['steep', 2662, -3472, 60, 'Ingham and Hampton Avenue climb about 
   ['steep', 2100, -2620, 70, 'path down into Riverdale Park'], ['steep', 2736, -3405, 40, 'lane on the valley slope']];
 /** faults that are known and still open: tools/road-surface-open.json, [kind, x, z, size]. The test fails on every other place, and on one of these when it gets worse. Write it anew with "record" only after things got better. */
 const OPENF = new URL('./road-surface-open.json', import.meta.url), OPEN = process.argv.includes('record') || process.argv.includes('all') || !fs.existsSync(OPENF) ? [] : JSON.parse(fs.readFileSync(OPENF, 'utf8'));
-const inMap /* the last metres lie behind the mist, where nobody gets (core/edge.js) */ = (x, z) => x > -1990 && x < 3010 && z > -4040 && z < 970, RAISED = new Set([8, 10, 11, 12, 27, 29, 36, 9, 38]), inHole = (x, z) => HOLES.some(p => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; });
+const inMap /* the last metres lie behind the mist, where nobody gets (core/edge.js) */ = (x, z) => x > -1990 && x < 3010 && z > -4040 && z < 970, SOFT = new Set([13, 14, 18, 19, 20, 21, 22, 23, 28]), LOW = new Set([1, 2, 24, 25, 26]), RAISED = new Set([8, 10, 11, 12, 27, 29, 36, 9, 38]), inHole = (x, z) => HOLES.some(p => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; });
 const F = { step: [], steep: [], dip: [], hole: [], apart: [] }, put = (k, v, x, z, name) => F[k].push([v, x, z, name]); let metres = 0;
 /** what a walker or a car stands on: the highest of ground and decks not more than 45 cm above the last height */
 const foot = (x, z, y) => { const d = D.deckAt(x, z, y + .1), g = G.surfaceY(x, z); let b = -1e9; if (d !== null && d <= y + .45) b = d; if (g <= y + .45 && g > b) b = g; return b > -1e8 ? b : g; };
 function walk(pts, name, offs, o = {}) {        // pts [x, z, y | NaN]...; offs = metres right of the line
   for (const [off, kind] of offs) {
-    let Y = null, C = -1, hist = [], since = 0; for (let i = 1; i < pts.length; i++) {
+    const tag = kind === 'walk' ? ' walk' : off ? ' edge' : ' lane'; let Y = null, C = -1, hPrev = 0, hist = [], since = 0; for (let i = 1; i < pts.length; i++) {
       const [ax, az, ay] = pts[i - 1], [bx, bz, by] = pts[i], L = Math.hypot(bx - ax, bz - az); if (L < .01) continue; const ux = (bx - ax) / L, uz = (bz - az) / L; let s = since; for (; s < L; s += .5) {
         const x = ax + ux * s - uz * off, z = az + uz * s + ux * off, ref = Number.isFinite(ay) ? ay + (by - ay) * s / L : NaN; if (!inMap(x, z)) { Y = null; hist = []; continue; } metres += .5;
         if (off) { const X = ax + ux * s, Z = az + uz * s, q = D.deckAt(X, Z, (Number.isFinite(ref) ? ref : H(X, Z)) + .1); if (q !== null && q > G.surfaceY(X, Z) + .3) { Y = null; hist = []; continue; } }      // beside the lane of a bridge there may be no deck
-        const c = G.codeAt(x, z); if (kind === 'walk' && c !== 8) { Y = null; hist = []; continue; }      // the line 2 m beside the road only counts where it is sidewalk
+        const c = G.codeAt(x, z); if ((kind === 'walk' && c !== 8) || (off && SOFT.has(c))) { Y = null; hist = []; continue; }      // the line 2 m beside the road only counts where it is sidewalk, the edge lines of the simplified network only where pavement is drawn (not on the grass bank of an expressway)
         if (Y === null) Y = Number.isFinite(ref) && o.bridge ? ref : H(x, z) + .1; const y = o.car ? S.exact(x, z, Number.isFinite(ref) ? ref : Y, o.bridge) : foot(x, z, Y); let best = 1e9, any = false; const dr = W.drawn(x, z); if (dr.some(a => a[1] === 'ground' && Math.abs(a[0] - y) < .01 && dr.some(b => b[1] === 'ground' && Math.abs(a[0] - b[0] - .13) < .03))) continue;      // the precast curb of a cycle track
         for (const [d] of dr) { any = true; best = Math.min(best, Math.abs(d - y)); }
         if (best > .03) for (const [a, b] of [[.03, 0], [-.03, 0], [0, .03], [0, -.03]]) for (const [d] of W.drawn(x + a, z + b)) best = Math.min(best, Math.abs(d - y));      // exactly on the edge of a curb either height is right
         if (!any) { if (!off || !inHole(x, z)) put('hole', 1, x, z, name + (off ? '' : ' centre of a lane')); }      // the mouth of a streetcar tunnel may cut the edge line of the simplified network, never a lane
-        else if (best > .03) put('apart', best, x, z, name);
-        if (hist.length) { const dy = Math.abs(y - Y), curb = RAISED.has(c) !== RAISED.has(C) || (kind === 'walk' && c !== C); if (dy > (curb ? .24 : .10)) put('step', dy, x, z, name + ' ' + C + '>' + c + (kind === 'walk' ? ' walk' : '')); }
-        hist.push([y, x, z, c]); if (hist.length > 49) hist.shift(); if (hist.length === 49 && kind !== 'walk') { const a = hist[0][0], m = hist[24], e = m[0] - (a + y) / 2, q = Math.abs(hist[12][0] - (a + y) / 2 - e / 2); if (Math.abs(e) > .35) put('dip', Math.abs(e), m[1], m[2], name); const g8 = Math.abs(hist[48][0] - hist[32][0]) / 8; if (g8 > .1) put('steep', g8, x, z, name); void q; } Y = y; C = c;
+        else if (best > .03) put('apart', best, x, z, name + tag);
+        if (hist.length) { const dy = Math.abs(y - Y), curb = RAISED.has(c) !== RAISED.has(C) || (kind === 'walk' && c !== C); const h = H(x, z), dh = Math.abs(h - hPrev);
+          // beside the lanes a line may run over a curb or the flank of a dropped one: that explains the 15 cm the curb stands over the road, never a step of the ground itself
+          const kerb = off !== 0 && !(LOW.has(c) && LOW.has(C)) && dh <= .10 && Math.max(y - h, Y - hPrev) < .19 && Math.min(y - h, Y - hPrev) > -.06; if (dy > (curb ? .24 : kerb ? .20 : .10)) put('step', dy, x, z, name + ' ' + C + '>' + c + tag); }
+        hPrev = H(x, z); hist.push([y, x, z, c]); if (hist.length > 49) hist.shift(); if (hist.length === 49 && kind !== 'walk') { const a = hist[0][0], m = hist[24], e = m[0] - (a + y) / 2, q = Math.abs(hist[12][0] - (a + y) / 2 - e / 2); if (Math.abs(e) > .35) put('dip', Math.abs(e), m[1], m[2], name + tag); const g8 = Math.abs(hist[48][0] - hist[32][0]) / 8; if (g8 > .1) put('steep', g8, x, z, name + tag); void q; } Y = y; C = c;
       } since = s - L;
     } since = 0;
   }

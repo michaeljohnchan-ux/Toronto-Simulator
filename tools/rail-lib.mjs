@@ -6,12 +6,13 @@ const TY = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u
 export const { TY: _t, pack } = { TY, pack(p) { const f = path.join(ROOT, 'public', p); if (!fs.existsSync(f)) return null; let b = fs.readFileSync(f); if (b[0] === 31 && b[1] === 139) b = zlib.gunzipSync(b); const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), n = new DataView(ab).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), o = { meta: h.meta }; for (const k in h.arrays) { const [t, a, c] = h.arrays[k]; if (!TY[t]) throw new Error('type ' + t); o[k] = new TY[t](ab, 4 + n + a, c); } return o; } };
 globalThis.onmessage = null; let got = null; globalThis.postMessage = (m) => { got = m; };
 await import('../src/modules/ground/mesh.worker.js'); const groundJob = globalThis.onmessage;
+const { decode, between } = await import('../src/core/height.js');
 export const { strips, K, XQ, YQ } = await import('../src/modules/structures/consts.js');
 export const { Decks } = await import('../src/modules/structures/decks.js');
 export const { loadNet } = await import('../src/modules/transit/net.js');
 export const net = () => loadNet({ loadPack: async (p) => pack(p) });
-const TT = new Map(); export function terrain(tx, tz) { const k = tx + '_' + tz; if (!TT.has(k)) { const p = pack(`data/terrain/${k}.bin`); let t = null; if (p) { const n = p.meta.n, h = new Float32Array(n * n); for (let j = 0, i = 0; j < n; j++) { let v = 0; for (let c = 0; c < n; c++, i++) { v += p.d[i]; h[i] = v * .02 + p.meta.base; } } t = { n, step: TILE / (n - 1), h }; } TT.set(k, t); } return TT.get(k); }
-export function heightAt(x, z) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), T = terrain(tx, tz); if (!T) return NaN; const m = T.n - 1.0001, fx = Math.min(m, (x - tx * TILE) / T.step), fz = Math.min(m, (z - tz * TILE) / T.step), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * T.n + i, h = T.h; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + T.n] * (1 - u) + h[k + T.n + 1] * u) * v; }
+const TT = new Map(); export function terrain(tx, tz) { const k = tx + '_' + tz; if (!TT.has(k)) { const p = pack(`data/terrain/${k}.bin`); let t = null; if (p) t = decode(p, TILE);  TT.set(k, t); } return TT.get(k); }
+export function heightAt(x, z) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), T = terrain(tx, tz); if (!T) return NaN; return between(T.h, T.w, T.n, T.n, (x - tx * TILE) / T.step, (z - tz * TILE) / T.step); }
 /** Drawn ground of a tile: {surf(x, z) -> y | NaN} in world metres; lod 0 = the curb-level mesh, 1 = the mesh from 520 m to 2.3 km */
 let HOLES = null; const holes = (tx, tz) => { if (!HOLES) { const f = new URL('../public/data/structures/trenches.json', import.meta.url); HOLES = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : []; } const x = tx * TILE, z = tz * TILE; return HOLES.filter(p => p.some(q => q[0] > x - 60 && q[0] < x + TILE + 60 && q[1] > z - 60 && q[1] < z + TILE + 60)); };      // railway trenches: cut out of the ground mesh, as in the game
 const GG = new Map(); export function ground(tx, tz, lod = 0, excl = holes(tx, tz)) {

@@ -5,6 +5,7 @@ import numpy as np, shapely
 from common import *
 from tram_lines import warp, clen, route, unit
 WRONG = {"509": [(1100, 2010)], "510": [(7140, 7440, (-388.4, 513.2), (-.3, -.95))], "511": [(3440, 3540)]}      # eastbound 509 on the westbound track from Fleet St to Spadina, northbound 510 through the turning loop at Queens Quay, southbound 511 across the junction at Fleet St: s ranges on the map, and a point to go by with its direction
+SIDE = {("501", "Yonge Street"): 4.6, ("506", "St Matthews Road"): 5.2}      # from the track to the sidewalk on its right, m; platforms beside the track 3.2
 F, BASE = DATA / "transit" / "net.bin", RAW / "transit_net_map.bin"
 TYP = {"u8": "<u1", "i16": "<i2"}
 
@@ -78,7 +79,7 @@ def main():
                         if keep[i]: last = i
                         elif so[i] - so[last] >= 7.6: keep[i] = True; last = i
                     for _ in range(4):                  # a hop of a few centimetres from one track to the next must not become a corner
-                        i = np.flatnonzero(keep); v = np.diff(q[i], axis=0); g_ = np.hypot(*v.T); an = np.abs((np.degrees(np.diff(np.arctan2(v[:, 1], v[:, 0]))) + 180) % 360 - 180); dv = q[i[2:]] - q[i[:-2]]; w_ = q[i[1:-1]] - q[i[:-2]]; off = np.abs(dv[:, 0] * w_[:, 1] - dv[:, 1] * w_[:, 0]) / (np.hypot(*dv.T) + 1e-9); bad = np.flatnonzero((an > 5) & (np.minimum(g_[:-1], g_[1:]) < .45) | (an > 7) & (off < .06)) + 1; bad = bad[np.r_[True, np.diff(bad) > 1]] if len(bad) else bad
+                        i = np.flatnonzero(keep); v = np.diff(q[i], axis=0); g_ = np.hypot(*v.T); an = np.abs((np.degrees(np.diff(np.arctan2(v[:, 1], v[:, 0]))) + 180) % 360 - 180); dv = q[i[2:]] - q[i[:-2]]; w_ = q[i[1:-1]] - q[i[:-2]]; off = np.abs(dv[:, 0] * w_[:, 1] - dv[:, 1] * w_[:, 0]) / (np.hypot(*dv.T) + 1e-9); bad = np.flatnonzero((an > 5) & (np.minimum(g_[:-1], g_[1:]) < .45) | (an > 7) & (off < .04)) + 1; bad = bad[np.r_[True, np.diff(bad) > 1]] if len(bad) else bad
                         if not len(bad): break
                         keep[i[bad]] = False
                     if e - a > 1: yy = np.interp(so, s[a:e], y[a:e])
@@ -87,6 +88,11 @@ def main():
                 S0, S1 = np.concatenate(S0), np.concatenate(S1); f = lambda v: round(float(np.interp(v, S0, S1)), 1)
                 for q in l["stops"] + l.get("sig", []): q[0] = f(q[0])
                 if "turn" in l: l["turn"] = f(l["turn"])
+                for q in l["stops"]:                # streetcars have doors on the right only: where the timetable's point lies on the track or on its left, the stop is at the curb (or platform) on the right
+                    if q[4] >= -.1 or edge(q[2:4]) < 60: continue
+                    C_ = np.vstack(NP); i = int(np.clip(np.searchsorted(S1, q[0]), 1, len(S1) - 1)); u = unit(C_[i] - C_[i - 1]); p = C_[i - 1] + u * (q[0] - S1[i - 1])
+                    if edge(p) < 0: continue
+                    w = SIDE.get((r["id"], q[1]), 3.2); p = p + np.array([-u[1], u[0]]) * w; print("  stop on the right:", r["id"], q[1], [round(v, 1) for v in q[2:5]], "->", np.round(p, 1).tolist(), w); q[2], q[3], q[4] = round(float(p[0]), 1), round(float(p[1]), 1), w
                 l["len"] = round(float(S1[-1]), 2); cut = NC; P, y, k = np.vstack(NP), np.round(np.concatenate(NY)).astype(int), np.concatenate(NK); m = len(P)
                 if m - cut[-1][0] == 1 and len(cut) > 1: pass
             cm = np.round(P * 100).astype(np.int64); dd = np.diff(cm, axis=0, prepend=cm[:1])

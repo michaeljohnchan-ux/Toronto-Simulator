@@ -11,7 +11,7 @@ SRC = DATA / "terrain"; TOP = .06
 
 
 def main(dry=False):
-    lock = open(RAW.parent / "ground.lock", "w"); dry or fcntl.flock(lock, fcntl.LOCK_EX); H = {tuple(map(int, f.stem.split("_"))): read(f) for f in SRC.glob("*_*.bin")}; pts, top, xs, lift = [], [], [], []
+    lock = open(RAW.parent / "ground.lock", "w"); dry or fcntl.flock(lock, fcntl.LOCK_EX); H = {tuple(map(int, f.stem.split("_"))): read(f) for f in SRC.glob("*_*.bin")}; pts, top, xs, lift, outer = [], [], [], [], []
     for f in sorted((DATA / "structures").glob("*_*.bin")):
         m, a = read_pack(f); t = np.array([int(v) for v in f.stem.split("_")]) * TILE
         if "rn" not in a: continue
@@ -23,11 +23,12 @@ def main(dry=False):
                 if sk[j]: xs.append(c)
                 if sk[j]: continue
                 n = N[j] * (1 - s) + N[j + 1] * s; h = (y[j] * (1 - s) + y[j + 1] * s)[:, 0]
-                for o in (-3.2, -1.6, 0, 1.6, 3.2): pts.append(c + n * o); top.append(h + TOP); lift.append(np.full(len(h), el[j] | el[j + 1]))
+                for o in (-3.2, -1.6, 0, 1.6, 3.2): pts.append(c + n * o); top.append(h + TOP); lift.append(np.full(len(h), el[j] | el[j + 1])); outer.append(np.full(len(h), abs(o) > 3))
     p, top = np.concatenate(pts), np.concatenate(top)
     near = np.ones(len(p), bool)
     if xs: d, _ = cKDTree(np.concatenate(xs)).query(p, distance_upper_bound=10); near = ~np.isfinite(d); p, top = p[near], top[near]
-    from build_structures_rails import drawn; lift = np.concatenate(lift)[near] == 1; holes = shapely.union_all([shapely.make_valid(shapely.Polygon(q)) for q in json.load(open(DATA / "structures" / "trenches.json"))]); rim = holes.buffer(3); shapely.prepare(holes); shapely.prepare(rim)
+    from build_structures_rails import drawn; lift = np.concatenate(lift)[near] == 1; outer = np.concatenate(outer)[near]; holes = shapely.union_all([shapely.make_valid(shapely.Polygon(q)) for q in json.load(open(DATA / "structures" / "trenches.json"))]); rim = holes.buffer(3); shapely.prepare(holes); shapely.prepare(rim)
+    z = np.load(RAW / "smooth_roads.npz"); rt = cKDTree(z["P"]); dr, jr = rt.query(p, k=3, distance_upper_bound=16); jr = np.minimum(jr, len(z["P"]) - 1); wall = ((dr - z["HW"][jr] < 3) & np.isfinite(dr) & (z["y"][jr] > top[:, None] + .5)).any(1); keep = ~(wall & outer); p, top, lift = p[keep], top[keep], lift[keep]      # where a street runs on a wall right beside the track only the track itself is kept clear, not its shoulder
     over = drawn(p) - top; k = ~shapely.contains_xy(holes, *p.T) & (~shapely.contains_xy(rim, *p.T) | (over < .6)) & (~lift | (over < 1.2)); p, top = p[k], top[k]      # no ground is drawn in a cutting, its rim holds the walls; a deck running into a hillside is a tunnel mouth
     old = {k: v.copy() for k, v in H.items()}; ti = np.floor(p / TILE).astype(int)
     for it in range(12):                           # lower the corners of a cell by what is missing, until nothing stands out
