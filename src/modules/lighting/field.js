@@ -2,7 +2,7 @@
    per-quadrant sky visibility at street level, mean height of what blocks the sky, the height above which the sun reaches (building shadows far beyond the cascades), canopy / road decks, lamp glow. */
 import * as THREE from 'three';
 import { U, set, uTs, tier, pass, draw, makeRT } from './shared.js';
-import { TILE, isCore, clamp } from '../../core/util.js';
+import { TILE, isCore, inRange, clamp } from '../../core/util.js';
 const HMAX = 560, GN = 65;
 const COMMON = /* glsl */`
 uniform sampler2D uH0,uH1,uG0,uG1; uniform vec4 uR0,uR1,uR; uniform float uN;   // R: x0,z0,1/size,texel
@@ -37,7 +37,7 @@ export class Field {
     const D = t < 1 ? { AZ: 2, ST: 7, GROW: '1.75', SUN: 26 } : { AZ: 4, ST: 11, GROW: '1.45', SUN: 60 };
     this.m = [F_VIS, F_INFO, F_LAMP].map((f, i) => pass(['fieldVis', 'fieldInfo', 'fieldLamp'][i], f, this.u, D)); this.dirty = true; this.jobs = [];
   }
-  tile(tx, tz) { const k = tx + '_' + tz; if (!this.core.has(k)) { this.core.set(k, null); this.ctx.loadPack(`data/lighting/core_${k}.bin`).then(p => { this.core.set(k, p); this.dirty = true; }).catch(() => { }); } return this.core.get(k); }
+  tile(tx, tz) { if (!inRange(tx, tz)) return; const k = tx + '_' + tz; if (!this.core.has(k)) { this.core.set(k, null); this.ctx.loadPack(`data/lighting/core_${k}.bin`).then(p => { this.core.set(k, p); this.dirty = true; }).catch(() => { }); } return this.core.get(k); }
   fill(L, cx, cz) {
     const { N } = this, C = this.city, s = L.texel, snap = s * 32, x0 = Math.round((cx - L.size / 2) / snap) * snap, z0 = Math.round((cz - L.size / 2) / snap) * snap; if (x0 === L.x0 && z0 === L.z0 && !this.dirty) return false;
     L.x0 = x0; L.z0 = z0; L.R.set(x0, z0, 1 / L.size, s); const d = L.h.image.data, W = C.meta.w, H = C.meta.h, X = C.meta.x0, Z = C.meta.z0; let T = null, ox = 1e9, oz = 1e9;

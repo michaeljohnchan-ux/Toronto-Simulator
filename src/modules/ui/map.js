@@ -2,7 +2,8 @@
 import { h, ico, show, setText, distance, clock } from './dom.js';
 import { PX, LMIN, LMAX, LINE_COLOUR, createRaster } from './mapraster.js';
 import { clamp, TILE } from '../../core/util.js';
-const BOUND = { x0: -21504, z0: -24576, x1: 22528, z1: 8192 };
+import { EDGE, MIST, inside } from '../../core/edge.js';
+const BOUND = { x0: EDGE.x0, z0: EDGE.z0, x1: EDGE.x1, z1: EDGE.z1 };
 const INK = { day: { land: '#e3e7e6', water: '#b4cdd6', ink: '#1b2123', soft: '#5b686b', halo: 'rgba(233,237,236,.92)', waterInk: '#47707f', park: '#4b6b48', red: '#da251d', tile: '#f1f4f3' }, night: { land: '#171c1f', water: '#0c2430', ink: '#e4eae9', soft: '#93a1a4', halo: 'rgba(18,23,26,.92)', waterInk: '#6fa0b3', park: '#86ab86', red: '#ff5a4a', tile: '#20272a' } };
 
 export class TileStore {
@@ -50,14 +51,18 @@ export class Minimap {
     const U = this.U, r = this.el.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2), alt = Math.max(0, pose.alt), want = clamp(pose.mode === 'fly' ? 0.42 / (1 + alt / 260) : pose.speed > 7 ? 0.36 : 0.62, 0.028, 0.7); this.scale += (want - this.scale) * 0.06; if (Math.abs(want - this.scale) < 0.002) this.scale = want;
     const th = U.theme, key = `${pose.x.toFixed(1)}|${pose.z.toFixed(1)}|${pose.yaw.toFixed(3)}|${this.scale.toFixed(4)}|${th}|${r}|${U.route?.v || 0}|${U.vehiclesTick}`; if (key === this.key) return; this.key = key;
     fitCanvas(this.c, r, r, dpr); const g = this.g, w = this.c.width, s = this.scale * dpr; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK[th].land; g.fillRect(0, 0, w, w); const off = w * 0.12;
-    g.translate(w / 2, w / 2 + off); g.rotate(-pose.yaw); const R = w * 0.86; this.outside(g, pose.x, pose.z, s, R, th); U.tiles.paintView(g, pose.x, pose.z, s, R, R, th); routeLine(g, U.route?.pts, pose.x, pose.z, s, 4 * dpr, th);
+    g.translate(w / 2, w / 2 + off); g.rotate(-pose.yaw); const R = w * 0.86; U.tiles.paintView(g, pose.x, pose.z, s, R, R, th); this.outside(g, pose.x, pose.z, s, R, th); routeLine(g, U.route?.pts, pose.x, pose.z, s, 4 * dpr, th);
     for (const v of U.vehicles) { const x = (v.x - pose.x) * s, y = (v.z - pose.z) * s; if (Math.hypot(x, y) > R) continue; g.beginPath(); g.arc(x, y, 3 * dpr, 0, 7); g.fillStyle = v.colour || INK[th].ink; g.fill(); g.lineWidth = dpr; g.strokeStyle = INK[th].tile; g.stroke(); }
     if (U.route?.to) { let x = (U.route.to[0] - pose.x) * s, y = (U.route.to[1] - pose.z) * s; g.beginPath(); g.arc(x, y, 5 * dpr, 0, 7); g.fillStyle = INK[th].red; g.fill(); g.lineWidth = 2 * dpr; g.strokeStyle = '#fff'; g.stroke(); }
     g.setTransform(1, 0, 0, 1, w / 2, w / 2 + off); arrow(g, 6.5 * dpr, th);
     // north mark rides the frame
     const a = -pose.yaw - Math.PI / 2, m = r / 2 - 11, dx = Math.cos(a), dy = Math.sin(a), k = m / Math.max(Math.abs(dx), Math.abs(dy)); this.n.style.transform = `translate(${(r / 2 + dx * k - 10).toFixed(1)}px,${(r / 2 + dy * k - 10).toFixed(1)}px)`; this.n.firstChild.style.transform = `rotate(${(-pose.yaw * 57.2958).toFixed(1)}deg)`;
   }
-  outside(g, cx, cz, s, R, th) { g.fillStyle = INK[th].water; const y = (BOUND.z1 - cz) * s; if (y < R) g.fillRect(-R, y - 1, R * 2, R - y + 2); const x = (BOUND.x1 - cx) * s; if (x < R) g.fillRect(x - 1, Math.max(-R, (-12500 - cz) * s), R - x + 2, R * 2); }
+  /** the map ends in mist, like the city */
+  outside(g, cx, cz, s, R, th) {
+    const c = th === 'day' ? '238,241,241' : '30,37,41', w = MIST * s, side = (e, vert, sg) => { const a = e * sg; if (a - w > R) return; const q = g.createLinearGradient(...(vert ? [0, e - sg * w, 0, e] : [e - sg * w, 0, e, 0])); q.addColorStop(0, `rgba(${c},0)`); q.addColorStop(.55, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},1)`); g.fillStyle = q; const o = Math.max(-R, a - w), l = R - o + 2; vert ? g.fillRect(-R, sg > 0 ? o : -R - 2, R * 2, l) : g.fillRect(sg > 0 ? o : -R - 2, -R, l, R * 2); };
+    side((BOUND.z1 - cz) * s, true, 1); side((BOUND.z0 - cz) * s, true, -1); side((BOUND.x1 - cx) * s, false, 1); side((BOUND.x0 - cx) * s, false, -1);
+  }
 }
 
 export class CityMap {
@@ -93,7 +98,7 @@ export class CityMap {
   unpin() { this.pin = null; show(this.card, false); this.dirty = true; }
   hover(e) { if (e.pointerType === 'touch') return; const hit = this.hitThing(e.clientX, e.clientY); this.c.style.cursor = hit ? 'pointer' : ''; }
   hitThing(px, py) { let b = null, bd = 16; for (const q of this.things || []) { const d = Math.hypot(q.px - px, q.py - py); if (d < bd) { bd = d; b = q; } } return b; }
-  pick(px, py) { const t = this.hitThing(px, py); if (t) return this.drop(t.x, t.z, t.name, t); const [x, z] = this.world(px, py); if (x < BOUND.x0 || x > BOUND.x1 || z < BOUND.z0 || z > BOUND.z1) return; this.drop(x, z); }
+  pick(px, py) { const t = this.hitThing(px, py); if (t) return this.drop(t.x, t.z, t.name, t); const [x, z] = this.world(px, py); if (!inside(x, z, 60)) return; this.drop(x, z); }
   drop(x, z, name, thing) {
     const U = this.U, w = U.city.where(x, z), title = name || (w.street ? (w.cross && w.near < 60 ? `${w.street} at ${w.cross}` : w.street) : w.hood || 'Here'); this.pin = { x, z, title }; this.dirty = true;
     if (!w.street) setTimeout(() => { if (this.pin?.x === x && !name) { const q = U.city.where(x, z); if (q.street) this.drop(x, z); } }, 500);      // tile still loading
@@ -109,7 +114,7 @@ export class CityMap {
   paint() {
     const U = this.U, th = U.theme, C = INK[th], dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight, g = this.g, s = this.s; fitCanvas(this.c, W, H, dpr);
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, this.c.width, this.c.height); g.setTransform(1, 0, 0, 1, this.c.width / 2, this.c.height / 2);
-    U.mini.outside(g, this.x, this.z, s * dpr, Math.max(this.c.width, this.c.height) / 2 + 2, th); g.imageSmoothingQuality = 'high'; U.tiles.paintView(g, this.x, this.z, s * dpr, this.c.width / 2, this.c.height / 2, th);
+    g.imageSmoothingQuality = 'high'; U.tiles.paintView(g, this.x, this.z, s * dpr, this.c.width / 2, this.c.height / 2, th); U.mini.outside(g, this.x, this.z, s * dpr, Math.max(this.c.width, this.c.height) / 2 + 2, th);
     routeLine(g, U.route?.pts, this.x, this.z, s * dpr, 5 * dpr, th); g.setTransform(dpr, 0, 0, dpr, 0, 0); this.things = []; const taken = [];
     this.labels(g, C, W, H, taken); this.landmarks(g, C, W, H, taken);
     for (const v of U.vehicles) { const [x, y] = this.screen(v.x, v.z); if (x < -9 || y < -9 || x > W + 9 || y > H + 9) continue; const r = s > .5 ? 6.5 : s > .12 ? 4 : 2.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = v.colour || C.red; g.fill(); g.strokeStyle = C.tile; g.lineWidth = 1.5; g.stroke(); if (s > .12) this.things.push({ px: x, py: y, x: v.x, z: v.z, name: v.name, sub: v.sub, vehicle: v.id }); if (s > 1.1 && v.short) { g.font = '600 10px "TS Text",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = C.halo; g.strokeText(v.short, x, y - 13); g.fillStyle = C.ink; g.fillText(v.short, x, y - 13); } }
@@ -121,7 +126,7 @@ export class CityMap {
     const L = this.lab; if (!L) return; const m = L.meta, s = this.s, lv = Math.log2(s) + .2, [x0, z0] = this.world(-60, -30), [x1, z1] = this.world(W + 60, H + 30); let n = 0; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const font = { 0: '500 15px "TS Display",sans-serif', 1: '500 13px "TS Display",sans-serif', 2: '600 11.5px "TS Text",sans-serif', 3: '500 italic 12px "TS Display",sans-serif', 4: '500 11.5px "TS Text",sans-serif', 5: '600 11.5px "TS Text",sans-serif', 6: '500 11px "TS Text",sans-serif' }; let last = '';
     for (let tz = Math.max(0, Math.floor(z0 / TILE) - m.tz0); tz <= Math.floor(z1 / TILE) - m.tz0; tz++) for (let tx = Math.max(0, Math.floor(x0 / TILE) - m.tx0); tx <= Math.min(m.w - 1, Math.floor(x1 / TILE) - m.tx0); tx++) { const k = tz * m.w + tx; if (k + 1 >= L.start.length) continue;
-      for (let i = L.start[k]; i < L.start[k + 1]; i++) { const l = L.lv[i], kd = L.kind[i]; if (l > lv || (kd === 0 && s > .25) || (kd === 1 && s > 1.6)) continue; const x = L.x[i], z = L.z[i]; if (x < x0 || x > x1 || z < z0 || z > z1) continue; if (++n > 700) return;
+      for (let i = L.start[k]; i < L.start[k + 1]; i++) { const l = L.lv[i], kd = L.kind[i]; if (l > lv || (kd === 0 && s > .25) || (kd === 1 && s > 1.6)) continue; const x = L.x[i], z = L.z[i]; if (x < x0 || x > x1 || z < z0 || z > z1 || !inside(x, z, 100)) continue; if (++n > 700) return;
         const px = (x - this.x) * s + W / 2, py = (z - this.z) * s + H / 2, t = m.strs[L.t[i]], q = kd < 5 ? kd : kd <= 8 ? 5 : 6, f = font[q]; if (f !== last) { g.font = f; last = f; }
         g.globalAlpha = clamp((lv - l) * 5, 0, 1); g.lineWidth = 3.2; g.strokeStyle = C.halo; g.fillStyle = kd === 3 ? C.waterInk : kd === 4 ? C.park : kd === 1 ? C.soft : kd > 8 ? C.soft : C.ink;
         if (kd >= 5) { const a = L.a[i] / 250 * Math.PI, c = Math.cos(a), sn = Math.sin(a), d = Math.min(devicePixelRatio || 1, 2); g.setTransform(c * d, sn * d, -sn * d, c * d, px * d, py * d); g.strokeText(t, 0, 0); g.fillText(t, 0, 0); g.setTransform(d, 0, 0, d, 0, 0); }

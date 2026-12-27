@@ -4,15 +4,16 @@
 import * as THREE from 'three';
 import { materials, signTexture } from './materials.js';
 import { Decks } from './decks.js';
+import { RangeMesh } from '../../core/ranges.js';
 const TILE = 1024;
 export const order = 30;
 export default async function create(ctx) {
   const { scene, collision } = ctx, M = materials(ctx), decks = new Decks(), group = new THREE.Group(), worker = new Worker(new URL('./build.worker.js', import.meta.url), { type: 'module' }), jobs = new Map(); let jid = 0; group.name = 'structures'; scene.add(group);
   worker.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.err ? j[1](new Error(data.err)) : j[0](data.out); }; worker.onerror = (e) => console.error('structures worker', e.message);
   const run = (m) => new Promise((a, b) => { jobs.set(++jid, [a, b]); worker.postMessage({ ...m, id: jid }); });
-  const geo = (o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(o.no, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(o.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(o.c, 4, true)); g.setIndex(new THREE.BufferAttribute(o.i, 1)); g.computeBoundingSphere(); return g; };
-  const meshes = (out, ox, oz, cast) => { const G = new THREE.Group(); G.position.set(ox, 0, oz); for (const k of ['conc', 'road', 'ball', 'plain']) if (out[k]) { const m = new THREE.Mesh(geo(out[k]), M[k]); m.castShadow = cast && k !== 'ball'; m.receiveShadow = true; m.name = 'st-' + k; G.add(m); } G.updateMatrixWorld(true); return G; };
-  const drop = (G) => { group.remove(G); G.traverse(m => { if (m.geometry) { m.geometry.dispose(); if (m.userData.own) { m.material.map.dispose(); m.material.dispose(); } } }); };
+  const geo = (o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(o.no, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(o.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(o.c, 4, true)); g.setIndex(new THREE.BufferAttribute(o.i, 1)); if (!o.cells) g.computeBoundingSphere(); return g; };
+  const meshes = (out, ox, oz, cast) => { const G = new THREE.Group(); G.position.set(ox, 0, oz); for (const k of ['conc', 'road', 'ball', 'plain']) if (out[k]) { const c = out[k].cells, m = c ? new RangeMesh(ctx, geo(out[k]), M[k]) : new THREE.Mesh(geo(out[k]), M[k]); m.castShadow = cast && k !== 'ball'; m.receiveShadow = true; m.name = 'st-' + k; if (c) m.cells(c, ox, oz); G.add(m); } G.updateMatrixWorld(true); return G; };
+  const drop = (G) => { group.remove(G); G.traverse(m => { if (m.geometry) { m.rangeMesh ? m.dispose() : m.geometry.dispose(); if (m.userData.own) { m.material.map.dispose(); m.material.dispose(); } } }); };
   const world = (S, ox, oz) => { for (const s of S) for (const q of s.poly) { q[0] += ox; q[1] += oz; } return S; };
   const have = new Set(), refs = new Map(); let farBlocks = null, farDirty = true;
   // railway trenches: the ground mesh leaves these out, walls and ballast are ours

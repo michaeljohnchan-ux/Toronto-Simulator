@@ -3,6 +3,7 @@ import { h, ico, show, distance } from './dom.js';
 import { norm, CityData } from './mapdata.js';
 import { weatherName } from './icons.js';
 import { llToLocal, clamp } from '../../core/util.js';
+import { inside } from '../../core/edge.js';
 const ICON = { landmark: 'tower', hood: 'hood', station: 'subway', street: 'street', cross: 'cross', park: 'park', water: 'water', art: 'art', place: 'shop', stop: 'bus', view: 'camera' };
 /** painted sky for cards without a photograph: sun height, weather */
 function sky(env, v) {
@@ -18,7 +19,7 @@ export class GoTo {
     this.el = U.panel('goto', 'Go to', 'ts-over-all', this.gallery, this.out); this.el.querySelector('.ts-head').after(h('div.ts-find', ico('search'), this.input, this.clear)); this.body = this.el.querySelector('.ts-body');
     let t = 0; this.input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => this.run(), 60); });
     this.input.addEventListener('keydown', e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d && this.res.length) { e.preventDefault(); this.select(clamp(this.sel + d, 0, this.res.length - 1), true); } else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); if (this.dirty()) this.run(); const r = this.res[this.sel]; if (r) this.go(r); } });
-    this.views = U.ctx.loadJSON('data/ui/places-to-see.json').then(d => { this.data = d?.places || []; for (const v of this.data) if (v.ll) [v.x, v.z] = llToLocal(v.ll[0], v.ll[1]); this.paint(d?.groups || []); return this.data; });
+    this.views = U.ctx.loadJSON('data/ui/places-to-see.json').then(d => { this.data = d?.places || []; for (const v of this.data) if (v.ll) [v.x, v.z] = llToLocal(v.ll[0], v.ll[1]); this.data = this.data.filter(v => inside(v.x, v.z, 60)); this.paint(d?.groups || []); return this.data; });
   }
   dirty() { return this.last !== this.input.value; }
   paint(groups) {
@@ -35,7 +36,7 @@ export class GoTo {
     this.render(out, text); const P = U.ctx.services.get('places'); if (P?.search && q.length > 1) { let r = []; try { r = await P.search(text); } catch { } if (id !== this.rid) return; const more = out.slice(); for (const s of (r || []).slice(0, 40)) { const sc = CityData.score(norm(s.name || ''), q1, words); more.push({ kind: 'place', name: s.name, sub: s.cat ? String(s.cat).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : 'Shop or service', x: s.x, z: s.z, score: (sc || 20) + 4 - Math.min(10, Math.hypot(s.x - U.pose.x, s.z - U.pose.z) / 2500), hoodSub: true }); } this.render(more, text, true); }
   }
   render(list, text, keep) {
-    const seen = new Set(), U = this.U, cur = keep && this.res[this.sel]; list.sort((a, b) => b.score - a.score); const res = []; for (const r of list) { const k = norm(r.name) + '|' + Math.round(r.x / 250) + '|' + Math.round(r.z / 250); if (seen.has(k)) continue; seen.add(k); res.push(r); if (res.length >= 40) break; } this.res = res;
+    const seen = new Set(), U = this.U, cur = keep && this.res[this.sel]; list.sort((a, b) => b.score - a.score); const res = []; for (const r of list) { if (!inside(r.x, r.z, 60)) continue; const k = norm(r.name) + '|' + Math.round(r.x / 250) + '|' + Math.round(r.z / 250); if (seen.has(k)) continue; seen.add(k); res.push(r); if (res.length >= 40) break; } this.res = res;
     this.list.replaceChildren(...res.map((r, i) => { const hood = r.hoodSub || !r.sub || r.kind === 'cross' || r.kind === 'street' || r.kind === 'park' ? U.city.hoodAt(r.x, r.z) : '', sub = [r.kind === 'street' ? 'Street' : r.kind === 'cross' ? '' : r.kind === 'park' ? 'Park' : r.kind === 'water' ? 'Water' : r.sub, hood !== r.name && hood].filter(Boolean).join(', '); return h('li', { role: 'option', id: 'ts-r' + i, onclick: (e) => { if (!e.target.closest('button')) this.go(r); }, onpointermove: () => this.sel !== i && this.select(i) }, ico(ICON[r.kind] || 'pin'), h('div', h('b', { text: r.name }), sub && h('small', { text: sub })), h('span.d', { text: distance(Math.hypot(r.x - U.pose.x, r.z - U.pose.z)) }), h('button', { 'aria-label': `Show ${r.name} on the map`, title: 'Show on the map', tabindex: '-1', onclick: () => U.openPanel('map', { x: r.x, z: r.z, name: r.name, s: r.kind === 'hood' ? .5 : 1.4 }) }, ico('map', 20))); }));
     show(this.none, !res.length); this.none.textContent = `Nothing in Toronto matches “${text.trim()}”. Try a street, a corner such as “Queen and Spadina”, or a landmark.`; this.select(cur ? Math.max(0, res.indexOf(cur)) : 0);
   }

@@ -1,15 +1,20 @@
-// Routes, paths and timetables (public/data/transit/net.bin, built by pipeline/build_transit.py).
+// Routes, paths and timetables (public/data/transit/net.bin, built by pipeline/build_transit.py, cut to the map by pipeline/crop_transit.mjs).
+// Every route runs its whole timetable; where it is outside the map (core/edge.js) its vehicles are `out`: not drawn, listed or simulated.
 import { TYPES } from './types.js';
+import { edgeDist } from '../../core/edge.js';
 // dwell: long enough to see a train pull in and still walk to a door
 const DWELL = { streetcar: 15, bus: 10, subway: 28, lrt: 22, go: 50, up: 45, via: 60, freight: 0 }, VM = { streetcar: 10.5, bus: 11.5, subway: 19, lrt: 14, go: 30, up: 30, via: 32, freight: 16 }, ACC = { go: 0.5, up: 0.6, via: 0.4, freight: 0.12, subway: 0.9, lrt: 0.9 };
 /** trapezoid motion: distance covered after u of T seconds over D metres with acceleration a */
 export function move(D, T, a, u) { if (u <= 0) return 0; if (u >= T) return D; const q = a * a * T * T - 4 * a * D; if (q <= 0) { const k = u / T; return D * k * k * (3 - 2 * k); } const v = (a * T - Math.sqrt(q)) / 2, t = v / a; return u < t ? a * u * u / 2 : u > T - t ? D - a * (T - u) ** 2 / 2 : v * (u - t / 2); }
 export class Leg {
   constructor(d, D, Y, F) {
-    const n = this.n = d.n, o = d.o, x = this.x = new Float32Array(n), z = this.z = new Float32Array(n), y = this.y = new Float32Array(n), s = this.s = new Float32Array(n); this.f = F.subarray(o, o + n); let a = d.base[0], b = d.base[1];
-    for (let i = 0; i < n; i++) { a += D[(o + i) * 2]; b += D[(o + i) * 2 + 1]; x[i] = a / 100; z[i] = b / 100; y[i] = Y[o + i] / 100; s[i] = i ? s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]) : 0; }
+    const n = this.n = d.n, o = d.o, x = this.x = new Float32Array(n), z = this.z = new Float32Array(n), y = this.y = new Float32Array(n), s = this.s = new Float32Array(n); this.f = F.subarray(o, o + n); const cut = d.cut || [[0, d.base[0] + D[o * 2], d.base[1] + D[o * 2 + 1], 0]]; let a = 0, b = 0, c = 0;       // cut: pieces of track with the metres outside the map left out
+    for (let i = 0; i < n; i++) { const q = cut[c]?.[0] === i ? cut[c++] : null; if (q) { a = q[1]; b = q[2]; } else { a += D[(o + i) * 2]; b += D[(o + i) * 2 + 1]; } x[i] = a / 100; z[i] = b / 100; y[i] = Y[o + i] / 100; s[i] = q ? q[3] : i ? s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]) : 0; }
     this.len = s[n - 1]; this.closed = !!d.closed; this.d = d; this.sig = d.sig || [];
+    const R = this.runs = []; for (let i = 0; i < n; i++) if (edgeDist(x[i], z[i]) > 0) { const l = R.at(-1), p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1); if (l && s[p] <= l[1]) l[1] = s[q]; else R.push([s[p], s[q]]); }
   }
+  /** is a vehicle of length T with its front at s wholly outside the map? */
+  out(s, T) { const R = this.runs; for (let i = 0; i < R.length; i++) { if (s >= R[i][0] && s <= R[i][1] + T) return false; } return !(this.closed && R.length && R.at(-1)[1] >= this.len - 1 && s < T); }
   idx(s) { let a = 0, b = this.n - 2; const S = this.s; while (a < b) { const m = (a + b + 1) >> 1; if (S[m] <= s) a = m; else b = m - 1; } return a; }
   /** out: x,y,z,dx,dz,flag */
   at(s, o) { if (this.closed) s = ((s % this.len) + this.len) % this.len; const i = this.idx(s), L = Math.max(1e-3, this.s[i + 1] - this.s[i]), u = (s - this.s[i]) / L, X = this.x, Z = this.z, Y = this.y; o.dx = (X[i + 1] - X[i]) / L; o.dz = (Z[i + 1] - Z[i]) / L; const w = u < 0 ? 0 : u > 1 ? 1 : u; o.x = X[i] + (X[i + 1] - X[i]) * u; o.z = Z[i] + (Z[i + 1] - Z[i]) * u; o.y = Y[i] + (Y[i + 1] - Y[i]) * w; o.f = this.f[i]; return o; }
@@ -24,7 +29,7 @@ export class Route {
     // two events are one stop when the train stands on the same rails (it turned back in place)
     const same = (a, b) => { if (!a || !b || a.pass || b.pass || a.leg === b.leg) return false; this.legs[a.leg].at(a.s - T / 2, P1); this.legs[b.leg].at(b.s - T / 2, P2); return Math.hypot(P1.x - P2.x, P1.z - P2.z) < 6; };
     r.legs.forEach((l, k) => {
-      const L = this.legs[k], end = heavy ? 420 : 60, E = l.stops.map(q => ({ leg: k, name: q[1], s: Math.min(L.len, mid ? Math.max(T, q[0] + T / 2) : q[0]), px: q[2], pz: q[3], lat: q[4], ta: q[6], td: q[7] })); if (!L.closed) { if (!E.length || E[0].s > T + end) E.unshift({ leg: k, s: Math.min(T, L.len), pass: 1 }); if (E.at(-1).s < L.len - end) E.push({ leg: k, s: L.len, pass: 1 }); }
+      const L = this.legs[k], end = heavy ? 420 : 60, E = l.stops.map(q => ({ leg: k, name: q[1], s: Math.min(L.len, mid ? Math.max(T, q[0] + T / 2) : q[0]), px: q[2], pz: q[3], lat: q[4], ta: q[6], td: q[7], out: edgeDist(q[2], q[3]) < 60 })); if (!L.closed) { if (!E.length || E[0].s > T + end) E.unshift({ leg: k, s: Math.min(T, L.len), pass: 1 }); if (E.at(-1).s < L.len - end) E.push({ leg: k, s: L.len, pass: 1 }); }
       for (const e of E) {
         const wrap = !prev || prev.leg !== k, d = wrap ? 0 : e.s - prev.s; if (!wrap && d < 2) continue; e.a = prev ? wrap ? prev.d : prev.d + need(d) : 0; if (e.ta != null) { e.a = Math.max(e.a, e.ta + shift); shift = Math.max(0, e.a - e.ta); }
         e.d = e.a + (e.pass ? 5 : dw) + (e.ta != null ? Math.min(40, Math.max(0, e.td - e.ta)) : 0);

@@ -70,6 +70,9 @@ float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)
 // one drop ring per cell and period; returns slope
 vec2 rings(vec2 p,float t){ vec2 s=vec2(0.); vec2 c=floor(p); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 q=c+vec2(i,j); float h=h21(q),k=t+h*7.; float n=floor(k),f=k-n; vec2 o=q+h22(q+n*19.7)-p; float r=length(o),x=(r-f*1.05)*26.; s-=o/max(r,1e-3)*cos(x)*exp(-x*x*.13)*(1.-f)*(1.-f)*step(h21(q+n),.75); } return s; }
 void main(){
+#ifdef EDGE_GLSL
+  if(edgeIn(vW.xz)<0.) discard;
+#endif
   vec2 P=vW.xz; float dist=length(vRel); vec3 V=-vRel/dist; vec2 vh=V.xz/max(length(V.xz),1e-4);
   vec2 dPx=dFdx(vRel.xz),dPy=dFdy(vRel.xz);
   float px=max(length(dPx),length(dPy)),pn=abs(dPx.x*dPy.y-dPx.y*dPy.x)/max(px,1e-6);   // long and short side of the pixel footprint, m

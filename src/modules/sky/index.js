@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../core/util.js';
 import * as G from './glsl.js';
+import { edgeUniforms, updateMist } from '../../core/edge.js';
 import { Blit, Atmosphere, CloudDome, EnvCapture, transmittance, raw, rt, fullscreenTriangle } from './passes.js';
 import { WeatherMachine } from './states.js';
 import { dayNumber, siderealAngle, starMatrix, moonAt } from './astro.js';
@@ -43,7 +44,7 @@ export default async function create(ctx) {
   const live = { uCl: { value: V4() }, uCl2: { value: V4() }, uCl3: { value: V4() }, uMix: { value: V4() }, uWindOff: { value: V(37000, 12000, 0) } };
   let dome = new CloudDome(blit, tex, live, ctx.quality.clouds);
 
-  const pub = { uFogCol0: { value: V() }, uFogCol1: { value: V() }, uFogCol2: { value: V() }, uFogCol3: { value: V() }, uFogSun: { value: V(1, 0, 0) }, uFogBeta: { value: V() }, uFogA: { value: V4() }, uFogLayer: { value: V4() },
+  const pub = { ...edgeUniforms, uFogCol0: { value: V() }, uFogCol1: { value: V() }, uFogCol2: { value: V() }, uFogCol3: { value: V() }, uFogSun: { value: V(1, 0, 0) }, uFogBeta: { value: V() }, uFogA: { value: V4() }, uFogLayer: { value: V4() },
     uCloudShadow: { value: null }, uCloudShadowRect: { value: V4() }, uCloudShadowDir: { value: V4() } };
   const lightDir = V(0, 1, 0), sunDirV = env.sunDir;
   const U = { ...pub, uMie: { value: atm.mie }, uTrans: { value: atm.trans.texture }, uSkyView: { value: atm.view.texture }, uLightDir: { value: lightDir }, uDomeA: { value: null }, uDomeB: { value: null }, uCirrus: { value: tex.cirrus }, uMoonTex: { value: tex.moon },
@@ -129,7 +130,8 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs * (useSun ? lerp(0.62, 0.85, smoothstep(20, 2, alt)) : 1));
     const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.25 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
     const dusk = smoothstep(4, -4, alt); U.uDuskK.value = 0.17 * smoothstep(2.5, -2, alt) * smoothstep(-10, -3, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.34, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.3, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
-    // fog / haze
+    // fog / haze, mist at the edge of the map
+    updateMist(camera.position, env.elapsed);
     for (let i = 0; i < 4; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * 1.06); }
     if (c.over > 0.3 && c.key > 0.03) { const w = c.key * 5; pub.uFogCol2.value.addScaledVector(S.deck, w * c.over); }
     const kGrey = c.mie * 1.11e-3, k = 0.8; pub.uFogBeta.value.set(5.8e-6 * k + kGrey, 13.6e-6 * k + kGrey, 33.1e-6 * k + kGrey); pub.uFogA.value.set(1 / 1250, c.fog, 1 / c.fogH, 0); pub.uFogLayer.value.set(c.layer[0], c.layer[1] + Math.sin(env.elapsed * 0.05) * 12 * Math.min(1, c.layer[0] * 80), c.layer[2], 0);

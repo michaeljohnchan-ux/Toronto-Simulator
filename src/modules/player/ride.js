@@ -7,9 +7,20 @@ export class Ride {
    *  name, eye:1.68, canExit():bool, exitMessage, exit():[x,y,z], onExit()} */
   enter(t) {
     const o = this.o = t.isObject3D ? { object: t } : { ...t, object: t.object || t.object3d || t.group || t.mesh }; if (!o.object?.isObject3D) { this.o = null; return false; } const s = o.seat || o.object.userData?.seat; s ? (Array.isArray(s) ? this.p.fromArray(s) : this.p.copy(s)) : this.p.set(0, 1, 0);
-    this.yaw = (o.yaw || 0) * Math.PI / 180; this.pitch = 0; this.vx = this.vz = 0; this.src = t; o.object.updateWorldMatrix(true, false); this.last.setFromMatrixPosition(o.object.matrixWorld); this.v = 0; this.bob = 0; return true;
+    this.yaw = (o.yaw || 0) * Math.PI / 180; this.pitch = 0; this.vx = this.vz = 0; this.src = t; o.object.updateWorldMatrix(true, false); this.last.setFromMatrixPosition(o.object.matrixWorld); this.v = 0; this.bob = 0; this.path = null; this.arm = undefined; const B = this.P.body; B.ry = B.ryaw = undefined;
+    if (B.on) { const inv = this.inv ||= new THREE.Matrix4(); inv.copy(o.object.matrixWorld).invert(); const a = this.P.position.clone().applyMatrix4(inv), e = o.exit?.(), d = e ? (Array.isArray(e) ? new THREE.Vector3(...e) : new THREE.Vector3(e.x, e.y, e.z)).applyMatrix4(inv) : null; if (a.distanceTo(this.p) < 45 && Math.abs(a.y - this.p.y) < 3) this.go([a, ...(d && d.distanceTo(a) < 40 ? [d, new THREE.Vector3(Math.sign(d.x) * Math.min(Math.abs(d.x), 0.35), this.p.y, d.z)] : []), this.p.clone()]); }
+    return true;
+  }
+  /** walk along points in the vehicle's frame (boarding, getting off) */
+  go(pts, done) { let len = 0; for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]); this.path = { pts, i: 0, done, sp: clamp(len / 2.2, 1.9, 5), yaw: this.yaw }; this.p.copy(pts[0]); }
+  /** step out through the door, then call done; false when there is nothing to show */
+  leave(done) { const o = this.o; if (!this.P.body.on || this.path || !o) return false; const e = o.exit?.(); if (!e) return false; const inv = this.inv ||= new THREE.Matrix4(); o.object.updateWorldMatrix(true, false); inv.copy(o.object.matrixWorld).invert(); const d = (Array.isArray(e) ? new THREE.Vector3(...e) : new THREE.Vector3(e.x, e.y, e.z)).applyMatrix4(inv); if (d.distanceTo(this.p) > 40) return false; o.holdDoors?.(5); this.go([this.p.clone(), new THREE.Vector3(Math.sign(d.x) * Math.min(Math.abs(d.x), 0.35), this.p.y, d.z), d], done); return true; }
+  walkPath(dt) {
+    const w = this.path; let left = w.sp * dt; while (left > 0 && w.i < w.pts.length - 1) { const t = w.pts[w.i + 1], d = t.distanceTo(this.p); if (d > 0.03) { w.yaw = Math.atan2(t.x - this.p.x, -(t.z - this.p.z)); } if (d <= left) { this.p.copy(t); w.i++; left -= d; } else { this.p.lerp(t, left / d); left = 0; } }
+    if (w.i >= w.pts.length - 1) { this.path = null; w.done?.(); }
   }
   update(dt, I) {
+    if (this.path) { this.yaw += I.lookX; this.pitch = clamp(this.pitch + I.lookY, -1.5, 1.5); this.vx = this.vz = 0; this.walkPath(dt); return; }
     const o = this.o; if (!o) return; if (!o.object.parent && !o.detachedOk) { this.P.detach(); return; }
     this.yaw += I.lookX; this.pitch = clamp(this.pitch + I.lookY, -1.5, 1.5); const b = o.bounds, s = Math.sin(this.yaw), c = Math.cos(this.yaw), S = b ? (I.run ? 2.6 : 1.4) : 0, k = 1 - Math.exp(-9 * dt); this.vx += ((c * I.mx + s * I.mz) * S - this.vx) * k; this.vz += ((s * I.mx - c * I.mz) * S - this.vz) * k;
     if (b) { this.p.x = clamp(this.p.x + this.vx * dt, b[0], b[2]); this.p.z = clamp(this.p.z + this.vz * dt, b[1], b[3]); const f = o.floorAt?.(this.p.x, this.p.z); if (Number.isFinite(f)) this.p.y += (f - this.p.y) * k; } this.phase += Math.hypot(this.vx, this.vz) * dt / 0.75;
@@ -17,7 +28,11 @@ export class Ride {
   /** runs after the vehicle modules so the cabin does not swim */
   camera(cam, dt) {
     const o = this.o, P = this.P; o.object.updateWorldMatrix(true, false); const m = o.object.matrixWorld; this.w.setFromMatrixPosition(m); if (dt > 0) { const d = Math.hypot(this.w.x - this.last.x, this.w.z - this.last.z) / dt; if (d < 120) this.v += (d - this.v) * (1 - Math.exp(-5 * dt)); this.last.copy(this.w); }
-    P.position.copy(this.p).applyMatrix4(m); this.w.copy(this.p); this.w.y += (o.eye ?? 1.68) + (P.settings.headBob ? Math.abs(Math.sin(this.phase * Math.PI)) * 0.02 * clamp(Math.hypot(this.vx, this.vz)) : 0); cam.position.copy(this.w.applyMatrix4(m));
+    P.position.copy(this.p).applyMatrix4(m); this.w.copy(this.p); this.w.y += (o.eye ?? 1.68) + (P.settings.headBob ? Math.abs(Math.sin(this.phase * Math.PI)) * 0.02 * clamp(Math.hypot(this.vx, this.vz)) : 0); if (P.body.on) {      // over the shoulder, kept inside the cabin
+      const b = o.bounds, D = 2.3, cp = Math.cos(this.pitch), ox = Math.cos(this.yaw) * 0.32, oz = Math.sin(this.yaw) * 0.32; let x = this.p.x + ox - Math.sin(this.yaw) * cp * D, y = this.w.y - Math.sin(this.pitch) * D + 0.05, z = this.p.z + oz + Math.cos(this.yaw) * cp * D;
+      const inside = b && this.p.x > b[0] - 0.4 && this.p.x < b[2] + 0.4 && this.p.z > b[1] - 0.6 && this.p.z < b[3] + 0.6 ? 1 : 0; this.in = this.in === undefined ? inside : this.in + (inside - this.in) * (1 - Math.exp(-5 * dt)); if (b && this.in > 0.01) { const mx = o.open ? 0.5 : 0.62, k = this.in; x += (clamp(x, b[0] - mx, b[2] + mx) - x) * k; z += (clamp(z, b[1] - 0.3, b[3] + 0.3) - z) * k; y += (clamp(y, this.p.y + 0.5, this.p.y + (o.open ? 3 : 1.98)) - y) * k; } else y = Math.max(y, this.p.y + 0.4); this.w.set(x, y, z);
+    }
+    cam.position.copy(this.w.applyMatrix4(m));
     this.q.setFromRotationMatrix(m); this.e.set(this.pitch, -this.yaw, 0); cam.quaternion.copy(this.q).multiply(this.ql.setFromEuler(this.e)); this.e.setFromQuaternion(cam.quaternion); P.yaw = P.camYaw = -this.e.y; P.pitch = P.camPitch = this.e.x; P.nearHint = 0.06; return P.settings.fov;
   }
   exitSpot() { const o = this.o, P = this.P, e = o.exit?.(); if (e) return Array.isArray(e) ? e : [e.x, e.y, e.z]; const m = o.object.matrixWorld, y0 = P.position.y; for (const d of [2.6, -2.6, 4.5, -4.5]) { this.w.set(this.p.x + d, this.p.y, this.p.z).applyMatrix4(m); const y = P.world.floorAt(this.w.x, this.w.z, y0, 0.6); if (!(P.world.wy > y) && !P.world.blocked(this.w.x, this.w.z, 0.4, y + 0.45, y + 1.75)) return [this.w.x, y, this.w.z]; } const q = P.world.findFree(P.position.x, P.position.z, null, 0.4, 1.8, 80) || [P.position.x, P.position.z]; return [q[0], P.world.floorAt(q[0], q[1], y0 + 2, 1), q[1]]; }

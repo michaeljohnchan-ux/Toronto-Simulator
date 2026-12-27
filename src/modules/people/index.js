@@ -5,6 +5,7 @@ import { makeMaterials, textureArray, Crowd } from './render.js';
 import { colours } from './looks.js';
 import { Graph } from './graph.js';
 import { Sim } from './sim.js';
+import { Rig, split } from './avatar.js';
 export const order = 50;
 const COMBOS = [['walk', 'walk'], ['walk2', 'walk2'], ['run', 'run'], ['idle', 'idle'], ['idle2', 'idle2'], ['talk', 'talk'], ['talk2', 'talk2'], ['walk+phone', 'walk', 'phone'], ['walk+cup', 'walk', 'cup'], ['walk+umbrella', 'walk', 'umbrella'], ['walk+pocket', 'walk', 'pocket'], ['idle+phone', 'idle', 'phone'], ['idle+cup', 'idle', 'cup'], ['idle+umbrella', 'idle', 'umbrella'], ['idle+pocket', 'idle2', 'pocket']];
 const CAP = 460, LOD = [2.6, 9, 24, 62];
@@ -46,11 +47,11 @@ export default async function create(ctx) {
   await dress(look0.season, look0);
   let line = null; const lineup = () => { const [x0, z0, h] = (ctx.params.get('row') || '491,-1513,180').split(',').map(Number), a = h * Math.PI / 180, n = 12; line = looks.map((l, k) => { const p = api.make('casual'); if (!p) return null; const c = k % n, r = Math.floor(k / n), u = (c - (n - 1) / 2) * .85, w = r * 1.5; crowd.static(p.i, l.id, 1, colours(l, rnd)); p.look = l; p.k = k; p.hip = B.J(l.id, 0, 1) * p.sc; p.x = x0 + Math.cos(a) * u - Math.sin(a) * w; p.z = z0 - Math.sin(a) * u - Math.cos(a) * w; p.h = a; p.c = null; api.clip(p, l.tags.has('jog') ? 'run' : l.hold ? `idle+${l.hold}` : ['idle', 'idle2', 'walk', 'talk'][k % 4], true); p.v = 0; return p; }).filter(Boolean); };
   // ---- the player's own body (third person). object: empty group the player module moves (faces -z); the body itself lives in the crowd batch
-  const avatarLook = () => Math.max(0, looks.findIndex(l => l.tags.has('casual') && !l.tags.has('kid') && !l.hold && l.pack) >= 0 ? looks.findIndex(l => l.tags.has('casual') && !l.tags.has('kid') && !l.hold && l.pack) : 0);
-  const createAvatar = () => av ||= { object: Object.assign(new THREE.Group(), { name: 'avatar', visible: false }), a: null, update(dt, s = {}) {
-    if (!crowd || building) return; if (!this.a) { const k = avatarLook(), l = looks[k], a = api.make('casual'); if (!a) return; Object.assign(a, { look: l, k, sc: 1, hip: B.J(l.id, 0, 1), gait: 'walk', rest: 'idle' }); crowd.static(a.i, l.id, 1, colours(l, ctx.util.rng(11))); this.a = a; }
-    const a = this.a, o = this.object, c = ctx.camera.position; a.x = o.position.x; a.y = o.position.y; a.z = o.position.z; a.h = o.rotation.y + Math.PI; a.v = s.grounded === false ? 0 : s.speed || 0; a.dist = Math.hypot(a.x - c.x, a.z - c.z);
-    api.clip(a, s.speed > 2.6 ? 'run' : s.speed > .25 ? 'walk' : 'idle'); api.draw(a, dt);
+  const tilt = new THREE.Quaternion(); let rig = null;
+  const createAvatar = () => av ||= { object: Object.assign(new THREE.Group(), { name: 'avatar', visible: false }), a: null, get ready() { return !!crowd && !building; }, get rig() { return rig; }, update(dt, s = {}) {
+    if (!crowd || building) return; if (!this.a) { const k = Math.max(0, looks.findIndex(l => l.tags.has('me'))), l = looks[k], a = api.make('casual'); if (!a) return; Object.assign(a, { look: l, k, sc: 1 }); crowd.static(a.i, l.id, 1, colours(l, ctx.util.rng(11))); this.a = a; if (rig?.id !== l.id) rig = new Rig(B, bake, l.id); }
+    const a = this.a, o = this.object, c = ctx.camera.position, d = Math.hypot(o.position.x - c.x, o.position.y + 1 - c.y, o.position.z - c.z), l = d < 7 ? 0 : d < 14 ? 1 : d < 30 ? 2 : 3; if (l !== a.lod) { a.lod = l; crowd.show(a.i, a.k, l); }
+    const h = split(o.quaternion, tilt); rig.solve(dt, s).write(bake.own, tilt); const v = (bake.own + .5) / bake.H; crowd.pose(a.i, o.position.x, o.position.y, o.position.z, h, 1, v, v, 0);
   } };
   ctx.services.provide('people', { createAvatar, get count() { return sim.list.length; }, get list() { return sim.list; }, near: (x, z, r) => sim.list.filter(a => (a.x - x) ** 2 + (a.z - z) ** 2 < r * r), graph: G });
   return {

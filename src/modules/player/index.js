@@ -10,7 +10,10 @@ import { Car, CAMS } from './drive.js';
 import { Bike, createBike } from './bike.js';
 import { Ride } from './ride.js';
 import { Beams } from './beams.js';
+import { Body } from './body.js';
 import { Touch, MiniHud } from './touch.js';
+import { EdgeGuard } from './edge.js';
+import { inside } from '../../core/edge.js';
 
 export const order = 1;                 // first: everyone else sees this frame's camera
 const RAD = Math.PI / 180, DEG = 180 / Math.PI, vehicleFiles = import.meta.glob('../traffic/vehicles.js');
@@ -22,8 +25,8 @@ const CAR_TYPES = ['sedan', 'suv', 'hatch', 'pickup'], CAR_COL = [0x8c1c1c, 0x20
 class Player {
   constructor(ctx) {
     this.ctx = ctx; this.camera = ctx.camera; this.engine = ctx.engine; this.position = new THREE.Vector3(LANDING.x, 0, LANDING.z); this.yaw = this.camYaw = LANDING.yaw * RAD; this.pitch = this.camPitch = 0; this.velocity = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.time = 0;
-    this.settings = { sensitivity: 1, invertY: false, fov: 68, headBob: !calm(), bobAmount: 1, motionFx: !calm(), smoothing: 0.5, pointerLock: true, walkSpeed: 1, thirdDistance: 3.4, ...store.get('tosim.player.settings') };
-    this.world = new World(ctx); this.input = new Input(ctx, this.settings); this.walk = new Walk(this); this.fly = new Fly(this); this.ride = new Ride(this); this.cine = new Cinematic(this); this.beams = new Beams(this); this.touch = new Touch(this); this.hud = null;
+    this.settings = { sensitivity: 1, invertY: false, fov: 68, headBob: !calm(), bobAmount: 1, motionFx: !calm(), smoothing: 0.5, pointerLock: true, walkSpeed: 1, third: true, thirdDistance: 3.2, ...store.get('tosim.player.settings') };
+    this.world = new World(ctx); this.input = new Input(ctx, this.settings); this.walk = new Walk(this); this.fly = new Fly(this); this.ride = new Ride(this); this.cine = new Cinematic(this); this.beams = new Beams(this); this.body = new Body(this); this.touch = new Touch(this); this.hud = null;
     this.mode = 'walk'; this.passive = ctx.params.has('shot'); this.hold = null; this.car = null; this.cars = []; this.cam = 0; this.nearCars = []; this.pool = []; this.fovNow = this.settings.fov; this.blend = 1; this.bp = new THREE.Vector3(); this.bq = new THREE.Quaternion(); this.safe = []; this.outside = true; this.tick = 0; this.nearHint = 0.12; this.glide = null; this.avatar = null; this.target = null; this.horn = false;
     ctx.events.on('teleport', () => { if (!this.self) this.fromCamera(); });
     ctx.services.when('roads').then(T => T.addObstacles?.(add => { const p = this.position, v = this.veh; if (this.passive || this.cine.rail) return; if (v) add(p.x, p.z, v.dims.length / 2, v.vx, v.vz); else if (this.mode === 'walk' && !this.glide) add(p.x, p.z, 0.6, this.velocity.x, this.velocity.z); for (const c of this.cars) if (c !== v) add(c.x, c.z, c.isBike ? 0.8 : c.dims.length / 2.4, 0, 0); }));
@@ -36,7 +39,7 @@ class Player {
   get speedKmh() { return (this.veh ? this.veh.speed : this.mode === 'ride' ? this.ride.v : this.velocity.length()) * 3.6; }
   set(k, v) { if (!(k in this.settings)) return; this.settings[k] = v; const s = { ...this.settings }; store.set('tosim.player.settings', s); this.emit('player:settings', s); }
   emitCamera() { this.emit('player:camera', { view: this.view }); }
-  get view() { return this.mode === 'drive' ? CAMS[this.cam] : this.mode === 'walk' && this.walk.third ? 'third' : 'first'; }
+  get view() { return this.mode === 'drive' ? CAMS[this.cam] : (this.mode === 'walk' || this.mode === 'bike' || this.mode === 'ride') && this.body.on ? 'third' : 'first'; }
 
   // ---- mode changes
   enterMode(m) {
@@ -47,7 +50,7 @@ class Player {
   setMode(m, opt = {}) {
     if (m === 'bird' || m === 'heli') m = 'tour'; if (this.passive) { this.passive = false; this.opened = true; this.fromCamera(true); } const from = this.mode;
     if (this.cine.rail && m !== 'tour') this.stopCine();
-    if (m === from && !this.glide) { if (m === 'drive' || m === 'bike') return !!this.car; if (m !== 'tour') return true; }
+    if (this.body.seq) this.body.cancel(); if (m === from && !this.glide) { if (m === 'drive' || m === 'bike') return !!this.car; if (m !== 'tour') return true; }
     if (m === 'ride') { if (opt.object || opt.isObject3D) return this.attach(opt); return this.rideNearest(); }
     if (m === 'drive' || m === 'bike') return this.takeVehicle(m, opt);
     if (!['walk', 'fly', 'tour'].includes(m)) return false;
@@ -77,14 +80,16 @@ class Player {
   enterVehicle(v, pose) {
     let c = v; if (!(v instanceof Car) && !(v instanceof Bike)) { if (!v?.object || !v.dims) return false; const o = v.object, p = pose || { x: o.position.x, y: o.position.y, z: o.position.z, yaw: -o.rotation.y * DEG }; if (!o.parent) this.ctx.scene.add(o); c = new Car(this, v, { ...p, yaw: p.yaw * RAD }, { name: v.name || v.type }); }
     this.leave(); this.glide = null; c.unpark(); c.lookY = c.lookP = 0; c.camYaw = undefined; c.arm = undefined; this.car = c; if (!this.cars.includes(c)) this.cars.push(c); this.position.set(c.x, c.y, c.z); this.enterMode(c.isBike ? 'bike' : 'drive'); this.applyView(); this.trimCars();
-    if (!this['hint' + this.mode]) { this['hint' + this.mode] = true; if (!this.touch.on) this.toast(c.isBike ? 'W pedal, S brake, A and D steer, Shift sprint, E get off' : 'W and S drive, A and D steer, Space handbrake, V camera, B horn, L lights, E get out', 5200); } return true;
+    if (!this['hint' + this.mode]) { this['hint' + this.mode] = true; if (!this.touch.on) this.toast(c.isBike ? 'W pedal, S brake, A and D steer, Shift sprint, V camera, E get off' : 'W and S drive, A and D steer, Space handbrake, V camera, B horn, L lights, E get out', 5200); } return true;
   }
+  /** get in step by step when the body is on show, else at once */
+  board(c) { if (!this.cars.includes(c)) this.cars.push(c); if (this.body.board(c)) return true; return this.enterVehicle(c); }
   trimCars() { while (this.cars.length > 4) { const i = this.cars.findIndex(c => c !== this.car); this.beams.set(this.cars[i], 0); this.cars[i].dispose(); this.cars.splice(i, 1); } }
   applyView() { if (this.car && !this.car.isBike) this.car.veh.setInterior?.(CAMS[this.cam] === 'cockpit'); }
   takeVehicle(kind, opt = {}) {
     const bike = kind === 'bike', p = this.position; let best = null, bd = opt.spawn ? -1 : 14; for (const c of this.cars) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (c !== this.car && !!c.isBike === bike && d < bd && Math.abs(c.y - p.y) < 4) { best = c; bd = d; } } if (best) return this.enterVehicle(best);
     if (!bike && !opt.spawn && this.takeTraffic(8)) return true; const s = this.spawnPose(bike, opt); if (!s) { this.toast(bike ? 'No room for a bike here' : 'No road nearby'); return false; }
-    if (bike) { const m = createBike(this.ctx); this.ctx.scene.add(m.object); return this.enterVehicle(new Bike(this, m, s, { name: 'Bike Share' })); }
+    if (bike) { const m = createBike(this.ctx), b = new Bike(this, m, s, { name: 'Bike Share' }); this.ctx.scene.add(m.object); return this.gently ? this.board(b) : this.enterVehicle(b); }
     if (this.making) return true; this.making = true; const i = Math.floor(Math.random() * 20); this.makeCar(opt.type || CAR_TYPES[i % 4], opt.color ?? CAR_COL[i % 5], s, opt.name).then(c => { this.making = false; if (c) this.enterVehicle(c); }, e => { this.making = false; console.error('vehicle', e); }); return true;
   }
   /** nearest carriageway from the `roads` service, else open ground around the player */
@@ -102,13 +107,13 @@ class Player {
   /** nearest traffic car the traffic module lets us take: roads.takeVehicle(v) -> {type,color,x,y,z,yaw} | createVehicle() result */
   takeTraffic(r) {
     const b = this.nearTraffic(r), T = this.ctx.services.get('roads'); if (!b) return false; const t = b.parked ? T.takeParked(b.v) : T.takeVehicle(b.v); if (!t) return false; if (this.making) return true; this.making = true; this.near = null;
-    this.makeCar(t.type, t.color, { x: t.x, y: t.y, z: t.z, yaw: t.yaw }, t.name).then(c => { this.making = false; if (c) { this.enterVehicle(c); if (t.speed) { c.vx = Math.sin(c.yaw) * t.speed * 0.5; c.vz = -Math.cos(c.yaw) * t.speed * 0.5; } } }, e => { this.making = false; console.error('vehicle', e); }); return true;
+    this.makeCar(t.type, t.color, { x: t.x, y: t.y, z: t.z, yaw: t.yaw }, t.name).then(c => { this.making = false; const g = this.gently; this.gently = false; if (c) { if (g) { this.board(c); return; } this.enterVehicle(c); if (t.speed) { c.vx = Math.sin(c.yaw) * t.speed * 0.5; c.vz = -Math.cos(c.yaw) * t.speed * 0.5; } } }, e => { this.making = false; console.error('vehicle', e); }); return true;
   }
   setHorn(v) { if (v === this.horn) return; this.horn = v; this.emit('horn', { on: v, bike: !!this.car?.isBike, x: this.position.x, y: this.position.y + 1, z: this.position.z }); }
 
   // ---- passengers
   attach(o) { if (this.cine.rail) this.stopCine(); if (this.passive) this.passive = false; const was = this.mode; if (was === 'ride') this.ride.o = null; else this.leave(); this.glide = null; this.hold = null; if (!this.ride.enter(o)) return false; this.enterMode('ride'); this.toast(this.touch.on ? 'EXIT to get off' : `${this.ride.o.name ? 'Aboard ' + this.ride.o.name + '. ' : ''}E to get off`, 4000); return true; }
-  detach(force = true) { if (this.mode !== 'ride') return false; const o = this.ride.o; if (!force && o) { let ok = true; try { ok = o.canExit ? o.canExit() : this.ride.v < 2.5; } catch { } if (!ok) { this.toast(o.exitMessage || 'Wait for the next stop'); return false; } } return this.setMode('walk'); }
+  detach(force = true) { if (this.mode !== 'ride') return false; const o = this.ride.o; if (!force && o) { let ok = true; try { ok = o.canExit ? o.canExit() : this.ride.v < 2.5; } catch { } if (!ok) { this.toast(o.exitMessage || 'Wait for the next stop'); return false; } if (this.ride.path || this.ride.leave(() => this.setMode('walk'))) return true; } return this.setMode('walk'); }
   rideNearest() { const T = this.ctx.services.get('transit'); let ok = false; try { ok = T?.boardNearest?.(this.position.x, this.position.z); } catch (e) { console.error(e); } if (!ok && this.mode !== 'ride') this.toast('Walk to a streetcar stop, station or ferry dock and press E to board'); return !!ok; }
 
   // ---- placement
@@ -138,7 +143,7 @@ class Player {
   begin() {
     const q = this.ctx.params; if (this.passive) return; const last = store.get('tosim.player.last');
     if (q.get('cam')) { const c = this.camera; this.position.copy(c.position); this.yaw = this.camYaw = -c.rotation.y; this.pitch = this.camPitch = c.rotation.x; const g = this.world.ground(c.position.x, c.position.z), h = c.position.y - g, ty = q.get('cam').split(',')[1].trim(); this.mode = 'fly'; if (h < 3 && h > -1 && (ty.startsWith('+') || h < 2.2)) { this.mode = 'walk'; this.teleport(c.position.x, c.position.z, this.yaw * DEG); this.pitch = this.camPitch = c.rotation.x; } else this.hold = { t: 0, y: this.position.y, agl: 0 }; this.opened = true; }
-    else { const ok = q.has('resume') && last && Number.isFinite(last.x + last.z + last.yaw) && Math.abs(last.x) < 22000 && Math.abs(last.z) < 25000 && Date.now() - last.t < 14 * 864e5, e = ok ? last : LANDING; this.home = { x: e.x, z: e.z, yaw: e.yaw, pitch: ok ? clamp(e.pitch || 0, -40, 40) : e.pitch, y: ok ? e.y : null, mode: ok ? e.mode : 'walk', back: !!ok };
+    else { const ok = q.has('resume') && last && Number.isFinite(last.x + last.z + last.yaw) && inside(last.x, last.z, 60) && Date.now() - last.t < 14 * 864e5, e = ok ? last : LANDING; this.home = { x: e.x, z: e.z, yaw: e.yaw, pitch: ok ? clamp(e.pitch || 0, -40, 40) : e.pitch, y: ok ? e.y : null, mode: ok ? e.mode : 'walk', back: !!ok };
       if (calm() || q.has('nointro') || q.has('only') && !q.has('intro')) this.arrive(); else { this.position.set(e.x, 0, e.z); this.world.prefetch(e.x, e.z); this.playIntro(!!ok); } }
   }
   endPose() { const h = this.home, w = this.world; w.ready(h.x, h.z); const g = h.back && h.y != null ? Math.max(h.y, w.ground(h.x, h.z)) : w.floorAt(h.x, h.z, w.ground(h.x, h.z), 0.6); return { x: h.x, y: g + (h.mode === 'fly' ? 0 : 1.68), z: h.z, yaw: h.yaw, pitch: h.pitch || 0 }; }
@@ -156,11 +161,11 @@ class Player {
   // ---- interaction
   interact(dt) {
     const p = this.position, I = this.input; let label = null, act = null;
-    if (this.mode === 'walk' && !this.glide && !this.hold) {
+    if (this.mode === 'walk' && !this.glide && !this.hold && !this.body.seq) {
       this.probe ||= { x: 0, y: 0, z: 0 }; const pr = this.probe; pr.x = p.x + Math.sin(this.yaw) * 0.6; pr.y = p.y + 1; pr.z = p.z - Math.cos(this.yaw) * 0.6; const it = this.ctx.interact.nearest(pr); let c = null, cd = 2.6; for (const q of this.cars) { const d = Math.hypot(q.x - p.x, q.z - p.z) - (q.isBike ? 0.3 : 1.2); if (d < cd && Math.abs(q.y - p.y) < 2) { c = q; cd = d; } }
-      if (it) { label = typeof it.label === 'function' ? it.label() : it.label; act = () => it.onUse?.(this.ctx, it); } else if (c) { label = c.isBike ? 'Ride bike' : 'Drive'; act = () => this.enterVehicle(c); } else { const d = this.dockNear(p); if (d) { label = 'Unlock a bike: ' + d; act = () => this.setMode('bike', { spawn: true }); } else if ((this.tick & 7) === 0 || this.near) { this.near = this.nearTraffic(1.6); if (this.near) { label = this.near.speed > 1 ? 'Take this car' : 'Drive this car'; act = () => this.takeTraffic(2.5); } } }
+      if (it) { label = typeof it.label === 'function' ? it.label() : it.label; act = () => it.onUse?.(this.ctx, it); } else if (c) { label = c.isBike ? 'Ride bike' : 'Drive'; act = () => this.board(c); } else { const d = this.dockNear(p); if (d) { label = 'Unlock a bike: ' + d; act = () => { this.gently = true; this.setMode('bike', { spawn: true }); this.gently = false; }; } else if ((this.tick & 7) === 0 || this.near) { this.near = this.nearTraffic(1.6); if (this.near) { label = this.near.speed > 1 ? 'Take this car' : 'Drive this car'; act = () => { this.gently = true; if (!this.takeTraffic(2.5)) this.gently = false; }; } } }
     }
-    if (I.hit('use')) { if (this.mode === 'drive' || this.mode === 'bike') { if (this.car.speed < 4.5) { this.car.isBike && this.returnBike(); this.setMode('walk'); } else this.toast('Slow down to get out', 1500); } else if (this.mode === 'ride') this.detach(false); else act?.(); label = null; }
+    if (I.hit('use')) { if (this.mode === 'drive' || this.mode === 'bike') { const c = this.car; if (c.speed < 4.5) { c.isBike && this.returnBike(); this.setMode('walk'); const p = this.position; if (this.mode === 'walk') this.body.alight(c, [p.x, p.y, p.z]); } else this.toast('Slow down to get out', 1500); } else if (this.mode === 'ride') this.detach(false); else act?.(); label = null; }
     this.showPrompt(label, act); this.touch.use(label);
   }
   nearTraffic(r) {
@@ -181,20 +186,20 @@ class Player {
     if (this.cine.rail) { this.cinema(dt); I.end(); return; }
     if (!this.opened) { I.end(); return; }
     if (this.mode === 'walk' || this.mode === 'fly') { this.yaw += I.lookX; this.pitch = clamp(this.pitch + I.lookY, -1.52, 1.52); if (Math.abs(this.yaw) > 60) { const k = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI; this.yaw -= k; this.camYaw -= k; } const s = this.settings.smoothing, k = s > 0 ? 1 - Math.exp(-dt / (0.035 * s)) : 1; this.camYaw += (this.yaw - this.camYaw) * k; this.camPitch += (this.pitch - this.camPitch) * k; }
-    if (I.hit('fly')) this.setMode(this.mode === 'fly' ? 'walk' : 'fly'); if (I.hit('camera') && this.mode === 'drive') { this.cam = (this.cam + 1) % CAMS.length; this.applyView(); this.startBlend(0.35); this.emitCamera(); } if (I.hit('reset') && this.car) this.recover();
-    this.interact(dt); if (this.gone && this.car !== this.gone) { this.cars.splice(this.cars.indexOf(this.gone), 1); this.gone.dispose(); this.gone = null; }
+    if (I.hit('camera') && this.mode !== 'drive' && this.mode !== 'fly') { this.set('third', !this.settings.third); if (this.settings.third) this.makeAvatar(); this.startBlend(0.35); this.emitCamera(); } if (I.hit('fly')) this.setMode(this.mode === 'fly' ? 'walk' : 'fly'); if (I.hit('camera') && this.mode === 'drive') { this.cam = (this.cam + 1) % CAMS.length; this.applyView(); this.startBlend(0.35); this.emitCamera(); } if (I.hit('reset') && this.car) this.recover();
+    this.interact(dt); if (this.gone && this.car !== this.gone && !this.body.seq) { this.cars.splice(this.cars.indexOf(this.gone), 1); this.gone.dispose(); this.gone = null; }
     const p = this.position; if ((this.tick & 31) === 0) { this.world.prefetch(p.x, p.z); this.status(); } if (this.tick % 240 === 0) this.save(); this.prev.copy(p);
     if (this.hold) { if (this.updateHold(dt)) { this.place(); I.end(); return; } this.prev.copy(p); }
     const c = this.veh; if (c) {
       this.scanTraffic(c.x, c.z, 14); c.update(dt, I); if (this.car !== c) { I.end(); return; } p.set(c.x, c.y, c.z); this.yaw = this.camYaw = c.yaw; this.setHorn(I.horn); if (!c.isBike) this.emit('engine', { on: true, rpm: c.rpm, throttle: c.thr, speed: c.speed, gear: c.rev ? -1 : c.gear + 1, skid: c.skid, surface: c.surface, type: c.name }); this.sunk = c.sink > 1 ? (this.sunk || 0) + dt : 0; if (this.sunk > 2.2) { this.sunk = 0; this.recover(true); }
       if ((this.tick & 15) === 0 && !c.sink && !c.air) { this.safe.push(c.x, c.y, c.z, c.yaw); if (this.safe.length > 160) this.safe.splice(0, 4); } }
-    else if (this.glide) this.updateGlide(dt); else if (this.mode === 'walk') { this.walk.update(dt, I); this.scanTraffic(p.x, p.z, 7); if (this.nearCars.length) this.shove(p); if (this.fresh > 0) { this.fresh -= dt; if (this.fresh > 0 && (this.tick & 7) === 0 && this.world.push(p.x, p.z, 0.3, p.y + 0.5, p.y + this.walk.height) && this.world.deep) this.unstick(); } } else if (this.mode === 'fly') this.fly.update(dt, I); else if (this.mode === 'ride') this.ride.update(dt, I);
+    else if (this.glide) this.updateGlide(dt); else if (this.body.seq) { /* body.update moves the player */ } else if (this.mode === 'walk') { this.walk.update(dt, I); this.scanTraffic(p.x, p.z, 7); if (this.nearCars.length) this.shove(p); if (this.fresh > 0) { this.fresh -= dt; if (this.fresh > 0 && (this.tick & 7) === 0 && this.world.push(p.x, p.z, 0.3, p.y + 0.5, p.y + this.walk.height) && this.world.deep) this.unstick(); } } else if (this.mode === 'fly') this.fly.update(dt, I); else if (this.mode === 'ride') this.ride.update(dt, I);
     this.net(); if (dt > 0 && this.mode !== 'ride') { const k = 1 / dt; this.velocity.set((p.x - this.prev.x) * k, (p.y - this.prev.y) * k, (p.z - this.prev.z) * k); if (this.velocity.lengthSq() > 4e6) this.velocity.set(0, 0, 0); }
-    if (this.avatar) { const v = this.mode === 'walk' && this.walk.arm > 0.25 && !this.glide, a = this.avatar; a.object.visible = v; if (v) { const w = this.walk; if (w.speed > 0.3) { const h = Math.atan2(w.vx, -w.vz); this.avYaw = (this.avYaw ?? h) + wrap(h - (this.avYaw ?? h)) * (1 - Math.exp(-10 * dt)); } a.object.position.set(p.x, p.y, p.z); a.object.rotation.y = -(this.avYaw ?? this.yaw); a.update?.(dt, { speed: w.speed, grounded: w.grounded, crouch: w.crouch, swim: w.swim, vy: w.vy }); } }
+    if (this.mode !== 'ride') this.body.update(dt, I); if (this.body.seq) this.velocity.set(0, 0, 0);
     this.beams.update(); if (this.mode !== 'ride') this.frameCamera(dt); I.end();
   }
   /** second pass, after transit moved (module 'player-late') */
-  late(dt) { if (this.passive || this.cine.rail || this.mode !== 'ride' || !this.ride.o) return; this.frameCamera(dt); }
+  late(dt) { if (this.passive || this.cine.rail || this.mode !== 'ride' || !this.ride.o) return; this.frameCamera(dt); this.body.update(dt, this.input); }
   place() { const h = this.fovNow; this.frameCamera(0); this.fovNow = h; }
   frameCamera(dt) {
     const cam = this.camera, I = this.input, m = this.mode; this.nearHint = 0.12; let fov; const c = this.veh;
@@ -228,6 +233,7 @@ export default async function create(ctx) {
     settings: P.settings, setSetting: (k, v) => P.set(k, v), setMode: (m, o) => P.setMode(m, o), teleport: (x, z, yaw, y) => P.teleport(x, z, yaw, y), attach: (o) => P.attach(o), detach: () => P.detach(true), enterVehicle: (v, p) => P.enterVehicle(v, p), exitVehicle: () => P.setMode('walk'), playIntro: () => { P.home = { ...LANDING, mode: 'walk' }; P.playIntro(false); }, skipIntro: () => P.skipIntro(), setInputEnabled: (v) => { P.disabled = !v; P.input.setEnabled(v && !P.blocked); }, look: (yaw, pitch) => { P.yaw = yaw * RAD; if (pitch != null) P.pitch = pitch * RAD; }, press: (a) => P.input.tap(a), docks: () => P.world.wd, _: P,
   };
   ctx.services.provide('player', api); await P.world.init(); P.begin();
-  return { order, update: (dt) => P.update(dt), get busy() { return !!P.hold && !P.passive; } };
+  P.edge = new EdgeGuard(P);              // turns you back in the mist at the edge of the map
+  return { order, update: (dt) => { P.update(dt); P.edge.update(dt); }, get busy() { return !!P.hold && !P.passive; } };
 }
 export { typing };

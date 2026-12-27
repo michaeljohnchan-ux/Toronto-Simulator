@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TILE, inRange, RANGE } from '../../core/util.js';
 import { patch, LAYERS } from './shader.js';
 import { createFar } from './far.js';
+import { RangeMesh } from '../../core/ranges.js';
 export const order = 10;
 const NAMES = ['water', 'road', 'road', 'lane', 'service', 'driveway', 'parking', 'parking', 'sidewalk', 'paving', 'curb', 'median', 'plaza', 'grass', 'grass', 'pitch', 'court', 'sand', 'dirt', 'gravel', 'ballast', 'woods', 'path', 'gravel', 'road', 'crosswalk', 'bike', 'sidewalk', 'garden', 'platform', 'wood', 'rail', 'ballast', 'rubber', 'rock', 'runway', 'track', 'rubber', 'sidewalk', 'curb'];
 const SLOTS = 32, ROWS = 12;       // reference-parameter atlas: 32 tiles x 3072 references
@@ -27,12 +28,11 @@ export default async function create(ctx) {
     const k = tx + '_' + tz; if (!have.has(k)) return null; const [pack, T] = await Promise.all([ctx.loadPack(`data/ground/${lod ? 'l1/' : ''}${k}.bin`, signal), ctx.terrain.load(tx, tz)]); if (!pack || !T) return null;
     const slot = lod ? -1 : free.pop() ?? -1, id = ++jid, h = T.h.slice(); const r = await new Promise((res, rej) => { jobs.set(id, { res, rej }); pend.push({ msg: { id, pack, tx, tz, lod, terrain: { n: T.n, step: T.step, h }, refBase: Math.max(0, slot) * ROWS * 256, excl: excl(tx, tz) }, tr: [pack.lc.buffer, h.buffer] }); pump(); }); await texReady;
     if (r.prm && slot >= 0) { const n = Math.min(ROWS, Math.ceil(r.prm.length / 4096)), d = new Float32Array(4096 * n); d.set(r.prm.subarray(0, d.length)); const t = new THREE.DataTexture(d, 1024, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; renderer.copyTextureToTexture(t, prm, null, new THREE.Vector2(0, slot * ROWS)); t.dispose(); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 4, true)); g.setAttribute('aST', new THREE.BufferAttribute(r.sta, 2)); g.setAttribute('aMat', new THREE.BufferAttribute(r.mat, 1)); g.setIndex(new THREE.BufferAttribute(r.idx, 1));
-    g.boundingBox = new THREE.Box3(new THREE.Vector3(0, r.y0, 0), new THREE.Vector3(TILE, r.y1, TILE)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const m = new THREE.Mesh(g, mat); m.name = `ground ${k} l${lod}`; m.position.set(tx * TILE, 0, tz * TILE); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = false; group.add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nrm, 4, true)); g.setAttribute('aST', new THREE.BufferAttribute(r.sta, 2)); g.setAttribute('aMat', new THREE.BufferAttribute(r.mat, 1)); g.setIndex(new THREE.BufferAttribute(r.draw, 1)); /* r.idx stays sorted by 8 m cell for the queries */
+        const m = new RangeMesh(ctx, g, mat).cells(r.cells, tx * TILE, tz * TILE, { shadow: false }); m.name = `ground ${k} l${lod}`; m.position.set(tx * TILE, 0, tz * TILE); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = false; group.add(m);
     const e = { k, m, slot, lod, q: lod ? null : r }; live.set(k + ':' + lod, e); far.hide(k, 1); return e;
   };
-  ctx.tiles.layer({ name: 'ground', priority: -400, lods: [{ radius: 520, load }, { radius: 2300, load }], unload: (e) => { group.remove(e.m); e.m.geometry.dispose(); if (e.slot >= 0) free.push(e.slot); live.delete(e.k + ':' + e.lod); far.hide(e.k, -1); } });
+  ctx.tiles.layer({ name: 'ground', priority: -400, lods: [{ radius: 520, load }, { radius: 2300, load }], unload: (e) => { group.remove(e.m); e.m.dispose(); if (e.slot >= 0) free.push(e.slot); live.delete(e.k + ':' + e.lod); far.hide(e.k, -1); } });
   // --- queries
   const out = { y: 0, c: -1 }; const query = (x, z) => {
     const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), e = live.get(tx + '_' + tz + ':0'); out.c = -1; if (!e) return false; const { pos, idx, cs, mat: M } = e.q, a = x - tx * TILE, b = z - tz * TILE, c = Math.min(127, a >> 3) + 128 * Math.min(127, b >> 3); let y = -1e9;

@@ -2,6 +2,7 @@
    Every label's loops are cut by the terrain grid with an exact half-plane splitter, triangulated per cell, lifted onto the terrain; curb faces, sea walls, tile skirts and rails are added.
    The index buffer is sorted by 8 m cell so the main thread can answer surfaceY / classAt from it. */
 import earcut from 'earcut';
+import { chunk } from '../../core/chunk.js';
 const BED = 0, ROAD = 1, JUNCTION = 2, LANE = 3, SERVICE = 4, DRIVEWAY = 5, LOT = 6, STALL = 7, SIDEWALK = 8, CURB = 10, MEDIAN = 11, PLAZA = 12, TRACK = 24, CROSSWALK = 25, BIKE = 26, APRON = 27, PLATFORM = 29, RAIL = 31, TIES = 32, TRACKROW = 36, FACE = 39;
 const LOW = new Uint8Array(64), HIGH = new Uint8Array(64), DRV = new Uint8Array(64), HARD = new Uint8Array(64);
 for (const c of [ROAD, JUNCTION, TRACK, CROSSWALK]) LOW[c] = 1; for (const c of [SIDEWALK, CURB, MEDIAN, PLATFORM, TRACKROW]) HIGH[c] = 1; for (const c of [APRON, SERVICE, LANE, DRIVEWAY, LOT, STALL]) DRV[c] = 1;
@@ -177,5 +178,5 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   }
   let y0 = 1e9, y1 = -1e9; for (let i = 1; i < nv * 3; i += 3) { if (pos[i] < y0) y0 = pos[i]; if (pos[i] > y1) y1 = pos[i]; }
   let prm = null; if (RN) { prm = new Float32Array(RN * 16); for (let r = 0; r < RN; r++) for (let k = 0; k < 16; k++) prm[r * 16 + k] = p.rp[k * RN + r] / 32; }
-  const r = { id, pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 4), sta: sta.slice(0, nv * 2), mat: mat.slice(0, nv), idx, cs, prm, y0, y1, nt }; r.transfer = [r.pos.buffer, r.nrm.buffer, r.sta.buffer, r.mat.buffer, r.idx.buffer, r.cs.buffer]; if (prm) r.transfer.push(prm.buffer); return r;
+  const r = { id, pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 4), sta: sta.slice(0, nv * 2), mat: mat.slice(0, nv), idx, cs, prm, y0, y1, nt }; { const c = chunk(r.pos, idx, 128, 8); r.draw = c.idx; r.cells = c.cells; } r.transfer = [r.draw.buffer, r.pos.buffer, r.nrm.buffer, r.sta.buffer, r.mat.buffer, r.idx.buffer, r.cs.buffer]; if (prm) r.transfer.push(prm.buffer); return r;
 }

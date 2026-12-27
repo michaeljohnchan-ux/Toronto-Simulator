@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { makeMaterials } from './materials.js';
 import { LENS, PEDLENS } from './models_poles.js';
 import { phaseAt } from './signals.js';
+import { Pages } from '../../core/ranges.js';
 /** Street furniture. public/data/furniture/<tile>.bin (placement, pipeline/build_furniture.py) -> worker.js merges models into cells:
- *  quadtree 512 m (tall things, far LOD) -> 128 m (mid) -> 64 m (near); one solid material for everything + glass, netting, wires, signal lenses. */
+ *  128 m cells (far, mid) -> 32 m (near); one solid material for everything + glass, netting, wires, signal lenses. */
 export const order = 45;
 const TILE = 1024, TAU = Math.PI * 2;
 export default async function create(ctx) {
@@ -15,11 +16,12 @@ export default async function create(ctx) {
   const live = new Map(); let sigDirty = false, haloDirty = false;
 
   // ---- geometry upload
-  const geom = (g, wire, size) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.p, 3)); if (wire) { b.setAttribute('aT', new THREE.BufferAttribute(g.t, 4, true)); b.setAttribute('aW', new THREE.BufferAttribute(g.a, 4, true)); b.setAttribute('normal', new THREE.BufferAttribute(g.t, 4, true)); } else { b.setAttribute('normal', new THREE.BufferAttribute(g.n, 4, true)); b.setAttribute('aC', new THREE.BufferAttribute(g.c, 4, true)); b.setAttribute('aP', new THREE.BufferAttribute(g.a, 4, true)); b.setAttribute('aU', new THREE.BufferAttribute(g.u, 2)); }
-    b.setIndex(new THREE.BufferAttribute(g.i, 1)); const h = size / 2, y = (g.y0 + g.y1) / 2; b.boundingSphere = new THREE.Sphere(new THREE.Vector3(h, y, h), Math.hypot(h, h, (g.y1 - g.y0) / 2) + 14); b.boundingBox = new THREE.Box3(new THREE.Vector3(-14, g.y0, -14), new THREE.Vector3(size + 14, g.y1, size + 14)); return b; };
-  const meshes = (r, x, z, size, cast) => { const o = new THREE.Group(); o.position.set(x, 0, z); if (r) for (const k in r) { const m = new THREE.Mesh(geom(r[k], false, size), M[k]); m.castShadow = cast && k === 'solid'; m.receiveShadow = true; if (k !== 'solid') m.renderOrder = 4; m.matrixAutoUpdate = false; o.add(m); } o.visible = false; group.add(o); o.updateMatrixWorld(true); return o; };
-  const wmesh = (r, x, z, size) => { if (!r) return null; const m = new THREE.Mesh(geom(r, true, size), M.wire); m.position.set(x, 0, z); m.receiveShadow = false; m.renderOrder = 5; m.visible = false; group.add(m); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; return m; };
-  const kill = (o) => { if (!o) return; group.remove(o); o.traverse(m => m.geometry?.dispose()); };
+  // all cells share a few big buffers per material (core/ranges.js): one draw call each, every cell culled on its own
+  const pool = { solid: new Pages(ctx, group, M.solid, { name: 'furn-solid', verts: 240000, indices: 420000, cast: true }), glass: new Pages(ctx, group, M.glass, { name: 'furn-glass', verts: 12000, indices: 20000, renderOrder: 4 }), mesh: new Pages(ctx, group, M.mesh, { name: 'furn-net', verts: 12000, indices: 20000, renderOrder: 4 }), wire: new Pages(ctx, group, M.wire, { name: 'furn-wire', verts: 30000, indices: 90000, receive: false, renderOrder: 5 }) };
+  const piece = (k, g, x, z) => pool[k].add(k === 'wire' ? { position: [g.p, 3], normal: [g.t, 4, true], aT: [g.t, 4, true], aW: [g.a, 4, true] } : { position: [g.p, 3], normal: [g.n, 4, true], aC: [g.c, 4, true], aP: [g.a, 4, true], aU: [g.u, 2] }, g.i, { x, y: 0, z }, new THREE.Box3(new THREE.Vector3(x + g.x0, g.y0, z + g.z0), new THREE.Vector3(x + g.x1, g.y1, z + g.z1)), { main: false, shadow: false });
+  /** a built cell: show(on) for the camera; shade 0 none, 1 all cascades, 2 only the far ones (its detailed children do the near ones) */
+  const cell = (r, x, z, q) => { const L = []; if (r) for (const k in r) { const e = piece(k, r[k], x, z); e.solid = k === 'solid'; L.push(e); } return { L, set(on, shade) { for (const e of L) { e.main = on; e.shadow = e.solid && shade > 0; e.after = shade === 2 ? 30 : 0; e.reach = q < 2 ? 80 : 1e9; } }, free() { for (const e of L) pool[e.P.m.name === 'furn-solid' ? 'solid' : e.P.m.name === 'furn-glass' ? 'glass' : e.P.m.name === 'furn-net' ? 'mesh' : 'wire'].remove(e); L.length = 0; } }; };
+  const kill = (o) => { o?.free(); };
 
   // ---- tiles
   const BIG = new Set(['tower', 'crane', 'mast', 'lamp_highmast'].map(n => T[n]));
@@ -42,14 +44,14 @@ export default async function create(ctx) {
       // fences and walls -> 2.4 m panels at their own height
       const pn = []; let o = 0; for (let i = 0; i < p.lk.length; i++) { const m = p.ln[i]; for (let j = 0; j < m - 1; j++) { const a = (o + j) * 2, x0 = p.lp[a] / 16, z0 = p.lp[a + 1] / 16, x1 = p.lp[a + 2] / 16, z1 = p.lp[a + 3] / 16, l = Math.hypot(x1 - x0, z1 - z0); if (l < 0.25) continue; const c = Math.max(1, Math.round(l / 2.4)), yaw = Math.atan2(-(z1 - z0), x1 - x0); for (let u = 0; u < c; u++) { const f = (u + 0.5) / c, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f; if (hasEx && ctx.exclusions.has('furniture', x + ox, z + oz)) continue; pn.push(x, H(x + ox, z + oz), z, yaw, l / c, p.lk[i], Math.max(4, p.lh[i]) / 10); } } o += m; } d.pn = new Float32Array(pn); for (let i = 6; i < pn.length; i += 7) d.pn[i] = Math.round(pn[i] * 5) / 5;
       lamps(h, p, n, ax, ay, az, ar); solids(h, p, n, ax, ay, az, ar);
-      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) h.nodes.push(N0(h, 2, i * 512, j * 512, 512)); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) h.wires.push({ x0: i * 256, z0: j * 256, size: 256, m: null, st: 0 });
-    } else { let any = 0; for (let i = 0; i < n; i++) any |= BIG.has(p.t[i]); if (!any) return { k: null, nodes: [] }; h.nodes.push(N0(h, 2, 0, 0, TILE)); }
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) h.nodes.push({ h, x0: i * 128, z0: j * 128, size: 128, far: N0(h, 2, i * 128, j * 128, 128), mid: null, sub: null }); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) h.wires.push({ x0: i * 256, z0: j * 256, size: 256, m: null, st: 0 });
+    } else { let any = 0; for (let i = 0; i < n; i++) any |= BIG.has(p.t[i]); if (!any) return { k: null, nodes: [] }; h.nodes.push({ h, x0: 0, z0: 0, size: TILE, far: N0(h, 2, 0, 0, TILE), mid: null, sub: null }); }
     if (last) h.wires.push({ x0: 0, z0: 0, size: TILE, big: true, m: null, st: 0 });
     W.postMessage({ cmd: 'tile', k, d }, [d.t.buffer, d.v.buffer, d.s.buffer, d.r.buffer, d.x.buffer, d.y.buffer, d.z.buffer]); live.set(k, h); return h;
   }
-  const N0 = (h, q, x0, z0, size) => ({ h, q, x0, z0, size, st: 0, o: null, ch: null });
-  const freeNode = (n) => { n.dead = true; kill(n.o); n.o = null; n.ch?.forEach(freeNode); n.ch = null; };
-  function unload(h) { if (!h.k) return; live.delete(h.k); h.nodes.forEach(freeNode); h.wires.forEach(w => { w.dead = true; kill(w.m); }); W.postMessage({ cmd: 'drop', k: h.k }); ctx.services.get('lighting')?.removeKey?.(h.lk); ctx.collision.removeKey(h.lk); sigDirty = haloDirty = true; }
+  const N0 = (h, q, x0, z0, size) => ({ h, q, x0, z0, size, st: 0, o: null });
+  const freeNode = (n) => { if (!n) return; n.dead = true; kill(n.o); n.o = null; }, freeSub = (c) => { c.sub?.forEach(s => { freeNode(s.near); freeNode(s.mid); }); c.sub = null; }, freeCell = (c) => { freeNode(c.far); freeNode(c.mid); freeSub(c); };
+  function unload(h) { if (!h.k) return; live.delete(h.k); h.nodes.forEach(freeCell); h.wires.forEach(w => { w.dead = true; kill(w.m); }); W.postMessage({ cmd: 'drop', k: h.k }); ctx.services.get('lighting')?.removeKey?.(h.lk); ctx.collision.removeKey(h.lk); sigDirty = haloDirty = true; }
 
   // ---- lights for the lighting service (night downlights at the real heads)
   const LH = { lamp_cobra: [8.0, 2.3], lamp_cobra2: [10.8, 2.5], lamp_acorn: [3.8, 0, 1], lamp_twin: [4.1, 0, 1], lamp_led: [9.9, 2.6], lamp_quay: [9.0, 2.2], lamp_lot: [7.5, 0.7], lamp_path: [3.8, 0, 1], lamp_highmast: [29, 0], lamp_field: [17, 0.4], hydro_pole: [7.5, 2.3], sig_pole: [9.2, 2.6], tram_pole: [8.6, 2.4] }, LT = []; for (const n in LH) LT[T[n]] = [n, ...LH[n]];
@@ -91,22 +93,23 @@ export default async function create(ctx) {
   // ---- level of detail
   const jobs = []; const dist = (h, n, x, z) => { const a = h.ox + n.x0, b = h.oz + n.z0; return Math.hypot(Math.max(a - x, 0, x - a - n.size), Math.max(b - z, 0, z - b - n.size)); };
   function request(n, d) { if (n.st) return; jobs.push([d, n]); }
-  function start(n) { n.st = 1; const h = n.h; ask({ cmd: 'node', k: h.k, q: n.q, x0: n.x0, z0: n.z0, size: n.size, big: h.big }).then(r => { if (n.dead) return; pend.push(() => { if (!n.dead) { n.o = meshes(r, h.ox + n.x0, h.oz + n.z0, n.size, n.q < 2); n.st = 2; } }); }); }
-  const hide = (n) => { if (n.o) n.o.visible = false; n.ch?.forEach(hide); };
-  const ready = (n) => n.st === 2, pend = [];
-  function visit(n, x, z, sc) {
-    const h = n.h, d = dist(h, n, x, z), split = n.q === 2 ? 165 * sc : n.q === 1 ? 40 * sc : 0;
-    if (!h.big && n.q > 0 && d < split * (n.ch ? 1.15 : 1)) { if (!n.ch) { const m = n.q === 2 ? 4 : 2, s = n.size / m; n.ch = []; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) n.ch.push(N0(h, n.q - 1, n.x0 + i * s, n.z0 + j * s, s)); }
-      let ok = true; for (const c of n.ch) if (!ready(c)) { ok = false; request(c, dist(h, c, x, z)); } if (ok) { if (n.o) n.o.visible = false; for (const c of n.ch) visit(c, x, z, sc); return; } }
-    else if (n.ch && d > split * 1.3) { n.ch.forEach(freeNode); n.ch = null; } n.ch?.forEach(hide);
-    if (ready(n)) n.o.visible = true; else request(n, d - 1e3);
+  function start(n) { n.st = 1; const h = n.h; ask({ cmd: 'node', k: h.k, q: n.q, x0: n.x0, z0: n.z0, size: n.size, big: h.big }).then(r => { if (n.dead) return; pend.push(() => { if (!n.dead) { n.o = cell(r, h.ox + n.x0, h.oz + n.z0, h.big ? 3 : n.q); n.st = 2; } }); }); }
+  const pend = [], need = (n, d) => { if (n.st === 2) return true; request(n, d); return false; };
+  /** a 128 m cell: simple shapes from afar, everything at medium detail nearby, 32 m pieces in full detail around the camera. The simple shapes stay to cast the far shadows. */
+  function visit(c, x, z, sc) {
+    const h = c.h, d = dist(h, c, x, z), base = need(c.far, d - 30); let near = false, mid = false; if (h.big) { if (base) c.far.o.set(true, 0); return; }
+    const R1 = 140 * sc, R0 = 34 * sc; if (d < R1 * (c.mid ? 1.12 : 1)) mid = need(c.mid ||= N0(h, 1, c.x0, c.z0, 128), d); else if (c.mid) { freeNode(c.mid); c.mid = null; }
+    if (d < R0 * (c.sub ? 1.3 : 1)) { if (!c.sub) { c.sub = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) c.sub.push({ x0: c.x0 + i * 32, z0: c.z0 + j * 32, size: 32, near: null, mid: N0(h, 1, c.x0 + i * 32, c.z0 + j * 32, 32), on: false }); }
+      near = true; for (const s of c.sub) { const e = dist(h, s, x, z), w = e < R0 * (s.on ? 1.15 : 1); if (w) { const ok = need(s.near ||= N0(h, 0, s.x0, s.z0, 32), e + 5); s.on = ok; if (!ok && !need(s.mid, e + 20)) near = false; } else { s.on = false; if (s.near && e > R0 * 1.6) { freeNode(s.near); s.near = null; } if (!need(s.mid, e + 20)) near = false; } } }
+    else if (c.sub) freeSub(c);
+    if (c.sub) for (const s of c.sub) { s.near?.o?.set(near && s.on, near && s.on ? 1 : 0); s.mid.o?.set(near && !s.on, near && !s.on ? 1 : 0); } c.mid?.o?.set(mid && !near, mid && !near ? 1 : 0); c.far.o?.set(!near && !mid, near || mid ? 2 : 1);
   }
   ctx.tiles.layer({ name: 'furniture', lods: [{ radius: 900, load }, { radius: 4500, load }], unload });
   const lp = new THREE.Vector3(1e9, 0, 0); let fr = 0, ls = 0; const born = performance.now(); const api = { busy: true, stats: () => ({ live: live.size, act: act.length, lens: lg.instanceCount, inflight }), update(dt) {
     fr++; const p = camera.position; M.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / ctx.renderer.domElement.height;
-    if (pend.length) pend.shift()(); hu.uFade.value = THREE.MathUtils.smoothstep(env.night, 0.3, 0.6); hu.uH.value = ctx.renderer.domElement.height; if (haloDirty && env.night > 0.25) rebuildHalo(); if (halo) halo.visible = env.night > 0.3;
-    if (fr % 5 === 1) { const sc = Math.max(0.7, ctx.quality.viewScale), up = Math.max(0, p.y - ctx.heightAt(p.x, p.z) - 12); jobs.length = 0; for (const h of live.values()) { for (const n of h.nodes) visit(n, p.x, p.z, sc * Math.max(0.05, 1 - up / 260)); for (const w of h.wires) { const d = dist(h, w, p.x, p.z), R = w.big ? 3500 * sc : Math.max(0, 420 * sc - up); if (d < R && !w.st && inflight < 6) { w.st = 1; ask({ cmd: 'wires', k: h.k, x0: w.x0, z0: w.z0, size: w.size, big: w.big }).then(r => { if (!w.dead) { w.m = wmesh(r, h.ox + w.x0, h.oz + w.z0, w.size); w.st = 2; } }); } if (w.m) w.m.visible = d < R; if (w.st === 2 && w.m && !w.big && d > R * 2.5 + 200) { kill(w.m); w.m = null; w.st = 0; } } }
-      jobs.sort((a, b) => a[0] - b[0]); for (const j of jobs) { if (inflight >= 6) break; start(j[1]); } api.busy = jobs.length > 0 || inflight > 0 || pend.length > 0 || (!live.size && performance.now() - born < 15000); if (sigDirty || Math.hypot(p.x - lp.x, p.z - lp.z) > 90) { lp.copy(p); rebuildLens(); } }
+    for (let i = 0; i < 3 && pend.length; i++) pend.shift()(); hu.uFade.value = THREE.MathUtils.smoothstep(env.night, 0.3, 0.6); hu.uH.value = ctx.renderer.domElement.height; if (haloDirty && env.night > 0.25) rebuildHalo(); if (halo) halo.visible = env.night > 0.3;
+    if (fr % (jobs.length ? 2 : 6) === 1) { const sc = Math.max(0.7, ctx.quality.viewScale), up = Math.max(0, p.y - ctx.heightAt(p.x, p.z) - 12); jobs.length = 0; for (const h of live.values()) { for (const n of h.nodes) visit(n, p.x, p.z, sc * Math.max(0.05, 1 - up / 260)); for (const w of h.wires) { const d = dist(h, w, p.x, p.z), R = w.big ? 3500 * sc : Math.max(0, 420 * sc - up); if (d < R && !w.st && inflight < 6) { w.st = 1; ask({ cmd: 'wires', k: h.k, x0: w.x0, z0: w.z0, size: w.size, big: w.big }).then(r => { if (!w.dead) { w.m = r ? cell({ wire: r }, h.ox + w.x0, h.oz + w.z0, 0) : null; w.st = 2; } }); } w.m?.set(d < R, 0); if (w.st === 2 && w.m && !w.big && d > R * 2.5 + 200) { kill(w.m); w.m = null; w.st = 0; } } }
+      jobs.sort((a, b) => a[0] - b[0]); for (const j of jobs) { if (inflight >= 16) break; start(j[1]); } api.busy = jobs.length > 0 || inflight > 0 || pend.length > 0 || (!live.size && performance.now() - born < 15000); if (sigDirty || Math.hypot(p.x - lp.x, p.z - lp.z) > 90) { lp.copy(p); rebuildLens(); } }
     if ((ls += dt) > 0.2) { ls = 0; lensState(); }
   } }; ctx.events.on('teleport', () => { sigDirty = true; }); return api;
 }

@@ -11,7 +11,7 @@ export class Materials {
     if (!mat || this.all.has(mat)) return mat;
     const o = { wet: true, snow: true, lights: true, shadows: true, fog: true, ...opts }, own = mat.onBeforeCompile, ownKey = mat.customProgramCacheKey?.bind(mat);
     const src = own ? own.toString() : ''; let key = 0; for (let i = 0; i < src.length; i++) key = (Math.imul(key, 31) + src.charCodeAt(i)) | 0;
-    mat.userData.regOpts = o; this.all.add(mat);
+    mat.userData.regOpts = o; this.all.add(mat); mat.userData.plain ??= !Object.hasOwn(mat, 'onBeforeCompile');       // no shader of its own (landmarks/merge.js)
     mat.onBeforeCompile = (s, r) => { own?.call(mat, s, r); for (const p of this.patches) p.compile?.(s, r, mat, o); };
     const custom = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? ownKey : null;
     mat.customProgramCacheKey = () => `${custom ? custom() : key}|${this.patches.length}|${+o.wet}${+o.snow}${+o.lights}${+o.shadows}${+o.fog}`;

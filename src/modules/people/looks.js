@@ -30,10 +30,12 @@ export function wardrobe(B, season, r) {
     if (id % 5 === 0) add(['rain'], [tp(id + 2), jeans, sn()], { hold: 'umbrella' });
   });
   if (cold) B.m.ids.forEach((p, id) => { if (id % 6 === 0 && !p.tags.includes('kid')) L.push({ id, tag: p.tags[1], old: p.old > .8, tags: new Set(['rain', 'adult']), items: [p.sex ? 'b_jeans' : 'f_jeans', 's_boot', 'lash', p.sex ? 'h_crop' : 'h_bob'], shells: ['parka'], hold: 'umbrella' }); });
+  // the player: always the same person, dressed for the season
+  { const id = Math.max(0, B.m.ids.findIndex(p => p.id === 'm_me1')); L.push({ id, tag: 's', old: false, tags: new Set(['me', 'adult']), items: [cold ? 't_long' : mild ? 't_jacket' : 't_tee', 'b_jeans', cold ? 's_boot' : 's_sneak', 'lash', ...(cold ? [] : ['h_short'])], shells: cold ? ['puffer', 'toque'] : [], pack: true, tint: [[.50, .055, .035], cold ? [.02, .022, .03] : [.72, .71, .68], [.03, .045, .07], [.34, .36, .40], [.02, .013, .009]] }); }
   return L;
 }
 /** tints: [slot1 top/coat, slot2 shoes/knit, slot3 trousers/umbrella, slot4 denim, slot5 hair] */
-export function colours(L, r) {
+export function colours(L, r) { if (L.tint) return L.tint;
   const coat = L.shells.some(s => s === 'puffer' || s === 'parka'), knit = L.shells.some(s => s !== 'puffer' && s !== 'parka'), biz = L.tags.has('biz'), dress = L.items.some(i => i[0] === 'd'), suit = pick(SUIT, r), formal = L.items.includes('t_suit') || L.items.includes('f_blazer');
   const top = coat ? pick(COAT, r) : L.tags.has('jog') ? pick(JOG, r) : dress ? pick(DRESS, r) : formal ? suit : L.items.includes('t_button') || L.items.includes('f_blouse') ? pick(C(0xf0f0ee, 0xdfe6ee, 0xb8cbe0, 0xe9dfd8, 0x2a2e38), r) : pick(TOPS, r);
   const j = pick(JEAN, r), hair = L.old ? pick(GREY, r) : pick(HAIR[L.tag] || HAIR.w, r), v = .85 + r() * .3; return [top.map(x => x * v), knit ? pick(KNIT, r) : pick(SHOE, r), L.hold === 'umbrella' ? pick(C(0x17181b, 0x17181b, 0x22304c, 0x6a2028, 0x2f4a40), r) : biz && formal ? suit : pick(PANTS, r), j, hair];

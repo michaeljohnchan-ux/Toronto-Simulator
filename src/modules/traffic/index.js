@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TILE, clamp } from '../../core/util.js';
 import { Network } from './network.js';
 import { Sim } from './sim.js';
-import { Fleet, Blobs, LOD } from './render.js';
+import { Fleet, Blobs, SHADE } from './render.js';
 import { vehicleUniforms } from './material.js';
 import { NightLights } from './lights.js';
 import { FarTraffic } from './far.js';
@@ -13,7 +13,7 @@ import { parkedCars, fitParked } from './parked.js';
 export const order = 30;
 const STEP = 0.05;      // the simulation runs 20 times a second at any frame rate; drawing goes smoothly from one step to the next
 export default async function create(ctx) {
-  const net = new Network(ctx), sim = new Sim(net, ctx), root = new THREE.Group(), cars = new Fleet(ctx, root, true), still = new Fleet(ctx, root, false), blobs = new Blobs(ctx, root), blobsP = new Blobs(ctx, root), providers = new Set(); root.name = 'traffic'; ctx.scene.add(root); const night = new NightLights(ctx, root), far = new FarTraffic(ctx);
+  const net = new Network(ctx), sim = new Sim(net, ctx), root = new THREE.Group(), cars = new Fleet(ctx, root), blobs = new Blobs(ctx, root), stand = [], providers = new Set(); root.name = 'traffic'; ctx.scene.add(root); const night = new NightLights(ctx, root), far = new FarTraffic(ctx);
   const origin = new THREE.Vector3(1e9, 0, 0), last = new THREE.Vector3(1e9, 0, 0), frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), v3 = new THREE.Vector3(), cam = ctx.camera; let fresh = true, parkedDirty = true, parkedCount = 0, frame = 0, acc = 0, last_h = STEP, since = 0;
   // ---- heights: every wheel stands on the surface that is drawn there
   const surf = new Surface(ctx); sim.surface = (x, z, r, b) => surf.at(x, z, r, b); let again = 0;
@@ -24,7 +24,7 @@ export default async function create(ctx) {
     /** moving vehicles within r: live objects {id,type,color,x,y,z,yaw,speed,dims,position}; do not modify */
     vehiclesNear(x, z, r) { const out = []; for (const c of sim.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c); return out; },
     /** remove a vehicle from traffic so that somebody else can own it */
-    takeVehicle(v) { if (!v?.alive || !sim.cars.includes(v)) return null; const o = { type: v.dims.base || v.type, color: v.color, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.v }; sim.remove(v); return o; },
+    takeVehicle(v) { if (!v?.alive || !sim.cars.includes(v)) return null; const o = { type: v.type, color: v.color, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.v }; sim.remove(v); return o; },
     /** parked cars within r: live objects {x,y,z,yaw,type,color,D} */
     parkedNear(x, z, r) { const out = []; for (const T of net.tiles.values()) { if (!T.cars || x < T.tx * TILE - r || x > (T.tx + 1) * TILE + r || z < T.tz * TILE - r || z > (T.tz + 1) * TILE + r) continue; for (const c of T.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c); } return out; },
     /** somebody drives a parked car away: stops drawing it and frees its collision box. null if it is already gone */
@@ -39,10 +39,10 @@ export default async function create(ctx) {
   ctx.tiles.layer({ name: 'traffic', priority: 100, lods: [{ radius: 900, load: async (tx, tz, sg) => { const T = await net.load(tx, tz, sg); if (T) { parkedTile(T); parkedDirty = true; } return T; } }], unload: (T) => { net.unload(T); ctx.collision.removeKey(`parked:${T.tx}_${T.tz}`); parkedDirty = true; } });
   ctx.services.provide('roads', api); await Promise.all([night.init(), far.init()]);
   ctx.events.on('teleport', () => { fresh = true; }); const drawParked = () => {
-    still.begin(); blobsP.begin(); const px = cam.position.x, py = cam.position.y, pz = cam.position.z, R = 560 * ctx.quality.viewScale, ox = origin.x, oz = origin.z; parkedCount = 0; let budget = 80, left = 0, bad = null; again = 0;
-    for (const T of net.tiles.values()) { if (!T.cars?.length || px < T.tx * TILE - R || px > (T.tx + 1) * TILE + R || pz < T.tz * TILE - R || pz > (T.tz + 1) * TILE + R) continue; const gen = surf.genOf(T.tx, T.tz); for (const c of T.cars) { const dx = c.x - px, dz = c.z - pz; if (Math.abs(dx) > R || Math.abs(dz) > R) continue; const d = Math.hypot(dx, dz, c.y - py); if (d > R) continue; if (c.fit !== gen && d < 480) { if (budget > 0) { budget--; if (!fitParked(surf, c)) again = surf.now + 2; if (c.bad) { (bad ||= new Set()).add(c); continue; } } else left++; } const l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3, b = still.batch(c.type, l); if (!b) continue; b.push(c.x - ox, c.y, c.z - oz, c.yaw, c.pitch, c.roll, c.color, 0, c.code * 6, c.steer, c.code); if (d < 220) blobsP.push(c.x - ox, c.y, c.z - oz, c.yaw, c.D.width, c.D.length, c.pitch, c.roll); parkedCount++; } }
+    stand.length = 0; const px = cam.position.x, py = cam.position.y, pz = cam.position.z, R = 560 * ctx.quality.viewScale; parkedCount = 0; let budget = 80, left = 0, bad = null; again = 0;
+    for (const T of net.tiles.values()) { if (!T.cars?.length || px < T.tx * TILE - R || px > (T.tx + 1) * TILE + R || pz < T.tz * TILE - R || pz > (T.tz + 1) * TILE + R) continue; const gen = surf.genOf(T.tx, T.tz); for (const c of T.cars) { const dx = c.x - px, dz = c.z - pz; if (Math.abs(dx) > R || Math.abs(dz) > R) continue; const d = Math.hypot(dx, dz, c.y - py); if (d > R) continue; if (c.fit !== gen && d < 480) { if (budget > 0) { budget--; if (!fitParked(surf, c)) again = surf.now + 2; if (c.bad) { (bad ||= new Set()).add(c); continue; } } else left++; } stand.push(c); parkedCount++; } }
     if (bad) for (const T of new Set([...bad].map(c => c.T))) { T.cars = T.cars.filter(c => !bad.has(c)); solidsOf(T); }
-    still.end(); blobsP.end(); parkedDirty = still.pending > 0 || left > 0; still.pending = 0; last.copy(cam.position);
+    parkedDirty = left > 0; last.copy(cam.position);
   };
   return {
     api, get busy() { return fresh || parkedDirty || ctx.tiles.layers.some(L => L.name === 'traffic' && [...L.tiles.values()].some(t => t.busy)); }, get stats() { return { moving: sim.cars.length, want: sim.want, parked: parkedCount, tiles: net.tiles.size }; },
@@ -56,9 +56,12 @@ export default async function create(ctx) {
         acc += dt; since += dt; if (acc >= STEP * 0.98) { sim.nObst = 0; for (const f of providers) try { f(add); } catch (e) { providers.delete(f); console.error('traffic obstacle provider', e); } defaults();
           last_h = Math.min(acc, 0.1); sim.step(last_h); acc = 0; } if (since > 0.12) { since = 0; sim.candidates(p.x, p.z); sim.populate(p.x, p.z, false); sim.cull(p.x, p.z); }
       }
-      const dark = env.night > 0.2 || env.rain > 0.2 || env.fog > 0.6, blink = env.elapsed % 0.72 < 0.38, ox = origin.x, oz = origin.z; cars.begin(); blobs.begin(); night.begin(p); const k = Math.min(1, acc / last_h);
-      for (const c of sim.cars) { const w = c.view(k, last_h), d = Math.hypot(w.x - p.x, w.z - p.z, w.y - p.y), l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3, b = cars.batch(c.type, l); if (!b) continue; const s = c.signals(), T = c.dims; let m = 1024; if (dark || c.seed < 0.12) m |= 3; if (c.brake > 0) m |= 4; if (s && blink) m |= s < 0 ? 8 : 16; if (T.livery) m |= 256; if ((c.type === 'ambulance' || c.type === 'fire' || c.type === 'police') && c.seed < 0.3) m |= (env.elapsed * 3.2 + c.seed * 9) % 1 < 0.5 ? 64 : 128; if (dark && T.livery === 1) m |= 256;
-        b.push(w.x - ox, w.y, w.z - oz, w.yaw, w.pitch, w.roll, c.color, m, w.spin, w.steer, (T.livery || 0) + 8 + c.seed * 0.999); if (d < 260) blobs.push(w.x - ox, w.y, w.z - oz, w.yaw, T.width, T.length, c.grade, c.tilt); night.car(w, d, m, dark); }
+      const dark = env.night > 0.2 || env.rain > 0.2 || env.fog > 0.6, blink = env.elapsed % 0.72 < 0.38, CU = ctx.services.get('culling'), ox = origin.x, oz = origin.z; cars.begin(); blobs.begin(); night.begin(p); CU?.frame(); const k = Math.min(1, acc / last_h), S0 = SHADE[0] * cars.k, S1 = SHADE[1] * cars.k;
+      // what can be seen: in the view and not behind a building. Shadows: everything around the camera, whatever it sees
+      const seen = (x, y, z, D, d) => !CU || d < 12 || (CU.inView(x, y + 1, z, D.length * 0.55 + 0.5) && !(d > 25 && CU.hidden(x, y + D.height, z, D.length * 0.5)));
+      for (const c of stand) { const D = c.D, d = Math.hypot(c.x - p.x, c.z - p.z, c.y - p.y), x = c.x - ox, z = c.z - oz; if (d < S1) cars.cast(c.type, D, d < S0, x, c.y, z, c.yaw, c.pitch, c.roll); if (!seen(c.x, c.y, c.z, D, d)) continue; cars.draw(c.type, D, d, x, c.y, z, c.yaw, c.pitch, c.roll, c.color, 0, c.code * 6, c.steer, c.code); if (d < 160) blobs.push(x, c.y, z, c.yaw, D.width, D.length, c.pitch, c.roll); }
+      for (const c of sim.cars) { const w = c.view(k, last_h), d = Math.hypot(w.x - p.x, w.z - p.z, w.y - p.y), vis = seen(w.x, w.y, w.z, c.dims, d); if (d < S1) cars.cast(c.type, c.dims, d < S0, w.x - ox, w.y, w.z - oz, w.yaw, w.pitch, w.roll); if (!vis && !dark) continue; const s = c.signals(), T = c.dims; let m = 1024; if (dark || c.seed < 0.12) m |= 3; if (c.brake > 0) m |= 4; if (s && blink) m |= s < 0 ? 8 : 16; if (T.livery) m |= 256; if ((c.type === 'ambulance' || c.type === 'fire' || c.type === 'police') && c.seed < 0.3) m |= (env.elapsed * 3.2 + c.seed * 9) % 1 < 0.5 ? 64 : 128; if (dark && T.livery === 1) m |= 256;
+        if (vis) cars.draw(c.type, T, d, w.x - ox, w.y, w.z - oz, w.yaw, w.pitch, w.roll, c.color, m, w.spin, w.steer, (T.livery || 0) + 8 + c.seed * 0.999); if (vis && d < 200) blobs.push(w.x - ox, w.y, w.z - oz, w.yaw, T.width, T.length, c.grade, c.tilt); night.car(w, d, m, dark); }
       cars.end(); blobs.end(); night.end(ox, oz); far.update(p, sim.R); if (parkedDirty || last.distanceToSquared(p) > 9) drawParked();
     },
   };

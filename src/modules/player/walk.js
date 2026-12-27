@@ -3,13 +3,12 @@ import { clamp, lerp } from '../../core/util.js';
 const R = 0.32, G = 14.5, UP = 0.45, H = 1.78, HC = 1.2, EYE = 1.68, EYEC = 1.02;
 
 export class Walk {
-  constructor(P) { this.P = P; this.w = P.world; this.vx = this.vy = this.vz = 0; this.grounded = true; this.swim = false; this.crouch = 0; this.phase = 0; this.stride = 0; this.foot = 0; this.dip = 0; this.dipV = 0; this.stepY = 0; this.bobK = 0; this.coyote = 0; this.buffer = 0; this.runT = 0; this.surface = 'concrete'; this.third = false; this.arm = 0; this.slope = 0; this.idleT = 0; this.sway = 0; }
+  constructor(P) { this.P = P; this.w = P.world; this.vx = this.vy = this.vz = 0; this.grounded = true; this.swim = false; this.crouch = 0; this.phase = 0; this.stride = 0; this.foot = 0; this.dip = 0; this.dipV = 0; this.stepY = 0; this.bobK = 0; this.coyote = 0; this.buffer = 0; this.runT = 0; this.surface = 'concrete'; this.arm = 0; this.slope = 0; this.idleT = 0; this.sway = 0; }
   enter() { this.vx = this.vy = this.vz = 0; this.stepY = 0; this.dip = this.dipV = 0; this.grounded = true; this.swim = false; this.buffer = 0; this.exitArm = 0; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   get height() { return lerp(H, HC, this.crouch); }
   update(dt, I) {
     const P = this.P, p = P.position, w = this.w;
-    if (I.hit('camera')) { if (P.avatar || P.makeAvatar()) { this.third = !this.third; P.emitCamera(); } }
     // stance
     let cr = I.crouch && !this.swim ? 1 : 0; if (!cr && this.crouch > 0.05 && w.ceiling(p.x, p.z, p.y + 0.9, p.y + H) < Infinity) cr = 1;
     this.crouch += (cr - this.crouch) * (1 - Math.exp(-12 * dt)); if (Math.abs(cr - this.crouch) < 0.002) this.crouch = cr;
@@ -59,11 +58,11 @@ export class Walk {
   }
   camera(cam, dt) {
     const P = this.P, p = P.position, S = P.settings, sp = this.speed, bob = S.headBob ? this.bobK * S.bobAmount : 0, a = this.phase * Math.PI, amp = clamp(sp / 6), y = Math.abs(Math.sin(a)) * lerp(0.022, 0.062, amp) * bob, side = Math.cos(a) * lerp(0.012, 0.03, amp) * bob;
-    const eye = lerp(EYE, EYEC, this.crouch) + y + (S.headBob ? this.dip : 0) + this.stepY, sn = Math.sin(P.camYaw), cs = Math.cos(P.camYaw), tp = this.third && P.avatar ? 1 : 0;
+    const eye = lerp(EYE, EYEC, this.crouch) + y + (S.headBob ? this.dip : 0) + this.stepY, sn = Math.sin(P.camYaw), cs = Math.cos(P.camYaw), tp = P.body.on ? 1 : 0;
     this.arm += (tp - this.arm) * (1 - Math.exp(-8 * dt)); if (Math.abs(tp - this.arm) < 0.003) this.arm = tp;
     let x = p.x + cs * side, z = p.z + sn * side, ey = p.y + eye;
     if (this.arm > 0.001) {     // shoulder camera on a sprung arm
-      const D = S.thirdDistance * this.arm, cp = Math.cos(P.camPitch), dx = -sn * cp, dy = -Math.sin(P.camPitch), dz = cs * cp, o = 0.42 * this.arm; let px = p.x + cs * o, pz = p.z + sn * o; if (P.world.push(px, pz, 0.2, ey - 0.2, ey + 0.2)) { px = P.world.px; pz = P.world.pz; }
+      const D = (S.thirdDistance + 2.6 * (P.body.seq?.cam || 0)) * this.arm, cp = Math.cos(P.camPitch), dx = -sn * cp, dy = -Math.sin(P.camPitch), dz = cs * cp, o = 0.42 * this.arm; let px = p.x + cs * o, pz = p.z + sn * o; if (P.world.push(px, pz, 0.2, ey - 0.2, ey + 0.2)) { px = P.world.px; pz = P.world.pz; }
       const m = Math.min(D, P.world.raycast(px, ey, pz, dx, dy, dz, D + 0.3) - 0.3); this.armD = this.armD === undefined || m < this.armD ? Math.max(0.2, m) : this.armD + (m - this.armD) * (1 - Math.exp(-5 * dt));
       x = px + dx * this.armD; z = pz + dz * this.armD; ey = Math.max(ey + dy * this.armD, P.world.floorAt(x, z, ey, 0.3) + 0.25);
     } else this.armD = undefined;

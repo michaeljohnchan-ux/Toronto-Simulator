@@ -4,6 +4,7 @@ import * as PM from './models_poles.js';
 import * as SM from './models_street.js';
 const TILES = new Map(), CACHE = new Map(); let TYPES = [], T = {};
 const TALL = new Set('lamp_cobra lamp_cobra2 lamp_acorn lamp_twin lamp_led lamp_quay lamp_highmast lamp_lot lamp_path lamp_field hydro_pole sig_pole tram_pole plain_pole tower crane mast pxo shelter info_totem foodtruck playground flagpole goal_soccer sigarm sighead panel'.split(' '));
+const SMALL = new Set(['ring_post', 'bike', 'hydrant', 'rack', 'bikeshare', 'patio', 'bench_park', 'bench', 'planter', 'paystation', 'mailbox', 'sighead', 'pedhead', 'lamp_twin', 'lamp_acorn']);      // from 40 m on the simplest shape is enough
 const BIG = new Set(['tower', 'crane', 'mast', 'lamp_highmast']);
 function model(name, v, s, q) {
   const k = name + '|' + v + '|' + s + '|' + q; let m = CACHE.get(k); if (m) return m;
@@ -25,15 +26,15 @@ function expand(d) {
 }
 function node(o) {
   const tl = TILES.get(o.k); if (!tl) return null; const list = [], x1 = o.x0 + o.size, z1 = o.z0 + o.size;
-  for (const i of tl.inst) { if (i.x < o.x0 || i.x >= x1 || i.z < o.z0 || i.z >= z1) continue; if (o.big ? !BIG.has(i.name) : o.q === 2 && !TALL.has(i.name)) continue; if (o.q === 2 && i.name === 'panel' && ![1, 5, 6, 7, 8, 4].includes(i.v)) continue; list.push([i, i.name === 'panel' && i.v === 4 && o.q === 2 ? model(i.name, i.v, i.s, 2) : model(i.name, i.v, i.s, i.name === 'crane' || i.name === 'tower' ? (o.q === 0 ? 0 : o.big ? 2 : 1) : o.q)]); }
+  for (const i of tl.inst) { if (i.x < o.x0 || i.x >= x1 || i.z < o.z0 || i.z >= z1) continue; if (o.big ? !BIG.has(i.name) : o.q === 2 && !TALL.has(i.name)) continue; if (o.q === 2 && i.name === 'panel' && ![1, 5, 6, 7, 8, 4].includes(i.v)) continue; list.push([i, i.name === 'panel' && i.v === 4 && o.q === 2 ? model(i.name, i.v, i.s, 2) : model(i.name, i.v, i.s, i.name === 'crane' || i.name === 'tower' ? (o.q === 0 ? 0 : o.big ? 2 : 1) : o.q === 1 && SMALL.has(i.name) ? 2 : o.q)]); }
   const res = {}, tr = [];
   for (const st of ['solid', 'glass', 'mesh']) {
     let nv = 0, ni = 0; for (const [, m] of list) if (m[st]) { nv += m[st].p.length / 3; ni += m[st].i.length; } if (!ni) continue;
-    const p = new Float32Array(nv * 3), n = new Int8Array(nv * 4), c = new Uint8Array(nv * 4), a = new Uint8Array(nv * 4), u = new Float32Array(nv * 2), ix = new Uint32Array(ni); let V = 0, I = 0, y0 = 1e9, y1 = -1e9;
+    const p = new Float32Array(nv * 3), n = new Int8Array(nv * 4), c = new Uint8Array(nv * 4), a = new Uint8Array(nv * 4), u = new Float32Array(nv * 2), ix = new Uint32Array(ni); let V = 0, I = 0, y0 = 1e9, y1 = -1e9, a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
     for (const [it, m] of list) { const g = m[st]; if (!g) continue; const k = g.p.length / 3, C = Math.cos(it.yaw), S = Math.sin(it.yaw), sx = it.sx, id = h01(it.x, it.z, 9) * 255 | 0;
-      for (let j = 0; j < k; j++) { const x = g.p[j * 3] * sx, z = g.p[j * 3 + 2], w = V + j; p[w * 3] = x * C + z * S + it.x - o.x0; const Y = p[w * 3 + 1] = g.p[j * 3 + 1] + it.y; p[w * 3 + 2] = -x * S + z * C + it.z - o.z0; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; const nx = g.n[j * 4], nz = g.n[j * 4 + 2]; n[w * 4] = nx * C + nz * S; n[w * 4 + 1] = g.n[j * 4 + 1]; n[w * 4 + 2] = -nx * S + nz * C; a[w * 4 + 3] = g.a[j * 4 + 3] || id; }
+      for (let j = 0; j < k; j++) { const x = g.p[j * 3] * sx, z = g.p[j * 3 + 2], w = V + j; p[w * 3] = x * C + z * S + it.x - o.x0; const Y = p[w * 3 + 1] = g.p[j * 3 + 1] + it.y; p[w * 3 + 2] = -x * S + z * C + it.z - o.z0; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; { const X = p[w * 3], Z = p[w * 3 + 2]; if (X < a0) a0 = X; if (X > a1) a1 = X; if (Z < b0) b0 = Z; if (Z > b1) b1 = Z; } const nx = g.n[j * 4], nz = g.n[j * 4 + 2]; n[w * 4] = nx * C + nz * S; n[w * 4 + 1] = g.n[j * 4 + 1]; n[w * 4 + 2] = -nx * S + nz * C; a[w * 4 + 3] = g.a[j * 4 + 3] || id; }
       c.set(g.c, V * 4); for (let j = 0; j < k; j++) { const w = (V + j) * 4; a[w] = g.a[j * 4]; a[w + 1] = g.a[j * 4 + 1]; a[w + 2] = g.a[j * 4 + 2]; } u.set(g.u, V * 2); if (sx !== 1) for (let j = 0; j < k; j++) u[(V + j) * 2] = g.a[j * 4 + 2] === 3 ? g.u[j * 2] : g.u[j * 2] * sx; for (let j = 0; j < g.i.length; j++) ix[I + j] = g.i[j] + V; V += k; I += g.i.length; }
-    res[st] = { p, n, c, a, u, i: ix, y0, y1 }; tr.push(p.buffer, n.buffer, c.buffer, a.buffer, u.buffer, ix.buffer);
+    res[st] = { p, n, c, a, u, i: ix, y0, y1, x0: a0, x1: a1, z0: b0, z1: b1 }; tr.push(p.buffer, n.buffer, c.buffer, a.buffer, u.buffer, ix.buffer);
   }
   return [res, tr];
 }
@@ -49,7 +50,8 @@ function wires(o) {
   if (!S.length) return null; let nv = 0, ni = 0; const N = S.map(w => { const L = Math.hypot(w[0][0] - w[1][0], w[0][2] - w[1][2]); const n = w[2] < 0.06 ? 1 : o.big ? 8 : L > 25 ? 6 : 4; nv += (n + 1) * 2; ni += n * 6; return n; });
   const p = new Float32Array(nv * 3), t = new Int8Array(nv * 4), a = new Uint8Array(nv * 4), ix = new Uint32Array(ni); let V = 0, I = 0, y0 = 1e9, y1 = 0;
   S.forEach(([A, B, sag, cl], q) => { const n = N[q], [r, c] = WC[cl], dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2]; for (let i = 0; i <= n; i++) { const f = i / n, y = A[1] + dy * f - sag * 4 * f * (1 - f), ty = dy - sag * 4 * (1 - 2 * f), l = Math.hypot(dx, ty, dz) || 1; y0 = Math.min(y0, y); y1 = Math.max(y1, y); for (let s = 0; s < 2; s++) { const w = V + i * 2 + s; p[w * 3] = A[0] + dx * f - o.x0; p[w * 3 + 1] = y; p[w * 3 + 2] = A[2] + dz * f - o.z0; t[w * 4] = dx / l * 127; t[w * 4 + 1] = ty / l * 127; t[w * 4 + 2] = dz / l * 127; t[w * 4 + 3] = s ? 127 : -127; a[w * 4] = r * 4000; a[w * 4 + 1] = c; } if (i < n) { const b = V + i * 2; ix.set([b, b + 1, b + 3, b, b + 3, b + 2], I); I += 6; } } V += (n + 1) * 2; });
-  return [{ p, t, a, i: ix, y0, y1 }, [p.buffer, t.buffer, a.buffer, ix.buffer]];
+  let x0 = 1e9, xx = -1e9, z0 = 1e9, zz = -1e9; for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); xx = Math.max(xx, p[i]); z0 = Math.min(z0, p[i + 2]); zz = Math.max(zz, p[i + 2]); }
+  return [{ p, t, a, i: ix, y0, y1, x0, x1: xx, z0, z1: zz }, [p.buffer, t.buffer, a.buffer, ix.buffer]];
 }
 onmessage = ({ data: m }) => {
   if (m.cmd === 'init') { TYPES = m.types; return; }

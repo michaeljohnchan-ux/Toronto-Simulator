@@ -10,6 +10,7 @@ import { GoTo } from './goto.js';
 import { Settings } from './settings.js';
 import { Photo } from './photo.js';
 import { clamp, midMonth } from '../../core/util.js';
+import { inside } from '../../core/edge.js';
 export const order = 900;                 // last: sees the final camera of the frame
 const MODAL = new Set(['goto', 'map', 'settings', 'help', 'credits', 'menu', 'photo']), FULL = new Set(['goto', 'map', 'photo']);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms)), mq = (q) => { try { return matchMedia(q).matches; } catch { return false; } };
@@ -70,7 +71,7 @@ class UI {
     return { x: b[0], z: b[1], yaw: Math.atan2(t.x - b[0], -(t.z - b[1])) * 57.2958, pitch: L ? clamp(Math.atan2(H * .42, Math.hypot(t.x - b[0], t.z - b[1])) * 57.2958, 0, 48) : 2 };
   }
   async travelTo(t) {
-    if (this.travelling || !Number.isFinite(t.x)) return; this.travelling = true; const { ctx } = this, wall = window.tosimWall, near = Math.hypot(t.x - this.pose.x, t.z - this.pose.z) < 250 && !t.weather, P = ctx.services.get('player');
+    if (this.travelling || !Number.isFinite(t.x)) return; if (!inside(t.x, t.z, 40)) { this.toast(`${t.name || 'That place'} is beyond the edge of the map`); return; } this.travelling = true; const { ctx } = this, wall = window.tosimWall, near = Math.hypot(t.x - this.pose.x, t.z - this.pose.z) < 250 && !t.weather, P = ctx.services.get('player');
     try {
       this.closePanel(); const w = this.city.where(t.x, t.z), name = t.name || w.street || w.hood || 'Toronto', hood = t.sub ?? (w.hood !== name ? w.hood : ''); if (wall && !near) { wall.arrive(name, hood, t.time != null ? t.time > 20.6 || t.time < 6 : ctx.env.night > .5); await sleep(300); }
       if (t.time != null) ctx.env.time = t.time; if (t.month) { ctx.env.date = midMonth(t.month - 1); ctx.events.emit('season', ctx.env.date); } if (t.preset || t.weather) this.setWeather(t.weather || 'clear', 0);

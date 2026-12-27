@@ -2,7 +2,8 @@
   <tx>_<tz>.bin  shopfront slots, street-name posts, regulatory signs, laneway graffiti panels of one tile
   index.bin      compact city-wide search index (places + streets) for ctx.services.places
 Run: cd pipeline && python3 build_storefronts.py [x0 z0 x1 z1]"""
-import collections, gc, math, re, sys, time, unicodedata
+import collections, gc, json, os, math, re, sys, time, unicodedata
+from pathlib import Path
 import numpy as np, shapely
 from shapely import STRtree
 from common import *
@@ -114,6 +115,63 @@ def intersections(N):
         out.append(dict(p=c, arms=arms, names=frozenset(arms), spread=float(np.hypot(*(P - c).T).max())))
     return out
 
+def apply_stores(P, index, AD, BB, say):
+    """street-by-street corrections researched by hand (pipeline/stores/*.json): shops that closed or never had a street door go, real ones are added or confirmed, with their sign colours"""
+    import glob, json
+    full = lambda n: re.sub(r"[^a-z0-9\u0370-\uffff]", "", unicodedata.normalize("NFKD", n or "").encode("ascii", "ignore").decode().lower().replace("&", "and")) or (n or "").strip()
+    def like(a, b): return a == b or min(len(a), len(b)) >= 5 and (a.startswith(b) or b.startswith(a)) or min(len(a), len(b)) >= 7 and (a in b or b in a)
+    byst = collections.defaultdict(list)
+    for (n, st), xz in AD.items(): byst[st].append((n, xz))
+    def where(e):
+        if e.get("x") is not None and e.get("z") is not None: return (e["x"], e["z"])
+        st = nstreet(e["street"]); n = e.get("no")
+        if n is None: return None
+        n = int(re.match(r"\d+", str(n))[0]); p = AD.get((n, st))
+        if p: return p
+        c = sorted((abs(m - n) + (6 if (m - n) % 2 else 0), m, xz) for m, xz in byst.get(st, ()) if abs(m - n) <= 14); return c[0][2] if c else None
+    G = collections.defaultdict(list)
+    for i, q in enumerate(P): q["fn"] = full(q["name"]); G[(int(q["p"][0] // 64), int(q["p"][1] // 64))].append(i)
+    dead, cnt = set(), collections.Counter(); ip = np.array([t[0] for t in index]); ifn = [full(t[1]) for t in index]; idead = set()
+    def near(p, R):
+        a, b = int(p[0] // 64), int(p[1] // 64)
+        return [i for x in range(a - 1, a + 2) for z in range(b - 1, b + 2) for i in G.get((x, z), ()) if i not in dead and math.hypot(P[i]["p"][0] - p[0], P[i]["p"][1] - p[1]) < R]
+    def same(e, p, name, R=62):
+        a = (int(re.match(r"\d+", str(e["no"]))[0]), nstreet(e["street"])) if e.get("no") is not None else None; f = full(name); return [i for i in near(p, R) if like(P[i]["fn"], f) and (a is None or P[i]["adr"] is None or P[i]["adr"] == a or math.hypot(P[i]["p"][0] - p[0], P[i]["p"][1] - p[1]) < 24)]
+    def forget(p, name):
+        f = full(name)
+        for i in np.flatnonzero(np.hypot(*(ip - np.array(p)).T) < 62): 
+            if like(ifn[i], f): idead.add(int(i))
+    for f in sorted(glob.glob(str(Path(__file__).parent / "stores" / "*.json"))):
+        for e in json.load(open(f)):
+            p = where(e)
+            if p is None or not (BB[0] < p[0] < BB[2] and BB[1] < p[1] < BB[3]): cnt["outside or no address"] += 1; continue
+            adr = (int(re.match(r"\d+", str(e["no"]))[0]), nstreet(e["street"])) if e.get("no") is not None else None
+            if e["op"] == "close":
+                m = same(e, p, e["name"])
+                for i in m:
+                    if not P[i].get("ok"): dead.add(i)
+                forget(p, e["name"]); cnt["closed" if m else "close: not found"] += 1; continue
+            if e["op"] == "vacant":
+                for i in near(p, 40):
+                    if P[i]["adr"] == adr and adr and not P[i].get("ok"): dead.add(i)
+                q = dict(p=np.array(p), name="", cf=1.1, ty="vacant", w=1.3, adr=adr, ap=np.array(p), ok=1, fn="")
+            else:
+                m = same(e, p, e["name"]) + [i for i in (same(e, p, e["was"]) if e.get("was") else []) ]
+                if e.get("only") and adr:
+                    for i in near(p, 45):
+                        if P[i]["adr"] == adr and i not in m and not P[i].get("ok"): dead.add(i)
+                at = P[m[0]]["p"] if m and math.hypot(P[m[0]]["p"][0] - p[0], P[m[0]]["p"][1] - p[1]) < 30 else np.array(p); old = [P[i] for i in m]
+                for i in m: dead.add(i)
+                if e.get("was"): forget(p, e["was"])
+                forget(p, e["name"]); ty = e["type"] if e["type"] in TI else (old[0]["ty"] if old else "gift"); q = dict(p=np.array(at, float), name=clean(e["name"]), cf=1.2, ty=ty, w=1.5, adr=adr or (old[0]["adr"] if old else None), ap=np.array(p, float), ok=1, fn=full(e["name"]), sg=None)
+                if e.get("bg") and e.get("fg") or e.get("zh"): q["sg"] = [e.get("bg"), e.get("fg"), e.get("style"), e.get("zh")]
+                if e.get("w"): q["fw"] = float(np.clip(e["w"], 3, 40))
+                index.append((np.array(at, float), e["name"], .97, {"restaurant": "restaurant", "cafe": "coffee_shop", "bar": "bar", "fastfood": "fast_food_restaurant", "clothing": "fashion_and_apparel_store", "bakery": "food_and_beverage_store", "grocery": "food_and_beverage_store"}.get(ty, "specialty_store"), None, f"{e['no']} {e['street']}" if e.get("no") is not None else None, (ty, 1))); cnt["confirmed" if old else "added"] += 1
+            P.append(q); G[(int(q["p"][0] // 64), int(q["p"][1] // 64))].append(len(P) - 1)
+    P[:] = [q for i, q in enumerate(P) if i not in dead]; n0 = len(ip); index[:] = [t for i, t in enumerate(index) if i not in idead or i >= n0]; say("researched stores:", dict(cnt))
+
+GONE = re.compile(r"nordstrom|\bsears\b|hudson.?s bay|la baie|saks (fifth|off)|^the source\b|gamestop|^forever 21|bed bath|gcms notes|^gateway newstands? *$", re.I)      # chains that have left the city, and listings that are no shop
+
 def main():
     wait_for_memory(4)
     t0 = time.time(); say = lambda *a: print(f"[{time.time()-t0:6.1f}]", *a, flush=True)
@@ -141,7 +199,7 @@ def main():
     P, index = [], []
     for p, nm, cf, st, ad, bc, tx in rows:
         n = (nm or {}).get("primary")
-        if not n or st in ("permanently_closed", "temporarily_closed"): continue
+        if not n or st in ("permanently_closed", "temporarily_closed") or GONE.search(n): continue
         a = ((ad or [{}])[0] or {}).get("freeform"); tp = (tx or {}).get("primary"); m = TAX[tp] if tp in TAX else BASIC.get(bc); index.append((p, n, cf, bc, tp, a, m))
         if not m or cf < .33: continue
         ty, w = m
@@ -158,7 +216,7 @@ def main():
     for q in P:
         q["ap"] = AD.get(q["adr"]) if q["adr"] else None
         if q["ap"] is not None and math.hypot(q["ap"][0] - q["p"][0], q["ap"][1] - q["p"][1]) > 90: q["ap"] = None
-    del AD; gc.collect()
+    apply_stores(P, index, AD, BB, say); del AD; gc.collect()
     # ------------------------------------------------------------ buildings and frontages
     T = overture("building", ["geometry", "class", "height", "num_floors", "is_underground"], BB); cls = np.array([c or "" for c in T["class"].to_pylist()]); hgt = np.array([h or 0 for h in T["height"].to_pylist()], float); nfl = np.array([h or 0 for h in T["num_floors"].to_pylist()], float); ug = np.array([bool(u) for u in T["is_underground"].to_pylist()])
     idx = np.flatnonzero(~ug & ~np.isin(cls, ["roof", "shed", "garage", "garages", "carport", "outbuilding", "greenhouse", "shelter", "static_caravan", "toilets"]))
@@ -227,12 +285,12 @@ def main():
         L = f["L"]; b = f["b"]; dens = f.get("dens", 0); seen, nums, cs = set(), collections.Counter(), []
         for s, q in sorted(f["pl"], key=lambda t: -t[1]["w"] * t[1]["cf"]):
             k = key_name(q["name"]); num = q["adr"][0] if q["adr"] else -1
-            if k in seen: continue
-            seen.add(k); cs.append([s, q, q["w"] * q["cf"] * (1 if nums[num] == 0 or num < 0 else .55 if L > 12 else .3)]); nums[num] += 1
+            if k in seen and (k or not q.get("ok")): continue
+            seen.add(k); cs.append([s, q, q["w"] * q["cf"] * (1 if nums[num] == 0 or num < 0 or q.get("ok") else .55 if L > 12 else .3)]); nums[num] += 1
         cs.sort(key=lambda t: -t[2]); strong = [c for c in cs if c[2] > .3]; tall = hgt[b] > 22 or nfl[b] > 6; plaza = f["walk"] > 14; base = 5.6 if f["walk"] < 9 else 7.5
         if not strong and (plaza or not f.get("infill")): continue
         fill = f.get("infill") or L < 15 or (dens > .45 and not tall and L < 60) or (len(strong) * base > L * .5 and L < 90)
-        want = lambda q: WIDE.get(q["ty"], base) if L > 9 else base
+        want = lambda q: q.get("fw") or (WIDE.get(q["ty"], base) if L > 9 else base)
         cap = max(1, int(L / 4.2)); pick, used = [], 0.
         for c in strong:
             w = min(want(c[1]), L)
@@ -278,6 +336,8 @@ def main():
         with np.errstate(all="ignore"): H[m] = np.nanmedian(np.array([ds[a[:, 1], a[:, 0]] for a in q]), 0)
     for s, h in zip(slots, H): s["h"] = float(np.clip(h if np.isfinite(h) and h > 2.6 else hgt[s["b"]] or nfl[s["b"]] * 3.4 or 6.5, 2.8, 25))
     say("heights")
+    if os.environ.get("SLOTS_JSON"):                                            # list of every shop front, for checking names against the real street
+        import json; json.dump([dict(st=s["f"]["r"]["name"], no=(s["q"]["adr"] or [0])[0] if s["q"] else 0, x=round(float(s["c"][0])), z=round(float(s["c"][1])), w=round(float(s["w"]), 1), name=s["q"]["name"] if s["q"] else "", ty=s["q"]["ty"] if s["q"] else "", cf=round(s["q"]["cf"], 2) if s["q"] else 0, nx=round(float(s["n"][0]), 2), nz=round(float(s["n"][1]), 2)) for s in slots if not s["side"]], open(os.environ["SLOTS_JSON"], "w"), ensure_ascii=False)
     write_tiles(slots, X, N, alleys, cyc, STRtree(tram), hood_at, division_names(), geo, BT, BB, say)
     write_index(index, N, BB, say)
 
@@ -334,7 +394,7 @@ def write_tiles(slots, X, N, alleys, cyc, tram, hood_at, dan, geo, BT, BB, say):
         fl = (F_NAMED if q else 0) | (F_SIDE if s["side"] else 0) | (F_CORNER if s["first"] or s["last"] else 0) | (F_MAIN if f["main"] else 0) | (F_PLAZA if f["walk"] > 14 else 0) | (F_TALL if s["h"] > 16 else 0)
         if not s["side"] and s["h"] > 5.6 and f["walk"] < 9 and 5.0 < s["w"] < 9.5 and v % 100 < 42: fl |= F_SDOOR
         ty = q["ty"] if q else ("vacant" if v % 7 == 0 else "")
-        s["i"] = len(tiles[tof(x, z)]["slots"]); tiles[tof(x, z)]["slots"].append((x, z, math.atan2(s["n"][1], s["n"][0]), s["w"], s["h"], TI[ty] if ty else 255, fl, f["walk"], q["name"] if q else None, LANG.index(h[1]) if h else 0))
+        s["i"] = len(tiles[tof(x, z)]["slots"]); tiles[tof(x, z)]["slots"].append((x, z, math.atan2(s["n"][1], s["n"][0]), s["w"], s["h"], TI[ty] if ty else 255, fl, f["walk"], (q["name"] or None) if q else None, LANG.index(h[1]) if h else 0, q.get("sg") if q else None))
     # --- patios: each CafeTO permit goes to the best food shop within 30 m
     caf = load_cafes(); FS = [s for s in slots if s["q"] and s["q"]["ty"] in ("restaurant", "cafe", "bar", "fastfood", "bakery") and not s["side"]]; pats = {}
     if caf and FS:
@@ -444,19 +504,19 @@ def write_tiles(slots, X, N, alleys, cyc, tram, hood_at, dan, geo, BT, BB, say):
         for f in OUT.glob("*_*.bin"): f.unlink()
     for (tx, tz), t in sorted(tiles.items()):
         if not inr((tx, tz)) or not (BB[0] <= tx * TILE and (tx + 1) * TILE <= BB[2] and BB[1] <= tz * TILE and (tz + 1) * TILE <= BB[3]): continue
-        names, ni, arr = [], {}, {}
+        names, ni, arr, signs = [], {}, {}, []
         def nid(s):
             if s is None: return 65535
             if s not in ni: ni[s] = len(names); names.append(s)
             return ni[s]
         q = lambda v, o: np.clip(np.round((np.array(v, float) - o * TILE) * 60), 0, 65535).astype(np.uint16); u8 = lambda v, k=1: (np.array(v, float) * k).round().clip(0, 255).astype(np.uint8)
         if t["slots"]:
-            c = list(zip(*sorted(t["slots"], key=lambda s: (round(s[2], 1), s[0])))); arr.update(x=q(c[0], tx), z=q(c[1], tz), dir=ang(c[2]), w=np.round(np.array(c[3]) * 100).astype(np.uint16), h=u8(c[4], 10), type=u8(c[5]), flags=np.array(c[6], np.uint16), walk=u8(c[7], 10), name=np.array([nid(s) for s in c[8]], np.uint16), lang=u8(c[9]))
+            c = list(zip(*sorted(t["slots"], key=lambda s: (round(s[2], 1), s[0])))); arr.update(x=q(c[0], tx), z=q(c[1], tz), dir=ang(c[2]), w=np.round(np.array(c[3]) * 100).astype(np.uint16), h=u8(c[4], 10), type=u8(c[5]), flags=np.array(c[6], np.uint16), walk=u8(c[7], 10), name=np.array([nid(s) for s in c[8]], np.uint16), lang=u8(c[9])); SG = [g for g in c[10] if g]; signs = [json.loads(k) for k in dict.fromkeys(json.dumps(g) for g in SG)]; arr["sg"] = np.array([signs.index(g) if g else 65535 for g in c[10]], np.uint16)
         if t["posts"]: c = list(zip(*t["posts"])); arr.update(px=q(c[0], tx), pz=q(c[1], tz), pa=ang(c[2]), pb=ang(c[3]), na=np.array([nid(s) for s in c[4]], np.uint16), nb=np.array([nid(s) for s in c[5]], np.uint16), pf=u8(c[6]), ph=np.array([nid(s) for s in c[7]], np.uint16))
         if t["regs"]: c = list(zip(*t["regs"])); arr.update(rx=q(c[0], tx), rz=q(c[1], tz), rd=ang(c[2]), rt=u8(c[3]), rv=u8(c[4]))
         if t["graf"]: c = list(zip(*t["graf"])); arr.update(gx=q(c[0], tx), gz=q(c[1], tz), gd=ang(c[2]), gw=u8(c[3], 40), gh=u8(c[4], 40), gs=u8(c[5]))
         if t["bill"]: c = list(zip(*t["bill"])); arr.update(bx=q(c[0], tx), bz=q(c[1], tz), bd=ang(c[2]), bw=u8(c[3], 10), bh=u8(c[4], 10), by=np.round(np.array(c[5], float) * 20).astype(np.uint16), bt=u8(c[6]))
-        f = OUT / f"{tx}_{tz}.bin"; write_gz(f, pack_arrays(dict(names=names), arr)); tot += f.stat().st_size
+        f = OUT / f"{tx}_{tz}.bin"; write_gz(f, pack_arrays(dict(names=names, signs=signs), arr)); tot += f.stat().st_size
     say("tiles", len(tiles), "bytes", tot)
 
 # ================================================================ search index (public-facing places only; no home businesses or individual practitioners)

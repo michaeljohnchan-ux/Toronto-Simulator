@@ -1,7 +1,8 @@
 // GLSL shared by the sky, clouds, environment capture and (through services.sky) every lit material.
+import { EDGE, EDGE_GLSL } from '../../core/edge.js';
 
 /** PUBLIC, sampler-free. Needs sky.uniforms. Haze + ground fog + elevated lake-fog layer, integrated analytically along the view ray. */
-export const FOG = /* glsl */`
+export const FOG = EDGE_GLSL + /* glsl */`
 #ifndef SKY_FOG_GLSL
 #define SKY_FOG_GLSL
 uniform vec3 uFogCol0,uFogCol1,uFogCol2,uFogCol3,uFogSun,uFogBeta; uniform vec4 uFogA,uFogLayer; // A: 1/H haze, k ground fog, 1/H ground fog, night glow share; Layer: k, centre y, half width, -
@@ -13,8 +14,13 @@ float skyFogTau(float y0,float y1,float d){ // grey fog only (no haze)
   float t=skyExpTau(uFogA.y,uFogA.z,y0,y1,d);
   if(uFogLayer.x>1e-6){ float a=(y0-uFogLayer.y)/uFogLayer.z,b=(y1-uFogLayer.y)/uFogLayer.z; t+=uFogLayer.x*d*(abs(b-a)<.02?exp(-a*a):.886227*(skyErf(b)-skyErf(a))/(b-a)); }
   return t; }
-vec3 skyFogTransmittance(vec3 cam,vec3 wpos){ float d=distance(cam,wpos); return exp(-uFogBeta*skyExpTau(1.,uFogA.x,cam.y,wpos.y,d)-skyFogTau(cam.y,wpos.y,d)); }
-vec3 skyApplyFog(vec3 col,vec3 wpos,vec3 cam){ vec3 T=skyFogTransmittance(cam,wpos); return col*T+skyFogColor(wpos-cam)*(1.-T); }
+vec3 skyHaze(vec3 cam,vec3 wpos,float d,float more){ return exp(-uFogBeta*skyExpTau(1.,uFogA.x,cam.y,wpos.y,d)-skyFogTau(cam.y,wpos.y,d)-more); }
+// haze, the bank of mist at the edge of the map (core/edge.js) and the mist around the camera when it stands in that bank
+vec3 skyFogTransmittance(vec3 cam,vec3 wpos){ float d=distance(cam,wpos); return skyHaze(cam,wpos,d,uMist.x*min(d,300.)+uMist.y)*edgeClear(wpos,d); }
+// mist is whiter than haze; a bank far away is seen through the haze in front of it
+vec3 mistColor(vec3 fog){ return mix(fog,vec3(dot(fog,vec3(.2126,.7152,.0722))),.72)*1.1; }
+vec3 skyApplyFog(vec3 col,vec3 wpos,vec3 cam){ float d=distance(cam,wpos),e=edgeClear(wpos,d),k=uMist.x*min(d,300.)+uMist.y; vec3 T=skyHaze(cam,wpos,d,0.),F=skyFogColor(wpos-cam); col=col*T+F*(1.-T);
+  if(e<1.||k>0.){ vec3 M=mistColor(F); col=mix(M,mix(F+(M-F)*T,col,e),exp(-k)); } return col; }
 #endif
 `;
 
@@ -145,6 +151,13 @@ vec4 dome(sampler2D s,vec3 d,vec4 P,vec4 M){ if(M.w<.5) return vec4(0.); float d
 }
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float hg(float c,float g){ return (1.-g*g)/(12.566*pow(max(1.+g*g-2.*g*c,1e-4),1.5)); }
+#ifndef ENV
+float mn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h13(vec3(i,0.)),h13(vec3(i+vec2(1,0),0.)),f.x),mix(h13(vec3(i+vec2(0,1),0.)),h13(vec3(i+vec2(1,1),0.)),f.x),f.y); }
+/** mist beyond the edge of the map along a view ray: how much of it (0..1), and the light and shade of its top seen from above */
+float ebD; vec2 edgeBank(vec3 d){ vec2 g=sign(d.xz),k=max(abs(d.xz),vec2(1e-5)),q2=(g*vec2(${(EDGE.x0 + EDGE.x1) / 2}.,${(EDGE.z0 + EDGE.z1) / 2}.)+vec2(${(EDGE.x1 - EDGE.x0) / 2 - 60}.,${(EDGE.z1 - EDGE.z0) / 2 - 60}.)-uCamPos.xz*g)/k; float t=max(min(q2.x,q2.y),0.); ebD=t; vec2 p=uCamPos.xz+d.xz*t; float land=edgeLand(p.y);
+  if(d.y<0.){ float q=(uCamPos.y-land-105.)/-d.y; if(q<0.) return vec2(1.,0.); ebD=max(q,t); p=uCamPos.xz+d.xz*q; return vec2(1.,smoothstep(0.,700.,-edgeIn(p))*((edgeTop(p)-122.)*.0156*exp(-q*.00008)+(mn(p*.0042+uMist.z)+.5*mn(p*.0113-uMist.z)-.75)*1.3*exp(-q*.00022))); }
+  float y=uCamPos.y+d.y*t,u=p.x-p.y,w=(mn(vec2(u,y*2.2)*.0105+vec2(uMist.z*3.,0.))+.5*mn(vec2(u,y*2.)*.031)-.75)*70.*exp(-t*.0004); return vec2(smoothstep(0.,1.,(edgeTop(p)*.9+w-y+land)*.0125),0.); }
+#endif
 vec4 sky(vec3 d,float disc){
   vec3 du=normalize(vec3(d.x,max(d.y,.0015),d.z)); float camR=Rg+.08+max(uCamPos.y,0.)*.001; float csun=dot(d,uSunD);
   vec3 col=skyView(du); float el=max(d.y,0.),north=.5-.5*du.z*1.; vec3 fogc=skyFogColor(d);
@@ -171,7 +184,10 @@ vec4 sky(vec3 d,float disc){
     #ifdef ENV
     g=mix(fogc*.55,uGround,smoothstep(0.,.35,-d.y)); t=min(t,2500.);
     #endif
-    vec3 T=skyFogTransmittance(uCamPos,uCamPos+d*t); T*=T; col=mix(fogc,g,T); opa=1.; }
+    vec3 T=skyHaze(uCamPos,uCamPos+d*t,t,0.); T*=T; col=mix(fogc,g,T); opa=1.; }
   else { float tau=skyFogTau(uCamPos.y,uCamPos.y+d.y*2.e5,2.e5); float hz=exp(-d.y*mix(130.,45.,uOver)); float T=exp(-tau)*(1.-hz); col=mix(fogc,col,T); opa=1.-(1.-opa)*T; }
+  #ifndef ENV
+  if(d.y<.5||uMist.x+uMist.y>0.){ vec2 b=edgeBank(d); float k=exp(-uMist.x*300.-uMist.y); vec3 M=mistColor(fogc); if(b.x>0.) col=mix(col,(fogc+(M-fogc)*skyHaze(uCamPos,uCamPos+d*min(ebD,2.e4),min(ebD,2.e4),0.))*(1.+.16*b.y),b.x); col=mix(M,col,k); opa=1.-(1.-opa)*(1.-b.x)*k; }
+  #endif
   return vec4(col,opa*mask+1.-mask); }
 `;

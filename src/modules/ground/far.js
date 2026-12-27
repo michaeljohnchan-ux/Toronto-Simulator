@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RANGE, TILE } from '../../core/util.js';
-/** Horizon terrain: 1 km patches instanced at three densities, heights from the 64 m grid, colour from Sentinel-2. Patches with a loaded LOD0/1 tile are left out. Mirrored beyond the city so land runs to the horizon. */
+/** Horizon terrain: 1 km patches instanced at three densities, heights from the 64 m grid, colour from Sentinel-2. Patches with a loaded LOD0/1 tile are left out. */
 export async function createFar(ctx, uni) {
   const C = ctx.terrain.coarse, w = C.meta.w, h = C.meta.hgt, H = new Float32Array(w * h); for (let i = 0; i < H.length; i++) H[i] = C.h[i] * .02;
   const tH = new THREE.DataTexture(H, w, h, THREE.RedFormat, THREE.FloatType); tH.needsUpdate = true;
@@ -19,7 +19,7 @@ export async function createFar(ctx, uni) {
   const patchGeo = (n) => { const P = [], S = [], I = [], st = TILE / n; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { P.push(i * st, 0, j * st); S.push(0); } const id = (i, j) => j * (n + 1) + i; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) I.push(id(i, j), id(i, j + 1), id(i + 1, j + 1), id(i, j), id(i + 1, j + 1), id(i + 1, j));
     const ring = []; for (let i = 0; i < n; i++) ring.push([i, 0]); for (let j = 0; j < n; j++) ring.push([n, j]); for (let i = n; i > 0; i--) ring.push([i, n]); for (let j = n; j > 0; j--) ring.push([0, j]); const b = P.length / 3; for (const [i, j] of ring) { P.push(i * st, 0, j * st); S.push(1); } for (let k = 0; k < ring.length; k++) { const q = (k + 1) % ring.length, a = id(...ring[k]), c = id(...ring[q]); I.push(a, c, b + q, a, b + q, b + k); }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length), 3)); g.setAttribute('aSk', new THREE.Float32BufferAttribute(S, 1)); g.setIndex(I); return g; };
-  const PADX = 16, PADZ = 16, all = []; for (let tz = RANGE.tz0 - PADZ; tz <= RANGE.tz1; tz++) for (let tx = RANGE.tx0 - PADX; tx <= RANGE.tx1 + PADX; tx++) all.push([tx, tz, tx + '_' + tz]);
+  const PADX = 0, PADZ = 0 /* beyond the edge there is only mist (core/edge.js) */, all = []; for (let tz = RANGE.tz0 - PADZ; tz <= RANGE.tz1; tz++) for (let tx = RANGE.tx0 - PADX; tx <= RANGE.tx1 + PADX; tx++) all.push([tx, tz, tx + '_' + tz]);
   const lv = [16, 8, 2].map(n => { const g = patchGeo(n), a = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 2), 2); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aO', a); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.name = 'groundFar' + n; m.frustumCulled = false; m.receiveShadow = false; ctx.scene.add(m); return { g, a, n: 0 }; });
   const hid = new Map(); let dirty = true, lx = 1e9, lz = 1e9;
   return {

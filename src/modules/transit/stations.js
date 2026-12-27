@@ -8,7 +8,7 @@ const grow = (p, d) => { let A = 0; for (let i = 0, j = p.length - 1; i < p.leng
 
 export function createStations(ctx, routes, group, H) {
   const { services, collision } = ctx, rings = new Map(), events = new Map(), want = new Set();
-  for (const r of routes) r.ev.forEach((e, i) => { if (e.pass || !(RAIL.has(r.mode) || r.mode === 'subway')) return; const k = (r.mode === 'subway' ? 's:' : 'r:') + e.name; if (!events.has(k)) events.set(k, []); events.get(k).push({ r, i, e }); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) want.add(Math.floor((e.px + a * 250) / TILE) + '_' + Math.floor((e.pz + b * 250) / TILE)); });
+  for (const r of routes) r.ev.forEach((e, i) => { if (e.pass || e.out || !(RAIL.has(r.mode) || r.mode === 'subway')) return; const k = (r.mode === 'subway' ? 's:' : 'r:') + e.name; if (!events.has(k)) events.set(k, []); events.get(k).push({ r, i, e }); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) want.add(Math.floor((e.px + a * 250) / TILE) + '_' + Math.floor((e.pz + b * 250) / TILE)); });
 
   // ---- floors
   const floorOf = (R) => ({ poly: grow(R.poly, PAD), surface: 'concrete', platform: R, yAt: (x, z) => inside(x, z, R.poly) ? R.y : R.y - edge(x, z, R.poly) * 0.62 });
@@ -42,7 +42,7 @@ export function createStations(ctx, routes, group, H) {
   const unboard = (d) => { group.remove(d.m); d.m.geometry.dispose(); d.m.material.map.dispose(); d.m.material.emissiveMap = null; d.m.material.dispose(); d.m = null; };
 
   // ---- timetable questions
-  const until = (r, e, t) => { let b = 1e9; for (const v of H.vehicles) if (v.route === r) { const u = (((t + v.phase - e.a) % r.period) + r.period) % r.period, w = u < e.d - e.a - 4 ? 0 : r.period - u; if (w < b) { b = w; until.v = v; } } return b; };
+  const until = (r, e, t) => { let b = 1e9; for (const v of r.vs) { const u = (((t + v.phase - e.a) % r.period) + r.period) % r.period, w = u < e.d - e.a - 4 ? 0 : r.period - u; if (w < b) { b = w; until.v = v; } } return b; };
   /** next train at a station key; near = only tracks beside this point. {r, e, i, s (seconds), v} */
   const next = (key, near = null, only = null) => { let b = null; const t = H.now(); for (const q of events.get(key) || []) { if ((q.e.back && q.r.legs.length > 1) || (only && q.r.mode !== only)) continue; if (near) { const h = q.h || (q.h = q.r.legs[q.e.leg].at(q.e.s - q.r.type.length / 2, {})), l = Math.abs((near.x - h.x) * h.dz - (near.z - h.z) * h.dx); if (l > 7) continue; } const s = until(q.r, q.e, t); if (!b || s < b.s) b = { ...q, s, v: until.v }; } return b; };
   const lineOf = (r) => r.mode === 'subway' ? 'Line ' + r.id : r.mode === 'via' ? 'Intercity train' : r.name, sign = (q) => { const n = q.r.ev[(q.i + 1) % q.r.ev.length], l = q.e.turn ? n.leg : q.e.leg; return `${lineOf(q.r)} to ${q.r.signs[l]}`; }, inT = (s) => s < 8 ? 'now' : s < 90 ? `in ${Math.round(s / 5) * 5} s` : `in ${Math.round(s / 60)} min`;

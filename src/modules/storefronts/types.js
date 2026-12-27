@@ -1,4 +1,6 @@
 // Shop types and everything that follows from type + seed. Used on the main thread and in both workers, so it must stay deterministic and DOM-free.
+import { SHOPS } from '../shops/list.js';
+const SH = Object.fromEntries(SHOPS.map(s => [s.id, s]));       // units you can walk into: their front is drawn as designed there
 export const TYPES = ['gift', 'restaurant', 'cafe', 'bar', 'fastfood', 'bakery', 'convenience', 'grocery', 'clothing', 'jewellery', 'hair', 'nails', 'pharmacy', 'bank', 'clinic', 'office',
   'electronics', 'books', 'home', 'laundry', 'cannabis', 'liquor', 'gym', 'gallery', 'pets', 'flowers', 'auto', 'hotel', 'bigbox', 'vacant', 'lobby', 'cinema', 'community', 'optical', 'music', 'toys'];
 export const T = Object.fromEntries(TYPES.map((k, i) => [k, i]));
@@ -51,15 +53,18 @@ const MUTED = [['#1d1f21', '#f2efe8'], ['#24323a', '#f0e9da'], ['#2e3b2f', '#e9d
 
 /** Everything about one sign + frontage. s = {type, flags, seed, name, lang, w, h}. style: 0 lightbox 1 channel letters 2 painted/wood with goosenecks 3 printed panel 4 neon 5 halo letters */
 export function design(s) {
+  if (s.shop) return { type: s.type, key: TYPES[s.type], ...SH[s.shop].d };
   const r = (k) => hash(s.seed, k); let type = s.type, name = s.name, generic = false;
   if (type === 255 || !name) { if (type === T.vacant) name = ''; else { const g = pick(GENERIC, r(1)); name = g[0]; if (type === 255) type = g[1]; generic = true; } }
   const key = TYPES[type], d = DEF[type], chain = name && CHAINS.find(c => c[0].test(name)); let bg, fg, font, style;
   const cheap = ['convenience', 'laundry', 'grocery', 'fastfood', 'electronics', 'office', 'clinic', 'nails'].includes(key) || s.lang === 1 || s.lang === 6 || generic;
   if (chain) [, bg, fg, font, style] = chain;
   else { [bg, fg] = pick(cheap && r(2) < .8 ? BRIGHT : r(2) < .22 ? BRIGHT : MUTED, r(3)); font = pick(FONTS[key] || SANS, r(4)); const q = r(5); style = cheap ? (q < .62 ? 0 : q < .8 ? 3 : 1) : key === 'bar' ? (q < .35 ? 4 : q < .6 ? 2 : q < .8 ? 1 : 5) : (q < .3 ? 2 : q < .58 ? 1 : q < .74 ? 5 : q < .9 ? 3 : 0); }
+  if (s.sign) { const [b, f, st] = s.sign; if (b && f) { bg = b; fg = f; if (!chain) font = pick(FONTS[key] || SANS, r(4)); if (st == null) style = chain ? style : 1; } if (st != null) style = st; }      // colours as painted on the real sign (pipeline/stores)
   if (type === T.bigbox || type === T.bank) style = 1;
   const lang = LANG[s.lang], V = VOCAB[lang]; let sub = '';
   if (V && !chain && !/[\u0370-\u03ff\u0900-\u097f\u2e80-\u9fff\uac00-\ud7af]/.test(name || '')) { const l = V[key] || ((lang === 'zh' || lang === 'ko' || lang === 'hi') ? V.generic : null); if (l && r(6) < { zh: .92, ko: .75, el: .5, hi: .6 }[lang] || l && r(6) < .35 && !{ zh: 1, ko: 1, el: 1, hi: 1 }[lang]) sub = pick(l, r(7)); }
+  if (s.sign?.[3]) sub = s.sign[3];
   // frontage: 0 aluminium 1 traditional timber 2 tiled/brick with aluminium 3 black steel grid 4 stone/metal chain
   const q = r(8), front = type === T.bank || type === T.bigbox || type === T.hotel || chain ? 4 : s.h > 18 ? 4 : cheap ? (q < .45 ? 0 : q < .85 ? 2 : 1) : key === 'bar' ? (q < .6 ? 1 : 3) : (q < .3 ? 1 : q < .55 ? 0 : q < .8 ? 3 : 2);
   const paint = front === 1 ? pick(['#1d2b26', '#27303c', '#5b1f22', '#e8e3d6', '#2b2a29', '#31493f', '#8a2a22', '#1e3a5c', '#c8b98f', '#4a3323'], r(9)) : front === 3 ? '#17181a' : front === 4 ? (chain ? pick([bg, '#3a3c3f', '#d9d6cf'], r(9)) : pick(['#8f8a82', '#3a3c3f', '#c9c3b6'], r(9))) : pick(['#b9bcbf', '#8d9093', '#4a3a2c', '#2a2b2d', '#d6d4ce'], r(9));
@@ -69,6 +74,7 @@ export function design(s) {
 
 /** Metric layout of a unit: x = to the right for someone facing the shop, metres from its centre, y above the pavement. */
 export function layout(s, d) {
+  if (s.shop) return SH[s.shop].l;
   const r = (k) => hash(s.seed, k), W = s.w, one = s.h < 4.7; let top = one ? Math.max(2.9, s.h - .12) : s.h > 18 ? 4.7 + r(20) * .5 : 4.05 + r(20) * .35; if (d.type === T.bigbox) top = Math.min(s.h - .2, 5.6);
   const fh = Math.min(top - 2.35, d.type === T.bigbox ? 1.7 : d.front === 4 ? .85 + r(21) * .25 : .62 + r(21) * .34), cor = d.front === 1 ? .24 : d.front === 2 ? .1 : .06, fb = top - cor - fh, pw = Math.min(W * .08, d.front === 1 ? .26 : d.front === 4 ? .34 : d.front === 2 ? .3 : .1);
   let x0 = -W / 2 + pw, x1 = W / 2 - pw, side = 0; if (s.flags & F.SDOOR && W > 5) { side = r(22) < .5 ? -1 : 1; if (side < 0) x0 += 1.18; else x1 -= 1.18; }

@@ -1,6 +1,7 @@
 // Free flight (drone with inertia), landing glide, cinematic opening and the guided sky tour.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../core/util.js';
+import { EDGE } from '../../core/edge.js';
 const R = 0.7;
 
 export class Fly {
@@ -25,7 +26,7 @@ export class Fly {
       const go = Math.max(0, hit - R); p.x += dx * go; p.y += dy * go; p.z += dz * go; left -= go / s; const vn = v.x * w.rnx + v.y * w.rny + v.z * w.rnz; if (vn < 0) { v.x -= vn * w.rnx; v.y -= vn * w.rny; v.z -= vn * w.rnz; } else break;
     }
     if (w.push(p.x, p.z, R, p.y - 0.4, p.y + 0.4)) { if (w.depth > 6) { p.y = Math.min(p.y + 40 * dt, w.hitRef.y1 + 1.5); } else { p.x = w.px; p.z = w.pz; } }
-    const X = 21800, Z0 = -24300, Z1 = 9000; p.x = clamp(p.x, -X, X + 800); p.z = clamp(p.z, Z0, Z1);
+    p.x = clamp(p.x, EDGE.x0, EDGE.x1); p.z = clamp(p.z, EDGE.z0, EDGE.z1);       // player/edge.js turns you back before this
     let g = w.ground(p.x, p.z); if (w.wy === w.wy) g = w.wy; g = Math.max(g, w.floorAt(p.x, p.z, p.y, 0.2)) + 1.2; if (p.y < g) { p.y = g; if (v.y < 0) v.y *= -0.05; } if (p.y > 6000) { p.y = 6000; v.y = Math.min(0, v.y); }
   }
   camera(cam) { const P = this.P; cam.position.copy(P.position); cam.rotation.set(P.camPitch, -P.camYaw, this.roll); return P.settings.fov + (P.settings.motionFx ? clamp(this.v.length() / 400) * 10 + (P.input.run && P.input.moving ? 5 : 0) : 0); }
@@ -45,11 +46,11 @@ export class Rail {
 
 /** Where every visit starts: the north lawns of Olympic Island, the whole skyline across the harbour. Chosen because it is light: 40 % of the triangles of South Bay, half of Front Street, and there in half the time
     (node tools/perf-spots.mjs compares places). Do not move it downtown: slow computers never got past loading there. */
-export const LANDING = { x: 905, z: 2138, yaw: 342, pitch: 5 };
-/** first visit: low over the lake, across the islands, down onto the lawn. Stays out of the city, which is still loading */
+export const LANDING = { x: -116, z: 535, yaw: 8, pitch: 4 };
+/** first visit: in low over the harbour, out of the mist, down onto the beach. Stays out of the city, which is still loading */
 export function introKeys(end) {
-  const P = [[2050, 34, 3700], [1720, 52, 3130], [1370, 64, 2670], [1080, 46, 2370], [945, 22, 2210]], L = [[300, 120, 0], [260, 130, -100], [240, 140, -200], [240, 140, -250], [240, 140, -280]], T = [0, 4, 7.4, 10.4, 12.6];
-  const k = P.map((p, i) => ({ p: [p[0], Math.max(p[1], end.y + 6), p[2]], look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 1800; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 14.6 }); return k;
+  const P = [[720, 30, 900], [560, 40, 850], [350, 38, 780], [130, 24, 690], [-40, 11, 605]], L = [[-60, 150, 0], [-60, 170, 0], [-40, 180, -60], [-30, 150, -120], [-20, 120, -200]], T = [0, 3.2, 6.2, 9, 11];
+  const k = P.map((p, i) => ({ p: [p[0], Math.max(p[1], end.y + 6), p[2]], look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 1800; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 13 }); return k;
 }
 /** short drop-in for returning visitors */
 export function dropKeys(end) {
@@ -57,10 +58,10 @@ export function dropKeys(end) {
   return [{ p: [end.x - s * 3, end.y + H, end.z - c * 3], look: [end.x + s * 90, end.y, end.z + c * 90], t: 0, v: 0.4 }, { p: [end.x - s * 1.5, end.y + 34, end.z - c * 1.5], look: [end.x + s * 75, end.y + 4, end.z + c * 75], t: 2.6 }, { p: [end.x, end.y, end.z], look, t: 4.4 }];
 }
 export const TOUR = [
-  { p: [900, 160, 1500], look: [100, 170, -100], text: 'Inner Harbour and the skyline' }, { p: [60, 300, 760], look: [-10, 300, 0], text: 'CN Tower, 553 m' }, { p: [-520, 330, 330], look: [-60, 200, 40], text: 'Rogers Centre' }, { p: [-1500, 230, 520], look: [-1000, 40, 250], text: 'Fort York and CityPlace' },
-  { p: [-2500, 210, 700], look: [-2100, 10, 1000], text: 'Exhibition Place' }, { p: [-2350, 260, -900], look: [-1200, 60, -900], text: 'West Queen West' }, { p: [-1700, 260, -2600], look: [-1000, 40, -2500], text: 'Kensington Market and Spadina' }, { p: [-1500, 230, -3500], look: [-1886, 90, -3900], text: 'Casa Loma' },
-  { p: [-650, 230, -3350], look: [-640, 40, -2700], text: 'Royal Ontario Museum and Bloor Street' }, { p: [-300, 220, -2450], look: [-150, 60, -1900], text: "Queen's Park" }, { p: [250, 340, -1950], look: [330, 60, -1200], text: 'City Hall and the Financial District' }, { p: [1250, 330, -1500], look: [600, 100, -900], text: 'Yonge and Dundas' },
-  { p: [2350, 210, -1500], look: [2150, 20, -900], text: 'Distillery District and the Don' }, { p: [2300, 190, 0], look: [1300, 120, -400], text: 'St. Lawrence and the Port Lands' }, { p: [1700, 150, 1500], look: [300, 150, 0], text: 'Toronto Islands' }, { p: [900, 160, 1500], look: [100, 170, -100], text: '' },
+  { p: [900, 160, 760], look: [100, 170, -100], text: 'Inner Harbour and the skyline' }, { p: [-60, 300, 700], look: [-10, 300, 0], text: 'CN Tower, 553 m' }, { p: [-620, 330, 330], look: [-60, 200, 40], text: 'Rogers Centre' }, { p: [-1300, 230, 380], look: [-1000, 40, 250], text: 'Fort York and CityPlace' },
+  { p: [-1560, 230, -700], look: [-900, 40, -1000], text: 'Queen Street West' }, { p: [-1600, 230, -2250], look: [-1000, 40, -2300], text: 'Kensington Market and Spadina' }, { p: [-1250, 230, -3250], look: [-640, 40, -2700], text: 'Royal Ontario Museum and Bloor Street' }, { p: [-300, 220, -3300], look: [-250, 60, -2500], text: 'Yorkville' },
+  { p: [-150, 220, -2650], look: [-150, 60, -1900], text: "Queen's Park" }, { p: [250, 340, -1950], look: [330, 60, -1200], text: 'City Hall and the Financial District' }, { p: [1250, 330, -1500], look: [600, 100, -900], text: 'Yonge and Dundas' },
+  { p: [2350, 210, -1500], look: [2150, 20, -900], text: 'Distillery District and the Don' }, { p: [2150, 190, 60], look: [1300, 120, -400], text: 'St. Lawrence and the waterfront' }, { p: [1500, 160, 640], look: [300, 150, -100], text: '' }, { p: [900, 160, 760], look: [100, 170, -100], text: '' },
 ].map((k, i) => ({ ...k, t: i * 11, v: 1 }));
 
 export class Cinematic {

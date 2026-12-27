@@ -156,7 +156,7 @@ def public_art():
     m, _, g, f = pyogrio.raw.read(f"/vsizip/{p}/EDC_PUBLIC_ART_MONUMENT_WGS84.shp"); c = {k: v for k, v in zip(m["fields"], f)}; out = []
     X, Z = ll_to_local(c["LONGITUDE"].astype(float), c["LATITUDE"].astype(float))
     for i in range(len(g)):
-        if not c["ARTWORKNAM"][i]: continue
+        if not c["ARTWORKNAM"][i] or not (X0 < X[i] < X1 and Z0 < Z[i] < Z1): continue
         a = [title_case(q) for q in (c["ARTIST"][i] or "").split(",")]; a = f"{a[1]} {a[0]}" if len(a) == 2 else ", ".join(a); y = str(c["CREATEYEAR"][i] or "")
         out.append([title_case(c["ARTWORKNAM"][i]), round(float(X[i])), round(float(Z[i])), a.strip(), y if y.isdigit() else ""])
     return out
@@ -171,7 +171,7 @@ def official_hoods():
 
 
 def index():
-    log("roads"); R = roads(None, "road")
+    log("roads"); R = [q for q in roads(None, "road") if q["xz"][:, 0].max() > X0 and q["xz"][:, 0].min() < X1 and q["xz"][:, 1].max() > Z0 and q["xz"][:, 1].min() < Z1]
     names = {}; use = collections.defaultdict(list); cn = collections.defaultdict(set)
     kinds = [road_kind(r) for r in R]
     for r, k in zip(R, kinds):
@@ -211,7 +211,7 @@ def index():
     toronto = None
     D = overture("division_area", ["names", "subtype", "geometry", "is_land"]).to_pylist(); DG = wkb_to_local([r["geometry"] for r in D])
     for r, g in zip(D, DG):
-        if name_of(r) == "Toronto" and r["subtype"] == "county": toronto = shapely.make_valid(g)
+        if name_of(r) == "Toronto" and r["subtype"] == "county": toronto = shapely.make_valid(g).intersection(box(X0, Z0, X1, Z1))
     shapely.prepare(toronto)
     for n in N:
         S = use[n]; k = min(q[0] for q in S); M = linemerge(MultiLineString([q[1]["xz"] for q in S])) if len(S) > 1 else LineString(S[0][1]["xz"])
@@ -250,6 +250,7 @@ def index():
     # colloquial (small, unhyphenated) names win over the city's statistical areas
     off.sort(key=lambda h: (("-" in h[0]) and h[1].area > 4e5, h[1].area)); hoods += off + sorted(city, key=lambda h: h[1].area)
     hn, hp, hr, hv, hc = [], [], [], [], []
+    hoods = [(n, q, lev) for n, g, lev in hoods if lev < 2 and (q := shapely.make_valid(g).intersection(box(X0, Z0, X1, Z1))).area > 6e4]     # the map is the city centre: no other municipalities
     for n, g, lev in hoods:
         g = shapely.make_valid(shapely.simplify(g, 9)); rings = [p.exterior for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 3e4 or lev == 0 and p.geom_type == "Polygon"]
         c = max((Polygon(q) for q in rings), key=lambda q: q.area).representative_point() if rings else None
@@ -259,7 +260,7 @@ def index():
         hn.append(n); hc += [c.x, c.y]; hr.append(len(rings))
         for q in rings: a = np.asarray(q.coords)[:-1]; hv.append(len(a)); hp.append(a)
     log(len(hn), "neighbourhoods")
-    st, go, line_pts = stations(); log(len(st), "rapid transit stations", len(go), "GO")
+    st, go, line_pts = stations(); st, go = ([q for q in L if X0 < q[1] < X1 and Z0 < q[2] < Z1] for L in (st, go)); log(len(st), "rapid transit stations", len(go), "GO")
     # parks and squares worth finding
     pk = []
     for t in ("land_use", "land", "water"):
@@ -308,7 +309,7 @@ def labels(R, kinds, use, names, hoods, meta, toronto, pk, W):
     first = {MOTORWAY: -4, PRIMARY: -3, SECONDARY: -3, TERTIARY: -2, LOCAL: -1, SERVICE: 1, PED: 0}
     pts = []           # (first level, kind, name, x, z, px size)
     big = {"Etobicoke", "North York", "Scarborough", "York", "East York", "Mississauga", "Vaughan", "Markham", "Richmond Hill", "Brampton", "Pickering"}
-    pts += [(-6, 0, "Toronto", 0, -1700, 17), (-6, 3, "Lake Ontario", 3500, 6600, 13)]
+    pts += [(-6, 0, "Toronto", 0, -1700, 17), (-6, 3, "Lake Ontario", 1200, 3650, 13)]
     ctr = {n: (hx, hz) for n, hx, hz in zip(meta["hoods"], np.array(0) if False else [0] * len(meta["hoods"]), [0] * len(meta["hoods"]))}
     for n, g, lev in hoods:
         c = g.centroid if g.contains(g.centroid) else g.representative_point()

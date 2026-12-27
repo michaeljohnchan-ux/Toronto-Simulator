@@ -17,7 +17,7 @@ _inv = Transformer.from_crs(26917, 4326, always_xy=True)
 E0, N0 = _fwd.transform(ORIGIN_LON, ORIGIN_LAT)
 LAKE_ELEV = 74.6            # metres CGVD2013 that map to y = 0
 TILE = 1024                 # metres
-TX0, TX1, TZ0, TZ1 = -21, 21, -24, 7      # inclusive tile range of the whole city
+TX0, TX1, TZ0, TZ1 = -2, 2, -4, 0      # the map: Bathurst to the Don, Yorkville to the inner harbour (same as RANGE in src/core/util.js)
 CORE = (-5, 5, -6, 3)       # inclusive tx0,tx1,tz0,tz1: full-detail downtown core
 
 

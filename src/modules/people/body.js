@@ -84,7 +84,7 @@ const qmul = (a, b, o) => { const [x, y, z, w] = a, [X, Y, Z, W] = b; o[0] = w *
 const rot = (q, x, y, z) => { const [a, b, c, w] = q, tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx]; };
 /** combos: [[name, base, overlay?], ...] -> {tex, H, W, clip:{name:{row,n,dur,travel}}} ; travel is metres per hip height per cycle */
 export function bakeClips(B, combos) {
-  const P = B.P, m = B.m, N = m.ids.length, W = N * NB * 3, clip = {}; let H = 0; for (const [name, base] of combos) { const c = B.clip[base]; clip[name] = { row: H, n: c.n, dur: c.dur, travel: c.travel }; H += c.n + 1; }
+  const P = B.P, m = B.m, N = m.ids.length, W = N * NB * 3, clip = {}; let H = 0; for (const [name, base] of combos) { const c = B.clip[base]; clip[name] = { row: H, n: c.n, dur: c.dur, travel: c.travel }; H += c.n + 1; } const own = H; H += 1;     // one row for the player's own body (avatar.js)
   const D = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat, wq = Array.from({ length: NB }, () => [0, 0, 0, 1]), wp = Array.from({ length: NB }, () => [0, 0, 0]), lq = [0, 0, 0, 1];
   const quats = new Float32Array(NB * 4);
   for (const [name, base, over] of combos) {
@@ -105,7 +105,7 @@ export function bakeClips(B, combos) {
       if (f === 0) C.q0 = wq.map(q => q.slice());
     }
   }
-  return { data: D, W, H, clip };
+  return { data: D, W, H, clip, own };
 }
 /** props are modelled in the posed world frame of a clip's first frame and carried back to the rest pose of the bone that holds them */
 export function makeProps(B, bake, id, clipName, kind, tint = 2) {

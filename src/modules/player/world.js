@@ -87,11 +87,14 @@ export class World {
   }
   /** A building volume that a street runs through (bridge over a road, covered lane): the carriageway and its sidewalks stay open. */
   passage(s, x, z, y) {
+    if (this.open(s, x, z, y)) return true;
     if (typeof s.key !== 'string' || !s.key.startsWith('b:')) return false; const R = this.ctx.services.get('roads'); if (!R?.nearest) return false; const c = s._pc || (s._pc = { x: 1e9, z: 0, r: null });
     if (Math.abs(c.x - x) > 0.4 || Math.abs(c.z - z) > 0.4) { c.x = x; c.z = z; c.r = R.nearest(x, z, { maxDist: 14, y }); } const r = c.r; return !!r && r.dist < r.width / 2 + 3 && Math.abs(r.y - y) < 2.2 && inside(r.x, r.z, s.poly);
   }
+  /** Rooms you can walk into (src/modules/shops) stand inside a building's solid: collision.holes lists where only the room's own solids ('shop:...') count. */
+  open(s, x, z, y) { const H = this.ctx.collision.holes; if (!H?.length || typeof s.key === 'string' && s.key.startsWith('shop:')) return false; for (const h of H) if (h.has(x, y, z)) return true; return false; }
   /** lowest solid underside above y0 and below y1 over the circle centre, or Infinity */
-  ceiling(x, z, y0, y1) { const c = this.ctx.collision; let m = Infinity; for (const s of c.at(c.grid, x, z)) if (s.y0 >= y0 && s.y0 < y1 && s.y0 < m && inside(x, z, s.poly)) m = s.y0; return m; }
+  ceiling(x, z, y0, y1) { const c = this.ctx.collision; let m = Infinity; for (const s of c.at(c.grid, x, z)) if (s.y0 >= y0 && s.y0 < y1 && s.y0 < m && inside(x, z, s.poly) && !this.open(s, x, z, s.y0)) m = s.y0; return m; }
   blocked(x, z, r, y0, y1) { return this.push(x, z, r, y0, y1, 1); }
   /** 3D ray against solids (walls, tops, undersides) -> distance or max. Direction must be unit length. */
   raycast(ox, oy, oz, dx, dy, dz, max, skip = null) {
@@ -105,9 +108,9 @@ export class World {
         if (h > 1e-6) for (let a = 0, b = p.length - 1; a < p.length; b = a++) {
           const ax = p[b][0], az = p[b][1], ux = p[a][0] - ax, uz = p[a][1] - az, D = dx * uz - dz * ux; if (Math.abs(D) < 1e-12) continue;
           const wx = ax - ox, wz = az - oz, T = (wx * uz - wz * ux) / D, U = (wx * dz - wz * dx) / D; if (T < 0 || T >= best || U < 0 || U > 1) continue;
-          const y = oy + dy * T; if (y < s.y0 || y > s.y1) continue; best = T; const l = Math.hypot(ux, uz), g = D > 0 ? -1 : 1; this.rnx = uz / l * g; this.rnz = -ux / l * g; this.rny = 0;
+          const y = oy + dy * T; if (y < s.y0 || y > s.y1 || this.open(s, ox + dx * T, oz + dz * T, y)) continue; best = T; const l = Math.hypot(ux, uz), g = D > 0 ? -1 : 1; this.rnx = uz / l * g; this.rnz = -ux / l * g; this.rny = 0;
         }
-        const top = dy < 0 ? s.y1 : s.y0, T = Math.abs(dy) > 1e-6 ? (top - oy) / dy : -1; if (T >= 0 && T < best && inside(ox + dx * T, oz + dz * T, p)) { best = T; this.rnx = this.rnz = 0; this.rny = dy < 0 ? 1 : -1; }
+        const top = dy < 0 ? s.y1 : s.y0, T = Math.abs(dy) > 1e-6 ? (top - oy) / dy : -1; if (T >= 0 && T < best && inside(ox + dx * T, oz + dz * T, p) && !this.open(s, ox + dx * T, oz + dz * T, top)) { best = T; this.rnx = this.rnz = 0; this.rny = dy < 0 ? 1 : -1; }
       }
       if (h < 1e-6) break; if (tx < tz) { t = tx; tx += S * ix; i += sx; } else { t = tz; tz += S * iz; j += sz; }
     }

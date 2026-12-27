@@ -5,6 +5,7 @@ import { REG, STATIC_LAYERS } from './draw.js';
 import { signMaterial, trimMaterial, windowMaterial } from './materials.js';
 import { PROUD } from './geo.js';
 import { createPlaces } from './places.js';
+import { SHOPS, OPEN, claims, slot } from '../shops/list.js';
 /* STOREFRONTS & SIGNAGE. Data: pipeline/build_storefronts.py. One instanced draw for every sign, plate, post and billboard, one for every glazed front (interiors are
    traced in the shader), and one merged mesh per 128 m chunk within 150 m for the relief (pilasters, awnings, patios). Faces are drawn by worker.js into a tiered atlas.
    Services: places {search, near, all, streets}, storefronts {near(x,z,r) -> [{x,z,nx,nz,w,type,name,open,close,patio,walk}]} */
@@ -45,8 +46,9 @@ export default async function create(ctx) {
   async function load(tx, tz) {
     if (!inRange(tx, tz)) return null; const [p] = await Promise.all([ctx.loadPack(`data/storefronts/${tx}_${tz}.bin`), ctx.terrain.load(tx, tz)]); if (!p) return { key: tx + '_' + tz, cs: [] };
     const key = tx + '_' + tz, ox = tx * TILE, oz = tz * TILE, N = p.meta.names, nm = (i) => i === 65535 ? '' : N[i], cs = new Set(), H = ctx.heightAt, X = ctx.exclusions, add = (x, z, o) => { const c = chunk(ck(x, z), key); o.tile = key; cs.add(c); return c; };
-    const n = p.x?.length || 0; for (let i = 0; i < n; i++) { const x = p.x[i] / 60 + ox, z = p.z[i] / 60 + oz; if (X.has('sign', x, z)) continue; const a = ang(p.dir[i]), nx = Math.cos(a), nz = Math.sin(a), w = p.w[i] / 100, f = (s, o) => H(x + nz * s + nx * o, z - nx * s + nz * o); const y = Math.min(f(-w / 2, .6), f(0, .6), f(w / 2, .6)) + .02;
-      const s = { x: x + nx * PROUD, y, z: z + nz * PROUD, a, nx, nz, w, h: p.h[i] / 10, type: p.type[i], flags: p.flags[i], walk: p.walk[i] / 10, name: nm(p.name[i]), lang: p.lang[i], seed: (p.x[i] * 7919 ^ p.z[i] * 104729) | 0 }; s.d = design(s); s.l = layout(s, s.d); add(x, z, s).shops.push(s); }
+    const n = p.x?.length || 0; for (let i = 0; i < n; i++) { const x = p.x[i] / 60 + ox, z = p.z[i] / 60 + oz; if (X.has('sign', x, z) || claims(x, z)) continue; const a = ang(p.dir[i]), nx = Math.cos(a), nz = Math.sin(a), w = p.w[i] / 100, f = (s, o) => H(x + nz * s + nx * o, z - nx * s + nz * o); const y = Math.min(f(-w / 2, .6), f(0, .6), f(w / 2, .6)) + .02;
+      const s = { x: x + nx * PROUD, y, z: z + nz * PROUD, a, nx, nz, w, h: p.h[i] / 10, type: p.type[i], flags: p.flags[i], walk: p.walk[i] / 10, name: nm(p.name[i]), sign: p.sg && p.sg[i] !== 65535 ? p.meta.signs[p.sg[i]] : undefined, lang: p.lang[i], seed: (p.x[i] * 7919 ^ p.z[i] * 104729) | 0 }; s.d = design(s); s.l = layout(s, s.d); add(x, z, s).shops.push(s); }
+    for (const q of SHOPS) if (!q.own && Math.floor(q.x / TILE) === tx && Math.floor(q.z / TILE) === tz) { const s = slot(q, H); s.d = design(s); s.l = layout(s, s.d); add(q.x, q.z, s).shops.push(s); }
     const S0 = (x, z, o) => add(x, z, o).signs.push(o);
     for (let i = 0; i < (p.px?.length || 0); i++) { const x = p.px[i] / 60 + ox, z = p.pz[i] / 60 + oz; if (X.has('sign', x, z)) continue; S0(x, z, { k: 'post', x, z, y: H(x, z), a: ang(p.pa[i]), b: ang(p.pb[i]), na: nm(p.na[i]), nb: nm(p.nb[i]), modern: !!(p.pf[i] & 1), sig: !!(p.pf[i] & 2), lang: p.pf[i] >> 2, tab: nm(p.ph[i]), seed: (x * 31 + z * 17) | 0 }); }
     for (let i = 0; i < (p.rx?.length || 0); i++) { const x = p.rx[i] / 60 + ox, z = p.rz[i] / 60 + oz; if (!X.has('sign', x, z)) S0(x, z, { k: 'reg', x, z, y: H(x, z), a: ang(p.rd[i]), t: p.rt[i], v: p.rv[i] }); }
@@ -57,7 +59,7 @@ export default async function create(ctx) {
   ctx.tiles.layer({ name: 'storefronts', lods: [{ radius: R2, load }], unload(h) { for (const c of h.cs) { c.tiles.delete(h.key); c.shops = c.shops.filter(s => s.tile !== h.key); c.signs = c.signs.filter(s => s.tile !== h.key); if (!c.tiles.size) { drop(c); chunks.delete(c.k); } } dirty = true; } });
   const drop = (c) => { if (c.mesh) { group.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } c.state = 0; };
   let summer = true;
-  const buildChunk = (c) => { c.state = 1; geoJobs++; const o = [Math.floor(c.cx), c.shops[0]?.y || 0, Math.floor(c.cz)]; c.o = o; W2.postMessage({ t: 'geo', key: c.k, summer, slots: c.shops.map(({ x, y, z, nx, nz, w, h, type, flags, walk, name, lang, seed }) => ({ x: x - o[0], y: y - o[1], z: z - o[2], nx, nz, w, h, type, flags, walk, name, lang, seed })) }); };
+  const buildChunk = (c) => { c.state = 1; geoJobs++; const o = [Math.floor(c.cx), c.shops[0]?.y || 0, Math.floor(c.cz)]; c.o = o; W2.postMessage({ t: 'geo', key: c.k, summer, slots: c.shops.map(({ x, y, z, nx, nz, w, h, type, flags, walk, name, lang, seed, shop, sign }) => ({ x: x - o[0], y: y - o[1], z: z - o[2], nx, nz, w, h, type, flags, walk, name, lang, seed, shop, sign })) }); };
   W2.onerror = (e) => { console.error('storefronts geo', e.message); geoJobs = 0; };
   W2.onmessage = ({ data: m }) => { geoJobs--; const c = chunks.get(m.key); if (!c || c.state !== 1) return; if (c.mesh) { group.remove(c.mesh); c.mesh.geometry.dispose(); } c.mesh = null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.g.position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.g.normal, 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(m.g.color, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(m.g.uv, 2)); g.setIndex(new THREE.BufferAttribute(m.g.index, 1)); c.state = 2; if (!m.g.index.length) return; const me = new THREE.Mesh(g, mats.trim); me.position.fromArray(c.o); me.castShadow = me.receiveShadow = true; group.add(me); c.mesh = me; };
   // ---- atlas cells
@@ -79,7 +81,7 @@ export default async function create(ctx) {
   const AWAY = Math.PI / 2;
   function shop(s, d) {
     const { d: D, l: L } = s, near = d < R1, y = s.y, off = near ? .3 : .2;
-    put(wins, [s.x - org.x, y - org.y, s.z - org.z, s.a], [L.W, L.top, L.fb, L.stall], [L.x0, L.x1, L.dx, L.dw], [L.rec, L.transom, L.panes, L.depth], [D.interior, Math.abs(s.seed % 997) + .5, D.open, D.close], [pk(D.paint), pk(D.base), (D.shutter ? 1 : 0) | (D.type === T.vacant ? 2 : 0) | D.front << 4, D.day]);
+    if (!OPEN.has(s.shop)) put(wins, [s.x - org.x, y - org.y, s.z - org.z, s.a], [L.W, L.top, L.fb, L.stall], [L.x0, L.x1, L.dx, L.dw], [L.rec, L.transom, L.panes, L.depth], [D.interior, Math.abs(s.seed % 997) + .5, D.open, D.close], [pk(D.paint), pk(D.base), (D.shutter ? 1 : 0) | (D.type === T.vacant ? 2 : 0) | D.front << 4, D.day]);
     const lift = s.flags & F.SIDE ? .8 : 1; if (D.name) {
       const w = Math.max(1.5, (L.W - .1) * (D.style === 2 ? .94 : 1)) * lift, h = L.fh * .94, a = w / h, id = `${D.name}|${s.seed}`, j = { kind: 'fascia', name: D.name, sub: D.sub, bg: D.bg, fg: D.fg, font: D.font, style: D.style, seed: s.seed, a }, dep = [.17, .05, .05, .03, .06, .05][D.style];
       const e = d < 30 ? (face('xl', id, j), face('m', id, j), best(['xl', 'm', 'f'], id)) : d < R1 ? (face('m', id, j), best(['m', 'xl', 'f'], id)) : (face('f', id, j), best(['f', 'm', 'xl'], id)); sign(s.x + s.nx * off, y + L.fb + L.fh * .03, s.z + s.nz * off, s.a, w, h, dep, D.style, e, D.bgc ||= col(D.bg), [1, 1.5, .4, .25, 1.6, 1.3][D.style], D.style === 0 ? .3 : .5, D.close + .8);
@@ -107,7 +109,7 @@ export default async function create(ctx) {
   }
   let tick = 0, nightWas = -1, hourWas = -1;
   ctx.events.on('teleport', () => { last.x = 1e9; });
-  ctx.services.provide('storefronts', { near(x, z, r) { const out = []; for (const c of chunks.values()) if (Math.hypot(c.cx - x, c.cz - z) < r + 91) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push({ x: s.x, y: s.y, z: s.z, nx: s.nx, nz: s.nz, w: s.w, type: s.d.key, name: s.d.name, open: s.d.open, close: s.d.close, patio: !!(s.flags & (F.PATIO | F.CURB)), walk: s.walk }); return out; } });
+  ctx.services.provide('storefronts', { refresh() { dirty = true; }, near(x, z, r) { const out = []; for (const c of chunks.values()) if (Math.hypot(c.cx - x, c.cz - z) < r + 91) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push({ x: s.x, y: s.y, z: s.z, nx: s.nx, nz: s.nz, w: s.w, type: s.d.key, name: s.d.name, open: s.d.open, close: s.d.close, patio: !!(s.flags & (F.PATIO | F.CURB)), walk: s.walk }); return out; } });
   const api = { busy: true, stats: () => ({ signs: signs.n, wins: wins.n, chunks: chunks.size, meshes: [...chunks.values()].filter(c => c.mesh).length, pend: pend.size, want: want.length }), update(dt) {
     const cam = ctx.camera.position, h = env.time; uHour.value = h; pump(); tick += dt; const su = !['winter'].includes(env.season); if (su !== summer) { summer = su; for (const c of chunks.values()) if (c.state === 2) c.state = 3; }
     const m = Math.hypot(cam.x - last.x, cam.y - last.y, cam.z - last.z); if (dirty || m > 14 || Math.abs(h - hourWas) > .25 || Math.abs(env.night - nightWas) > .2 || late && tick > .5) { if (tick > .12 || m > 200) { tick = 0; dirty = late = false; last.copy(cam); hourWas = h; nightWas = env.night; rebuild(cam); } }

@@ -1,6 +1,7 @@
 // City index: street names, intersections, neighbourhoods, stations, parks, public art, map labels, plus "where am I" queries.
 import { decode, K } from './mapraster.js';
-import { pointInPoly } from '../../core/util.js';
+import { pointInPoly, inRange } from '../../core/util.js';
+import { inside } from '../../core/edge.js';
 const SHORT = { street: 'st', avenue: 'ave', av: 'ave', road: 'rd', boulevard: 'blvd', drive: 'dr', crescent: 'cres', court: 'ct', place: 'pl', parkway: 'pkwy', square: 'sq', terrace: 'terr', gardens: 'gdns', circle: 'circ', expressway: 'expy', heights: 'hts', west: 'w', east: 'e', north: 'n', south: 's', saint: 'st', mount: 'mt', and: '&', at: '&' };
 /** search form of a name: lower case, no accents or punctuation, sign abbreviations */
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f.'’]/g, '').replace(/[\/+]/g, ' & ').replace(/[^a-z0-9& ]+/g, ' ').trim().split(/\s+/).map(w => SHORT[w] || w).join(' ');
@@ -20,7 +21,7 @@ export class CityData {
   labels() { return this._labels ||= this.ctx.loadPack('data/ui/labels.bin').catch(() => null); }
   hoodAt(x, z) { if (!this.ok) return ''; for (const h of this.hoods) { const b = h.bb; if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) continue; for (const r of h.rings) if (pointInPoly(x, z, r)) return h.name; } return z > 1200 || x > 14000 ? 'Lake Ontario' : ''; }
   tile(tx, tz) {
-    const k = tx + '_' + tz; if (tx < -11 || tx > 10 || tz < -12 || tz > 3) return null; const e = this.tiles.get(k); if (e !== undefined) return e;
+    const k = tx + '_' + tz; if (!inRange(tx * 2, tz * 2) && !inRange(tx * 2 + 1, tz * 2 + 1)) return null; const e = this.tiles.get(k); if (e !== undefined) return e;
     this.tiles.set(k, null); this.ctx.loadBin(`data/ui/map/2/${k}.bin`).then(b => { this.tiles.set(k, b ? decode(b) : null); if (this.tiles.size > 12) for (const q of this.tiles.keys()) { if (this.tiles.size <= 8) break; if (q !== k) this.tiles.delete(q); } }).catch(() => { }); return null;
   }
   /** nearest named street from the map tiles: {name, idx, dist, k, ax, az (unit direction)} */
@@ -45,12 +46,13 @@ export class CityData {
   }
   // --- search ---------------------------------------------------------------------------------------------------------
   entries() {
-    if (this._e) return this._e; if (!this.ok) return []; const E = [], p = this.p, add = (kind, name, sub, x, z, w, extra) => E.push({ kind, name, sub, x, z, w, n: norm(name), ...extra });
+    if (this._e) return this._e; if (!this.ok) return []; const E = [], p = this.p, add = (kind, name, sub, x, z, w, extra) => inside(x, z, 100) && E.push({ kind, name, sub, x, z, w, n: norm(name), ...extra });
     this.hoods.forEach((h, i) => add('hood', h.name, 'Neighbourhood', h.x, h.z, i < 30 ? 34 : h.name.includes('-') ? 20 : 27));
     for (const s of this.stations) { const go = s[3][0] === 'GO'; add('station', s[0] + (go ? ' GO' : ''), go ? 'GO train station' : `Line ${s[3].join(' and ')} station`, s[1], s[2], go ? 24 : 32, { lines: s[3] }); }
     for (const q of this.parks) add(q[4] ? 'water' : 'park', q[0], '', q[1], q[2], Math.min(26, 8 + Math.log2(q[3] / 4000) * 2.2));
     for (const a of this.art) add('art', a[0], [a[3], a[4]].filter(Boolean).join(', ') || 'Public art', a[1], a[2], 11);
-    for (let i = 0; i < this.names.length; i++) { const k = p.street_k[i]; if ((k & 31) > 7) continue; add('street', this.names[i], '', p.street_x[i], p.street_z[i], (k & 32 ? 0 : 9) + Math.max(0, 6 - (k & 31)) * 2.6 + Math.min(4, p.street_len[i] / 4000), { idx: i }); }
+    for (let i = 0; i < this.names.length; i++) { const k = p.street_k[i]; if ((k & 31) > 7) continue; let x = p.street_x[i], z = p.street_z[i], bd = 1e9; if (!inside(x, z, 100)) for (let j = this.ixStart[i]; j < this.ixStart[i + 1]; j++) { const c = this.ixList[j], d = Math.hypot(p.ix_x[c] - 350, p.ix_z[c] + 900); if (d < bd && inside(p.ix_x[c], p.ix_z[c], 100)) { bd = d; x = p.ix_x[c]; z = p.ix_z[c]; } }       // long streets: a corner that is on the map
+      add('street', this.names[i], '', x, z, (k & 32 ? 0 : 9) + Math.max(0, 6 - (k & 31)) * 2.6 + Math.min(4, p.street_len[i] / 4000), { idx: i }); }
     for (const e of E) if (!e.sub) e.place = true; return this._e = E;
   }
   subOf(e) { return e.sub || (e.sub = this.hoodAt(e.x, e.z) || 'Toronto'); }
@@ -66,7 +68,7 @@ export class CityData {
   }
   intersections(a, b) {
     const N = this.names, p = this.p, m = (this._nn ||= N.map(norm)), cand = []; for (let i = 0; i < N.length; i++) if (m[i].startsWith(a)) cand.push(i); if (cand.length > 60) cand.length = 60; const out = [];
-    for (const i of cand) for (let j = this.ixStart[i]; j < this.ixStart[i + 1]; j++) { const x = this.ixList[j], o = p.ix_a[x] === i ? p.ix_b[x] : p.ix_a[x]; if (!m[o].startsWith(b)) continue; const d = Math.hypot(p.ix_x[x], p.ix_z[x]); out.push({ kind: 'cross', name: `${N[i]} at ${N[o]}`, sub: '', x: p.ix_x[x], z: p.ix_z[x], score: 118 - p.ix_k[x] * 3 - Math.min(12, d / 1500) - (m[i].length - a.length) * 0.4 }); }
+    for (const i of cand) for (let j = this.ixStart[i]; j < this.ixStart[i + 1]; j++) { const x = this.ixList[j], o = p.ix_a[x] === i ? p.ix_b[x] : p.ix_a[x]; if (!m[o].startsWith(b) || !inside(p.ix_x[x], p.ix_z[x], 100)) continue; const d = Math.hypot(p.ix_x[x], p.ix_z[x]); out.push({ kind: 'cross', name: `${N[i]} at ${N[o]}`, sub: '', x: p.ix_x[x], z: p.ix_z[x], score: 118 - p.ix_k[x] * 3 - Math.min(12, d / 1500) - (m[i].length - a.length) * 0.4 }); }
     return out.sort((q, r) => r.score - q.score).slice(0, 14);
   }
 }
