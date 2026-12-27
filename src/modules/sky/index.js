@@ -9,7 +9,7 @@
    env.{cloud,fog,rain,snowfall,wet,snow,wind}  smoothly driven by env.weather (set the string, or services.sky.setWeather(name, seconds))
    scene.environment          PMREM cube of this sky without sun disc; scene.environmentIntensity is ours too (lightning)
 
-   services.sky = { sunLight, setWeather(name, seconds=25), weatherName, skyColorAt(dir, out), sunColor, ambientColor, exposure, cloudShadow,
+   services.sky = { sunLight, setWeather(name, seconds=25), weatherName, auto (true while 'changeable' weather picks for itself), skyColorAt(dir, out), sunColor, ambientColor, exposure, cloudShadow,
                     uniforms, glsl, glslCloudShadow, flash(x, z, strength), cloudBase }
    sky.glsl (no samplers):  vec3 skyFogColor(vec3 dir); vec3 skyFogTransmittance(vec3 cam, vec3 wpos); vec3 skyApplyFog(vec3 col, vec3 wpos, vec3 cam);
    sky.glslCloudShadow (one sampler): float skyCloudShadow(vec3 wpos)  1 = sun, 0 = shaded. Multiply the directional light with it.
@@ -37,8 +37,8 @@ export default async function create(ctx) {
   const { renderer, scene, camera, env } = ctx, eu = env.uniforms;
   const [noise, maps, moonP, starP] = await Promise.all(['noise', 'maps', 'moon', 'stars'].map(n => ctx.loadPack(`data/sky/${n}.bin`)));
   const tex2 = (d, n, f, mip) => { const t = new THREE.DataTexture(d, n, n, f, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mip; t.unpackAlignment = 1; t.anisotropy = mip ? 4 : 1; t.needsUpdate = true; return t; };
-  const tex3 = (d, n) => { const t = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-  const tex = { shape: tex3(noise.shape, noise.meta.n), detail: tex3(noise.detail, noise.meta.m), weather: tex2(maps.weather, maps.meta.n, THREE.RGBAFormat, false), cirrus: tex2(maps.cirrus, maps.meta.m, THREE.RGFormat, true), moon: tex2(moonP.albedo, moonP.meta.n, THREE.RedFormat, true) };
+  const tex3 = (d, n, mip) => { const t = new THREE.Data3DTexture(d, n, n, n); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; if (mip) { t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; } t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+  const tex = { shape: tex3(noise.shape, noise.meta.n), detail: tex3(noise.detail, noise.meta.m, true), weather: tex2(maps.weather, maps.meta.n, THREE.RGBAFormat, false), cirrus: tex2(maps.cirrus, maps.meta.m, THREE.RGFormat, true), moon: tex2(moonP.albedo, moonP.meta.n, THREE.RedFormat, true) };
 
   const wm = new WeatherMachine(ctx), blit = new Blit(renderer), atm = new Atmosphere(blit);
   const live = { uCl: { value: V4() }, uCl2: { value: V4() }, uCl3: { value: V4() }, uMix: { value: V4() }, uWindOff: { value: V(37000, 12000, 0) } };
@@ -49,12 +49,12 @@ export default async function create(ctx) {
   const lightDir = V(0, 1, 0), sunDirV = env.sunDir;
   const U = { ...pub, uMie: { value: atm.mie }, uTrans: { value: atm.trans.texture }, uSkyView: { value: atm.view.texture }, uLightDir: { value: lightDir }, uDomeA: { value: null }, uDomeB: { value: null }, uCirrus: { value: tex.cirrus }, uMoonTex: { value: tex.moon },
     uDomeAP: { value: V4() }, uDomeBP: { value: V4() }, uDomeAM: { value: V4() }, uDomeBM: { value: V4() }, uDomeRes: { value: new THREE.Vector2(dome.w, dome.h) }, uDomeMix: { value: 1 }, uCloudSun: { value: V() }, uCloudAmb: { value: V() }, uGround: { value: V() }, uGlow: { value: V() }, uGlowZ: { value: V() }, uDiscSun: { value: V() },
-    uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uCir: { value: V4() }, uFlash: { value: new THREE.Vector4(0, 0, 1, 0) }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uDuskK: { value: 0 }, uCamPos: { value: camera.position } };
+    uMoonCol: { value: V() }, uMoonDir: { value: env.moonDir }, uSunD: { value: sunDirV }, uMoonX: { value: V(1, 0, 0) }, uMoonY: { value: V(0, 1, 0) }, uFlashCol: { value: V(1.5, 1.7, 2.4) }, uBow: { value: V4() }, uVeil: { value: V4() }, uCir: { value: V4() }, uFlash: { value: new THREE.Vector4(0, 0, 1, 0) }, uCirOff: { value: V() }, uNightK: { value: 0 }, uOver: { value: 0 }, uTimeS: { value: 0 }, uDuskK: { value: 0 }, uRelief: { value: 0 }, uCamPos: { value: camera.position } };
 
   // ---- screen pass: far-plane triangle, after all opaque geometry ----
   const VS = 'out vec3 vDir; uniform mat4 uInvP; uniform mat3 uCamM; void main(){ vec4 p=uInvP*vec4(position.xy,1.,1.); vDir=uCamM*(p.xyz/p.w); \n#ifdef USE_REVERSED_DEPTH_BUFFER\ngl_Position=vec4(position.xy,0.,1.);\n#else\ngl_Position=vec4(position.xy,1.,1.);\n#endif\n }';
-  const uInvP = { value: camera.projectionMatrixInverse }, uCamM = { value: new THREE.Matrix3() };
-  const skyMat = new THREE.ShaderMaterial({ name: 'sky', glslVersion: THREE.GLSL3, uniforms: { ...U, uInvP, uCamM }, defines: { SCREEN: 1, SMOOTH: 1 }, vertexShader: VS, depthWrite: false, depthTest: true, fragmentShader: G.F_SKY.replace('precision highp float;', '') + `
+  const uPuff = { value: V4() }, uCl2x = { value: 0 }, uInvP = { value: camera.projectionMatrixInverse }, uCamM = { value: new THREE.Matrix3() };
+  const skyMat = new THREE.ShaderMaterial({ name: 'sky', glslVersion: THREE.GLSL3, uniforms: { ...U, uInvP, uCamM, uDetail: { value: tex.detail }, uPuff, uCl2x }, defines: { SCREEN: 1, SMOOTH: 1 }, vertexShader: VS, depthWrite: false, depthTest: true, fragmentShader: G.F_SKY.replace('precision highp float;', '') + `
     layout(location=0) out highp vec4 oCol; 
     void main(){ vec3 c=sky(normalize(vDir),1.).rgb; vec2 q=gl_FragCoord.xy+fract(uTimeS)*61.; float n=h13(vec3(q,1.))+h13(vec3(q,7.))-1.; c+=n*(.0088*pow(max(c,vec3(0.)),vec3(.55))+.00004); // triangular dither, about one display step in linear light
       oCol=vec4(max(c,vec3(0.)),1.);
@@ -105,7 +105,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
   function probeAsync() { probeBusy = true; blit.draw(pM, pT); renderer.readRenderTargetPixelsAsync(pT, 0, 0, PW, PH, pNext).then(() => { pBuf.set(pNext); digest(); }).catch(() => { }).finally(() => { probeBusy = false; }); }
 
   const sunColor = new THREE.Color(), ambientColor = new THREE.Color(), tmp = V(), tmp2 = V(), T = V(), E = V(), moonLocal = V(), up = V(0, 1, 0);
-  let flash = 0, flashSeq = [], exposure = 1, moonLum = 0;
+  let shower = 0, flash = 0, flashSeq = [], exposure = 1, moonLum = 0;
 
   /** all CPU-side state for this instant; cheap */
   function compute(dt) {
@@ -125,28 +125,32 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     S.keyClear = I; I *= c.key; const mx = Math.max(T.x, T.y, T.z); sun.color.setRGB(T.x / mx, T.y / mx, T.z / mx); sun.intensity = I * mx + flash * 0.35; sun.position.y = Math.max(sun.position.y, 0.012); sun.position.normalize().multiplyScalar(2000).add(camera.position); sun.target.position.copy(camera.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
     sunColor.copy(sun.color).multiplyScalar(sun.intensity); S.key = T.clone().multiplyScalar(S.keyClear);
     // city glow: LED white with leftover sodium, brighter with haze
-    const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.74, 0.54).multiplyScalar(0.036 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0125 * n); U.uNightK.value = n;
+    const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.79, 0.62).multiplyScalar(0.052 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0185 * n); U.uNightK.value = n;
     // cloud lighting
     const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs * (useSun ? lerp(0.62, 0.85, smoothstep(20, 2, alt)) : 1));
     const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.25 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
-    const dusk = smoothstep(4, -4, alt); U.uDuskK.value = 0.17 * smoothstep(2.5, -2, alt) * smoothstep(-10, -3, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.34, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.3, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
+    const dusk = smoothstep(4, -4, alt); U.uRelief.value = c.rel; U.uDuskK.value = 0.17 * smoothstep(2.5, -1.2, alt) * smoothstep(-4.6, -1, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.5, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.3, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
     // fog / haze, mist at the edge of the map
-    updateMist(camera.position, env.elapsed);
-    for (let i = 0; i < 4; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * 1.06); }
+    updateMist(camera.position, env.elapsed); pub.uMist.value.w = (1 - c.over) * (1 - 0.75 * env.night);
+    for (let i = 0; i < 4; i++) { const u = pub['uFogCol' + i].value; u.copy(S.ring[i]).multiplyScalar(1 - c.over); if (!i) u.addScaledVector(S.deck, c.over * (1.06 - 0.15 * c.rel)); }
     if (c.over > 0.3 && c.key > 0.03) { const w = c.key * 5; pub.uFogCol2.value.addScaledVector(S.deck, w * c.over); }
-    const kGrey = c.mie * 1.11e-3, k = 0.8; pub.uFogBeta.value.set(5.8e-6 * k + kGrey, 13.6e-6 * k + kGrey, 33.1e-6 * k + kGrey); pub.uFogA.value.set(1 / 1250, c.fog, 1 / c.fogH, 0); pub.uFogLayer.value.set(c.layer[0], c.layer[1] + Math.sin(env.elapsed * 0.05) * 12 * Math.min(1, c.layer[0] * 80), c.layer[2], 0);
+    const kGrey = c.mie * 1.11e-3, k = 0.8; pub.uFogBeta.value.set(5.8e-6 * k + kGrey, 13.6e-6 * k + kGrey, 33.1e-6 * k + kGrey); /* banks of fog roll through, thicker towards the lake */ const bank = clamp((c.layer[0] - 0.003) / 0.012), fog = c.fog * (1 + bank * (0.22 * Math.sin(env.elapsed * 0.043) + 0.13 * Math.sin(env.elapsed * 0.117 + 1) + 0.9 * smoothstep(300, 1000, camera.position.z) * (1 - smoothstep(60, 260, camera.position.y)))); pub.uFogA.value.set(1 / 1250, fog, 1 / c.fogH, 0); pub.uFogLayer.value.set(c.layer[0], c.layer[1] + Math.sin(env.elapsed * 0.05) * 12 * Math.min(1, c.layer[0] * 80), c.layer[2], 0);
     pub.uFogSun.value.set(lightDir.x, 0, lightDir.z).normalize();
     // ground colour used by reflections and beyond the map
     U.uGround.value.set(sunColor.r, sunColor.g, sunColor.b).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.irr).multiplyScalar(albedo).multiply(tmp.set(1.02, 1, 0.95)).addScaledVector(U.uGlow.value, 0.9 * (1 - 0.4 * c.over));
     // uniforms every module reads
     eu.uSunColor.value.copy(sunColor); eu.uSkyColor.value.setRGB(S.skyMean.x, S.skyMean.y, S.skyMean.z); tmp.copy(pub.uFogCol0.value).addScaledVector(pub.uFogCol1.value, 0.5).addScaledVector(pub.uFogCol2.value, 0.273).addScaledVector(pub.uFogCol3.value, 0.14); eu.uHorizonColor.value.setRGB(Math.max(0, tmp.x), Math.max(0, tmp.y), Math.max(0, tmp.z));
-    eu.uFogDensity.value = pub.uFogBeta.value.y + c.fog + c.layer[0] * Math.exp(-((c.layer[1] / c.layer[2]) ** 2)); ambientColor.setRGB(S.irr.x, S.irr.y, S.irr.z);
+    eu.uFogDensity.value = pub.uFogBeta.value.y + fog + c.layer[0] * Math.exp(-((c.layer[1] / c.layer[2]) ** 2)); ambientColor.setRGB(S.irr.x, S.irr.y, S.irr.z);
     exposure = lerp(c.exp, 1.12, smoothstep(8, -8, alt));
     // discs, stars
     U.uDiscSun.value.set(1, 0.97, 0.92).multiplyScalar(260 * smoothstep(-1.2, -0.4, alt)); uStar.value = smoothstep(-5, -13, alt) * (1 - 0.5 * moonLum); stars.visible = uStar.value > 0.01 && c.over < 0.97; starMatrix(siderealAngle(dn), uStarM.value); uPx.value = renderer.getPixelRatio() * Math.max(1, renderer.domElement.height / renderer.getPixelRatio() / 1000);
     // cloud field
-    live.uCl.value.set(c.base, c.thick, c.cov, c.ext); live.uCl2.value.set(c.strat, c.ero, env.elapsed * 0.00035, c.topv); live.uMix.value.fromArray(c.mix); U.uCir.value.set(c.cir[0], c.cir[1], c.cir[2], 0);
-    const w = env.wind, wl = 1.7; live.uWindOff.value.x += w.x * wl * dt; live.uWindOff.value.y += w.y * wl * dt; live.uWindOff.value.z = 1; U.uCirOff.value.x += 24 * dt; U.uCirOff.value.y += 9 * dt; U.uTimeS.value = env.elapsed % 1000;
+    live.uCl.value.set(c.base, c.thick, c.cov + 0.035 * Math.sin(env.elapsed * 0.013) * (1 - c.strat) * smoothstep(0, 0.3, c.cov), c.ext); live.uCl2.value.set(c.strat, c.ero, env.elapsed * 0.00035, c.topv); live.uMix.value.fromArray(c.mix); uCl2x.value = c.strat; const cv = smoothstep(0.91, 0.7, c.over); /* nothing to see above a closed deck */ U.uCir.value.set(c.cir[0] * cv, c.cir[1] * cv, c.cir[2] * cv, 0);
+    const w = c.wind, wl = 1.7; live.uWindOff.value.x += w[0] * wl * dt; live.uWindOff.value.y += w[1] * wl * dt; live.uWindOff.value.z = 1; U.uCirOff.value.x += 24 * dt; U.uCirOff.value.y += 9 * dt; U.uTimeS.value = env.elapsed % 1000;
+    uPuff.value.set(live.uWindOff.value.x, live.uWindOff.value.y, ctx.quality.name === 'high' || ctx.quality.name === 'ultra' ? 1 : 1 - smoothstep(0.1, 0.5, c.strat), 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(200, renderer.domElement.height) * noise.meta.m / 430);
+    // showers in the distance, and the bow opposite a low sun while the air is still full of drops
+    U.uVeil.value.set(ctx.quality.name === 'low' ? 0 : smoothstep(0.35, 0.8, c.rain) * 0.75, env.wind.x * 0.05, (env.elapsed * 0.004) % 500, c.base);
+    shower = Math.max(env.rain, shower - dt / 70); const bow = smoothstep(0.02, 0.2, shower) * smoothstep(0.12, 0.45, c.key) * smoothstep(41, 30, alt) * smoothstep(1.5, 5, alt) * (1 - smoothstep(0.5, 0.9, c.fog * 1000)) * (1 - smoothstep(0.7, 1, c.over)); U.uBow.value.set(sun.color.r, sun.color.g * 0.95, sun.color.b * 1.1, bow).multiplyScalar(1); const bl = lum(S.skyClear) * 0.75; U.uBow.value.x *= bl; U.uBow.value.y *= bl; U.uBow.value.z *= bl;
     return lut;
   }
   function bindDome() {
@@ -170,12 +174,12 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
 
   const service = {
     sunLight: sun, sunColor, ambientColor, uniforms: pub, glsl: G.FOG, glslCloudShadow: G.CLOUD_SHADOW, cloudShadow: { get texture() { return pub.uCloudShadow.value; }, uniforms: pub },
-    get exposure() { return exposure; }, get weatherName() { return wm.name; }, get cloudBase() { return wm.cur.base; }, get state() { return wm.cur; },
+    get exposure() { return exposure; }, get weatherName() { return wm.name; }, get auto() { return wm.auto; }, get cloudBase() { return wm.cur.base; }, get state() { return wm.cur; },
     setWeather(name, seconds = 25) { wm.set(name, seconds); if (seconds <= 0) dirty = 'all'; },
     /** radiance of the sky (clouds included, no discs) in a world direction; about one frame old */
     skyColorAt(d, out = new THREE.Color()) { const e = Math.asin(clamp(d.y, 0, 1)); let j = 0; while (j < 6 && e > ELEV[j + 1]) j++; const v = clamp((e - ELEV[j]) / (ELEV[j + 1] - ELEV[j])), a = ((Math.atan2(d.x, -d.z) / (2 * Math.PI) + 1) % 1) * PW - 0.5, i0 = Math.floor(a), u = a - i0, at = (i, r, c) => pBuf[((r + 8) * PW + (i + PW) % PW) * 4 + c]; const g = (c) => lerp(lerp(at(i0, j, c), at(i0 + 1, j, c), u), lerp(at(i0, j + 1, c), at(i0 + 1, j + 1, c), u), v); return out.setRGB(g(0), g(1), g(2)); },
     /** lightning: lights the cloud interior around world x,z; decays by itself with a few restrikes */
-    flash(x, z, strength = 1) { U.uFlash.value.set(x, z, 3500 + 2500 * Math.random(), 0); let t = 0; flashSeq = []; const n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) { flashSeq.push([t, strength * (i ? 0.35 + 0.65 * Math.random() : 1)]); t += 0.05 + Math.random() * 0.11; } flashSeq.t = 0; },
+    flash(x, z, strength = 1) { U.uFlash.value.set(x, z, 2200 + 1800 * Math.random(), 0); let t = 0; flashSeq = []; const n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) { flashSeq.push([t, strength * (i ? 0.35 + 0.65 * Math.random() : 1)]); t += 0.05 + Math.random() * 0.11; } flashSeq.t = 0; },
   };
   ctx.services.provide('sky', service);
 
@@ -189,7 +193,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
       dome.update(dt, camera.position, lightDir); bindDome(); const moved = lastSun.distanceToSquared(sunDirV) > 1e-7 || Math.abs(lum(S.deck) - lastDeck) > lastDeck * 0.01;
       probeAge += dt; if (!probeBusy && probeAge > (moved || lut ? 0.05 : 0.5)) { probeAge = 0; lastDeck = lum(S.deck); probeAsync(); }
       envT += dt; if (cap.idle && envT > (moved ? 0.35 : 1.1)) { envT = 0; lastSun.copy(sunDirV); cap.start(); } const env2 = cap.step(); if (env2) scene.environment = env2;
-      blit.end(); scene.environmentIntensity = 1 + 1.2 * U.uNightK.value + flash * 5; 
+      blit.end(); scene.environmentIntensity = 1 + 1.2 * U.uNightK.value + flash * 2; 
       if (!ctx.services.get('lighting')) renderer.toneMappingExposure = exposure;
     },
   };

@@ -8,7 +8,8 @@ export class Env {
     this.date = new Date(2026, 5, 21);      // only month/day matter
     this.time = 16.5;                       // local solar-ish clock hours 0..24 (EDT/EST handled)
     this.timeScale = 0;                     // simulated hours per real hour*3600; 0 = frozen, 60 = 1 min/s
-    this.weather = 'clear';                 // clear | fair | overcast | fog | rain | storm | snow
+    this.weather = 'clear';                 // clear | fair | overcast | fog | rain | storm | snow; set it to 'changeable' and the sky module picks (weatherAuto = true, weather = what it is now)
+    this.weatherAuto = false;
     this.sunDir = new THREE.Vector3(0, 1, 0); this.moonDir = new THREE.Vector3(0, 1, 0);
     this.night = 0;                         // 0 day .. 1 night (street lights on at > 0.35)
     this.cloud = 0.25; this.fog = 0.1; this.rain = 0; this.snowfall = 0;

@@ -15,7 +15,7 @@ export function outward(x, z) { const h = 8, a = edgeDist(x - h, z) - edgeDist(x
 /** nearest point at least margin metres inside: [x, z] */
 export function pullIn(x, z, margin = 0) { for (let i = 0; i < 6; i++) { const d = margin - edgeDist(x, z); if (d <= 1e-3) break; const [a, b] = outward(x, z); x -= a * d; z -= b * d; } return [x, z]; }
 
-/** uMist: extinction per metre of the mist around the camera, optical depth of a whole-screen fade (player crossing the edge), slow drift, - */
+/** uMist: extinction per metre of the mist around the camera, optical depth of a whole-screen fade (player crossing the edge), slow drift, 1 = open sky .. 0 = closed (sky module) */
 export const edgeUniforms = { uMist: { value: { x: 0, y: 0, z: 0, w: 0 } } };
 /** 0..1: the fade to white asked for by the player module */
 export const fade = { value: 0 };

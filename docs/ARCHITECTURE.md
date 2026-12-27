@@ -45,7 +45,7 @@ export default async function create(ctx) {    // auto-discovered; a crash is is
 | service | owner | API |
 |---|---|---|
 | `lighting` | lighting | `addLight({x,y,z,color,intensity,range,dir?,cone?,nightOnly?}) → handle{remove(),set({...})}`, `addLights(key, Float32Array/array)`, `removeKey(key)`, `glslFog` (string: `vec3 applyFog(vec3 c, vec3 worldPos)`), `uniforms` |
-| `sky` | sky | `setWeather(name)`, `skyColorAt(dir)`, `exposure` |
+| `sky` | sky | `setWeather(name)` ('changeable' = drifts by itself with the month), `auto`, `skyColorAt(dir)`, `exposure` |
 | `roads` | traffic | `nearest(x,z) → {name,cls,dist,x,z,heading}`, `signalState(id)`, `vehiclesNear(x,z,r)`, lane graph |
 | `structures` | structures | `deckAt(x,z,yRef) → y|null` walkable/drivable deck height |
 | `buildings` | buildings | `at(x,z) → {id,height,name,...}|null`, `raycast(origin,dir,max)` |

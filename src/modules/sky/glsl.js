@@ -17,8 +17,8 @@ float skyFogTau(float y0,float y1,float d){ // grey fog only (no haze)
 vec3 skyHaze(vec3 cam,vec3 wpos,float d,float more){ return exp(-uFogBeta*skyExpTau(1.,uFogA.x,cam.y,wpos.y,d)-skyFogTau(cam.y,wpos.y,d)-more); }
 // haze, the bank of mist at the edge of the map (core/edge.js) and the mist around the camera when it stands in that bank
 vec3 skyFogTransmittance(vec3 cam,vec3 wpos){ float d=distance(cam,wpos); return skyHaze(cam,wpos,d,uMist.x*min(d,300.)+uMist.y)*edgeClear(wpos,d); }
-// mist is whiter than haze; a bank far away is seen through the haze in front of it
-vec3 mistColor(vec3 fog){ return mix(fog,vec3(dot(fog,vec3(.2126,.7152,.0722))),.72)*1.1; }
+// mist is whiter than haze under an open sky (uMist.w), and the same murk as everything else under a closed one; a bank far away is seen through the haze in front of it
+vec3 mistColor(vec3 fog){ return mix(fog,mix(vec3(1.),vec3(.95,.99,1.13),uMist.w)*dot(fog,vec3(.2126,.7152,.0722)),.3+.42*uMist.w)*(1.03+.07*uMist.w); }
 vec3 skyApplyFog(vec3 col,vec3 wpos,vec3 cam){ float d=distance(cam,wpos),e=edgeClear(wpos,d),k=uMist.x*min(d,300.)+uMist.y; vec3 T=skyHaze(cam,wpos,d,0.),F=skyFogColor(wpos-cam); col=col*T+F*(1.-T);
   if(e<1.||k>0.){ vec3 M=mistColor(F); col=mix(M,mix(F+(M-F)*T,col,e),exp(-k)); } return col; }
 #endif
@@ -120,7 +120,7 @@ void main(){ vec3 d=domeDir(gl_FragCoord.xy/uRes,uFull); o=vec4(0.); if(uCl.z<.0
       float od=0.,ls=uCl.y*.05,lt=0.; for(int k=0;k<LSTEPS;k++){ lt+=ls*.5; vec3 lp=vec3(p.x+ld.x*lt,0.,p.z+ld.y*lt); float lh=h+ly*lt; float lc=coverAt(lp.xz); od+=densityAt(lp,lh,lc,k<1)*ls; lt+=ls*.5; ls*=1.75; }
       float f=(h-uCl.x)/uCl.y,al=1.-exp(-dn*s); float pw=1.-.55*exp(-od*3.-dn*160.)*(1.-smoothstep(.2,.9,c));
       float sc=(ph.x*exp(-od)+.62*ph.y*exp(-od*.38)+.42*ph.z*exp(-od*.13))*pw*2.35;
-      vec2 wq=p.xz-uWindOff.xy; float bt=.55*textureLod(uWeather,wq/17000.,0.).b+.45*textureLod(uWeather,wq.yx/9300.,0.).a; // relief of the undersides
+      vec2 wq=p.xz-uWindOff.xy; float bt=.55*textureLod(uWeather,wq/12500.,0.).b+.45*textureLod(uWeather,wq.yx/4700.,0.).a; // relief of the undersides
       float am=mix(mix(.30,.46,bt)*(1.15-.4*cov),1.,smoothstep(0.,.85,f))*mix(1.,.66+.34*exp(-dn*220.),1.-uCl2.x)*mix(1.,.45+1.1*bt,uCl2.x*(1.-f));
       S+=T*al*sc; A+=T*al*am; D+=T*al*t; W+=T*al; T*=1.-al; t+=s;
     } else { gap=1.; t+=s*(cov>0.?1.:1.7); } }
@@ -133,7 +133,10 @@ void main(){ vec2 g=uRect.xy+gl_FragCoord.xy/uRes*uRect.z; float iy=1./max(uLigh
 /** Final sky. Variants: ENV (cube capture: no discs, ground below), PROBE (CPU read-back), default (screen). */
 export const F_SKY = /* glsl */`precision highp float; precision highp int; ${ATMOS} ${TRANS_READ} ${SKYVIEW_READ} ${FOG} ${DOME_MAP}
 uniform vec3 uCamPos; uniform sampler2D uDomeA,uDomeB,uCirrus,uMoonTex; uniform vec4 uDomeAP,uDomeBP,uDomeAM,uDomeBM; uniform vec2 uDomeRes; uniform float uDomeMix; // P: cam xyz at capture, full flag; M: wind shift since capture xz, layer mid height, valid
-uniform vec3 uCloudSun,uCloudAmb,uGround,uGlow,uGlowZ,uDiscSun,uMoonCol,uMoonDir,uSunD,uMoonX,uMoonY,uFlashCol; uniform vec4 uCir,uFlash; uniform vec3 uCirOff; uniform float uNightK,uOver,uTimeS,uDuskK;
+uniform vec3 uCloudSun,uCloudAmb,uGround,uGlow,uGlowZ,uDiscSun,uMoonCol,uMoonDir,uSunD,uMoonX,uMoonY,uFlashCol; uniform vec4 uCir,uFlash,uBow,uVeil; uniform vec3 uCirOff; uniform float uNightK,uOver,uTimeS,uDuskK,uRelief; // uBow: colour of the rainbow, .w how much of it; uVeil: rain falling far away: amount, slant, drift, base of the cloud
+#ifdef SMOOTH
+precision highp sampler3D; uniform sampler3D uDetail; uniform float uCl2x; uniform vec4 uPuff; // small billows added to the cumulus when it is drawn: wind offset xz, amount, texels per metre x pixel angle
+#endif
 #ifdef SCREEN
 in vec3 vDir;
 #endif
@@ -169,15 +172,19 @@ vec4 sky(vec3 d,float disc){
   float opa=0.;
   // --- cirrus sheet at 9 km
   if(uCir.x+uCir.y>.01&&d.y>.004&&uCamPos.y<8000.){ float a=(1.-d.y*d.y)/12742000.,H=9000.-uCamPos.y,t=2.*H/(d.y+sqrt(d.y*d.y+4.*a*H)); vec2 p=uCamPos.xz+d.xz*t-uCirOff.xy; mat2 rot=mat2(.83,-.557,.557,.83); vec2 q=rot*p;
-    vec2 c1=texture(uCirrus,q/46000.).rg,c2=texture(uCirrus,(q.yx*vec2(1.,-1.)+9000.)/71000.*mat2(.96,.28,-.28,.96)).rg; float veil=texture(uCirrus,q/170000.).r;
+    vec2 c1=texture(uCirrus,q/46000.).rg,c2=texture(uCirrus,(q.yx*vec2(1.,-1.)+9000.)/71000.*mat2(.96,.28,-.28,.96)).rg; float veil=c2.g;
     float cd=uCir.x*(c1.r*(.45+1.1*c2.r)+.32*c2.r*c2.r)+uCir.y*(c1.g*.8)*(.4+c2.g)+uCir.z*(.3+.5*veil); cd*=smoothstep(.0,.12,d.y); float al=1.-exp(-cd*1.5/max(d.y+.25,.35)); float cth=dot(d,uLightDir);
     vec3 ls=uCloudSun*sunVis(Rg+9.,uLightDir.y); vec3 cc=ls*(hg(cth,.72)*.55+.105+.05*exp(-pow((cth-.9272)*90.,2.)))+uCloudAmb*.75+glow*.6; float th=exp(-t*2.6e-5/(1.+uCamPos.y*.001)); vec3 ce=mix(skyView(du),cc,vec3(th)); al*=mix(.35,1.,th); col=mix(col,ce,al); opa=al*.8; }
   // --- cumulus / stratus dome
   vec4 A=dome(uDomeA,d,uDomeAP,uDomeAM),B=dome(uDomeB,d,uDomeBP,uDomeBM),c=mix(A,B,uDomeMix);
-  if(c.a>.002){ float dist=c.b/c.a*20000.,hc=.0012*max(uDomeAM.z,300.); vec3 ls=uCloudSun*sunVis(Rg+hc,uLightDir.y); float shade=c.g/c.a; vec2 q=(uCamPos+d*dist).xz; float town=exp(-dot(q-vec2(300.,-2500.),q-vec2(300.,-2500.))/(9.e7))+.55*smoothstep(3000.,-6000.,q.y);
-    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*(2.3-1.3*shade)*(.2+.75*uOver)+uGlowZ*mix(.7,2.,uOver));
-    if(uDuskK>0.){ float w=.5+.5*dot(normalize(d.xz+1e-5),uFogSun.xz); cc+=fogc*c.a*uDuskK*w*w*w*exp(-max(d.y,0.)*2.2)*clamp(2.1-2.6*shade,.15,1.6); } // afterglow on the undersides
-    if(uFlash.w>0.) cc+=c.a*uFlashCol*uFlash.w*(1.5-shade)*(.12+exp(-pow(distance(q,uFlash.xy)/uFlash.z,2.)));
+  #ifdef SMOOTH
+  if(uPuff.z>0.&&c.a>.004&&c.a<=1.&&d.y>0.){ float ds=c.b/c.a*20000.; float sc=mix(1.,.38,uCl2x); vec3 p=(uCamPos+d*ds-vec3(uPuff.x,0.,uPuff.y))*sc; float lod=log2(max(ds*uPuff.w*sc,1.)),k=uPuff.z*(1.-smoothstep(1.8,3.6,lod));
+    if(k>0.){ float n=textureLod(uDetail,p/430.,lod).r-.5,e=(1.-uCl2x)*clamp(k*(.42-n*1.1),0.,.85)*pow(max(4.*c.a*(1.-c.a),0.),.35),a=clamp((c.a-e)/(1.-e),0.,1.); c*=a/c.a; float r=1.+n*k*.95; c.r*=r; c.g*=.5+.5*r; } }
+  #endif
+  if(c.a>.002){ float dist=c.b/c.a*20000.,hc=.0012*max(uDomeAM.z,300.); vec3 ls=uCloudSun*sunVis(Rg+hc,uLightDir.y); float shade=c.g/c.a; if(uRelief>0.) c.g*=pow(clamp(shade*2.1,.2,2.2),uRelief); vec2 q=(uCamPos+d*dist).xz; float town=exp(-dot(q-vec2(300.,-2500.),q-vec2(300.,-2500.))/(9.e7))+.55*smoothstep(3000.,-6000.,q.y);
+    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*mix(clamp(2.9-2.7*shade,.25,2.4),2.3-1.3*shade,uOver)*(.2+.75*uOver)+uGlowZ*mix(.7,2.,uOver));
+    if(uDuskK>0.){ float w=.5+.5*dot(normalize(d.xz+1e-5),uFogSun.xz); cc+=fogc*vec3(1.06,.92,.9)*c.a*uDuskK*w*w*w*exp(-max(d.y,0.)*2.2)*clamp(2.4-3.1*shade,.08,1.8); } // afterglow on the undersides
+    if(uFlash.w>0.) cc+=c.a*uFlashCol*uFlash.w*(1.5-shade)*(.05+.62*exp(-pow(distance(q,uFlash.xy)/uFlash.z,2.)));
     float Th=exp(-dist*(uFogBeta.g*.75+4.e-6)*mix(1.,.5,smoothstep(0.,2500.,uCamPos.y))); vec3 far=mix(skyView(du)+glow,fogc,max(uOver,.35)); cc=cc*Th+far*c.a*(1.-Th); col=col*(1.-c.a)+cc; opa=1.-(1.-opa)*(1.-c.a); }
   // --- everything below the horizon that no geometry covers: hazy ground seen through the same fog as the city
   float yb=max(uCamPos.y,2.); if(d.y<0.){ float t=min(yb/max(-d.y,1e-5),2.5e5); vec3 g=uGround;
@@ -187,7 +194,10 @@ vec4 sky(vec3 d,float disc){
     vec3 T=skyHaze(uCamPos,uCamPos+d*t,t,0.); T*=T; col=mix(fogc,g,T); opa=1.; }
   else { float tau=skyFogTau(uCamPos.y,uCamPos.y+d.y*2.e5,2.e5); float hz=exp(-d.y*mix(130.,45.,uOver)); float T=exp(-tau)*(1.-hz); col=mix(fogc,col,T); opa=1.-(1.-opa)*T; }
   #ifndef ENV
-  if(d.y<.5||uMist.x+uMist.y>0.){ vec2 b=edgeBank(d); float k=exp(-uMist.x*300.-uMist.y); vec3 M=mistColor(fogc); if(b.x>0.) col=mix(col,(fogc+(M-fogc)*skyHaze(uCamPos,uCamPos+d*min(ebD,2.e4),min(ebD,2.e4),0.))*(1.+.16*b.y),b.x); col=mix(M,col,k); opa=1.-(1.-opa)*(1.-b.x)*k; }
+  if(uVeil.x>0.&&d.y>0.&&d.y<.4){ vec2 h=normalize(d.xz); h+=vec2(-h.y,h.x)*uVeil.y*d.y; float n=mn(h*4.3+uVeil.z)+.10*sin(h.x*23.+h.y*17.+uVeil.z*5.),s=.5+.5*sin(h.x*151.-h.y*97.)*sin(h.x*61.+h.y*83.); // showers under other parts of the cloud
+    float v=uVeil.x*smoothstep(.36,.92,n)*(.8+.2*s)*smoothstep(.40,.02+.12*n,d.y); col=mix(col,(fogc+uFlashCol*uFlash.w*.12)*(.76+.1*s),v); opa=1.-(1.-opa)*(1.-v); }
+  if(uBow.w>.002){ float a=acos(clamp(-csun,-1.,1.))*57.29578,x=(a-40.1)/2.5,y=(53.8-a)/3.4; vec3 q=(x-vec3(.80,.50,.22))/vec3(.21,.18,.17),w=(y-vec3(.80,.50,.22))/vec3(.21,.18,.17); col+=uBow.rgb*uBow.w*(exp(-q*q)+.3*exp(-w*w)+.10*smoothstep(1.,-.1,x)*smoothstep(28.,41.,a)); }
+  if(d.y<.5||uMist.x+uMist.y>0.){ vec2 b=edgeBank(d); float k=exp(-uMist.x*300.-uMist.y); vec3 M=mistColor(fogc); if(b.x>0.) col=mix(col,(fogc+(M-fogc)*skyHaze(uCamPos,uCamPos+d*min(ebD,2.e4),min(ebD,2.e4),0.))*(1.+(.04+.12*uMist.w)*b.y),b.x); col=mix(M,col,k); opa=1.-(1.-opa)*(1.-b.x)*k; }
   #endif
   return vec4(col,opa*mask+1.-mask); }
 `;
