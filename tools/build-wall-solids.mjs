@@ -2,7 +2,7 @@
 /* public/data/player/feet.bin: foundations below the walls of landmarks that end above the ground (src/modules/landmarks/feet.js draws them).
    public/data/player/walls.bin: everything of the landmarks that is drawn at body height but that their own solids leave open (railings, columns, porches, glass halls, fences, kiosks...), as thin prisms.
    node tools/build-wall-solids.mjs [landmark id regex, only prints]      Run again after a change to src/landmarks. */
-import { LANDMARKS, collision, world, landmark, slices, along, levelsAt, writePack, addBuildings, tiles, inside, H, hanging } from './walls-lib.mjs'; import { SHOPS } from '../src/modules/shops/list.js';
+import { shut, LANDMARKS, collision, world, landmark, slices, along, levelsAt, writePack, addBuildings, tiles, inside, H, hanging } from './walls-lib.mjs'; import { SHOPS } from '../src/modules/shops/list.js';
 const re = process.argv[2] && new RegExp(process.argv[2]), poly = [], start = [0], ys = [], skirt = []; let failed = [], doors = 0;
 for (const [x, z] of tiles) await addBuildings(x, z); for (const l of LANDMARKS) { if (l.solids) collision.addSolids('lm:' + l.id, l.solids); if (l.floors) collision.addFloors('lm:' + l.id, l.floors); }
 /** ways in: the neighbourhood of a room one can walk into is the landmark's own business */
@@ -13,7 +13,7 @@ const put = (p, y0, y1) => { if (door(p)) return void doors++; for (const q of p
 const hull = (P) => { P = P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const c = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), h = (Q) => { const r = []; for (const p of Q) { while (r.length > 1 && c(r.at(-2), r.at(-1), p) <= 1e-4) r.pop(); r.push(p); } r.pop(); return r; }; return [...h(P), ...h(P.reverse())]; };
 for (const l of LANDMARKS) {
   if (re && !re.test(l.id)) continue; const seg = [], lists = []; let own; try { own = await landmark(l, (P) => { lists.push(P); slices(P, null, 0, 0, (x0, z0, x1, z1, lo, hi, g) => { if (Math.hypot(x1 - x0, z1 - z0) < 0.004) return; let open = false; along(x0, z0, x1, z1, (x, z) => { if (!open && !world.push(x, z, 0.3, g + 0.45, g + 1.78, 1) && !indoor.some(p => near(x, z, p, 1.2))) open = true; }); if (open) seg.push([x0, z0, x1, z1, lo, hi]); }, levelsAt); }); } catch (e) { failed.push(l.id + ': ' + e.message); continue; }
-  for (const [x0, z0, x1, z1, y] of hanging(lists)) skirt.push(x0, y, z0, x1, y, z1, H(x0, z0) - 0.35, H(x1, z1) - 0.35);
+  for (const [x0, z0, x1, z1, y] of hanging(lists)) if (y - H((x0 + x1) / 2, (z0 + z1) / 2) < 1.2 || shut(x0, z0, x1, z1)) skirt.push(x0, y, z0, x1, y, z1, H(x0, z0) - 0.35, H(x1, z1) - 0.35);
   const skip = own.flatMap(o => o[1]).map(s => s.poly); const S = seg.filter(s => !skip.some(p => near((s[0] + s[2]) / 2, (s[1] + s[3]) / 2, p, 0.3)));      // it adds those by itself
   // pieces that hang together: small ones (columns, posts, bollards, benches) become one prism, long ones a wall along each straight run
   const par = S.map((_, i) => i), find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, at = new Map(); S.forEach((s, i) => { for (const e of [[s[0], s[1]], [s[2], s[3]]]) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const k = (Math.round(e[0] * 25) + a) + '_' + (Math.round(e[1] * 25) + b); if (a || b) { if (at.has(k)) par[find(i)] = find(at.get(k)); } else if (at.has(k)) par[find(i)] = find(at.get(k)); else at.set(k, i); } }); const C = new Map(); S.forEach((s, i) => { const r = find(i); if (!C.has(r)) C.set(r, []); C.get(r).push(s); });
