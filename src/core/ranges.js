@@ -18,7 +18,7 @@ const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), BIG = new THREE.Sphere
 export class RangeMesh extends THREE.Mesh {
   constructor(ctx, geometry, material) {
     super(geometry, material); hook(ctx.renderer); this.ctx = ctx; this.ranges = []; this.view = new List(); this.shade = new List(); this.other = new List(); this.frustumCulled = false; geometry.boundingSphere = BIG; this.rangeMesh = true; this.dirty = true; all.add(this);
-    this.onBeforeRender = (r, scene, camera) => { let q = this.view; if (camera !== ctx.camera) { q = this.other; q.clear(); fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth); const c = camera.position, b = this.bytes; for (const a of this.ranges) if (a.main && a.count && a.r > 0.012 * Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z) && fr.intersectsBox(a.box)) q.push(a.start, a.count, b); } cur = q; this.geometry.setDrawRange(0, q.total); };
+    this.onBeforeRender = (r, scene, camera) => { let q = this.view; if (camera !== ctx.camera || this.turn !== ctx.engine.frame) { /* another camera, or no culling module at work: by the frustum alone */ q = this.other; q.clear(); fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth); const c = camera.position, b = this.bytes; for (const a of this.ranges) if (a.main && a.count && (camera === ctx.camera || a.r > 0.012 * Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z)) && fr.intersectsBox(a.box)) q.push(a.start, a.count, b); } cur = q; this.geometry.setDrawRange(0, q.total); };
     this.onBeforeShadow = () => { cur = this.shade; this.geometry.setDrawRange(0, this.shade.total); }; this.onAfterRender = this.onAfterShadow = () => { cur = null; };
   }
   get bytes() { return this.geometry.index.array ? this.geometry.index.array.BYTES_PER_ELEMENT : this.ibytes; }
@@ -27,7 +27,7 @@ export class RangeMesh extends THREE.Mesh {
   cells(C, ox, oz, o) { for (let i = 0; i < C.length; i += 8) this.range(C[i], C[i + 1], new THREE.Box3(new THREE.Vector3(C[i + 2] + ox, C[i + 3], C[i + 4] + oz), new THREE.Vector3(C[i + 5] + ox, C[i + 6], C[i + 7] + oz)), o); return this; }
   /** culling module, once a frame */
   prepare(frustum, p, px) {
-    const q = this.view, b = this.bytes; q.clear(); if (this.visible) for (const a of this.ranges) { if (!a.main || a.hidden || !a.count || !frustum.intersectsBox(a.box)) continue; if (a.thin && a.thin < Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) * px) continue; q.push(a.start, a.count, b); }
+    const q = this.view, b = this.bytes; this.turn = this.ctx.engine.frame; q.clear(); if (this.visible) for (const a of this.ranges) { if (!a.main || a.hidden || !a.count || !frustum.intersectsBox(a.box)) continue; if (a.thin && a.thin < Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) * px) continue; q.push(a.start, a.count, b); }
     if (q.n) this.layers.mask |= 1; else this.layers.mask = this.layers.mask & ~1 | 2;
   }
   /** lighting module, before a cascade is drawn: accept(range, reach) -> bool */

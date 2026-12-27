@@ -41,7 +41,7 @@ export class Body {
 
   // ---- every frame
   update(dt, I) {
-    const P = this.P, a = P.avatar, m = P.mode; if (P.settings.third && !a && (P.tick & 31) === 0) { P.makeAvatar(); } if (!a) return; if (!this.on || P.cine.rail || P.hold || P.glide || !a.ready) { a.object.visible = false; if (this.seq) this.cancel(); return; }
+    const P = this.P, a = P.avatar, m = P.mode; if (P.settings.third && !a && (P.tick & 31) === 0) { P.makeAvatar(); } if (!a?.ready || P.hold) this.yaw = P.yaw; if (!a) return; if (!this.on || P.cine.rail || P.hold || P.glide || !a.ready) { a.object.visible = false; if (this.seq) this.cancel(); return; }
     if (this.seq) { this.step(dt, I); a.object.visible = this.far(); return; }
     const c = P.veh; if (c) {
       const third = c.isBike || P.view === 'chase'; if (c.isBike) { const want = Math.abs(c.v) < 0.7 && !(I.throttle > 0) ? 1 : 0; this.down += (want - this.down) * (1 - Math.exp(-7 * dt)); c.stand = this.down * 0.09; this.vehicle(dt, c, bikePose(c, this.down, I.throttle), 1); } else if (third) { this.steer += ((c.steer || 0) - this.steer) * (1 - Math.exp(-10 * dt)); this.vehicle(dt, c, drivePose(c, this.steer, clamp((c.lookY || 0) * 0.4, -0.8, 0.8), I.brake, I.throttle), 1); }

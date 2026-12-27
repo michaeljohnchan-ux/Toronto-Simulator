@@ -7,9 +7,9 @@ It must hold 60 fps at 1080p on a mid-range GPU (RTX 3060 / M2) at `high`.
 ## World
 
 * Metres. Origin = CN Tower. **+x east, +z SOUTH, +y up.** `y = 0` is Lake Ontario's surface. True (UTM) north: Toronto's street grid is rotated about 17° (streets "north" run toward roughly x-, z- : Yonge runs about 343° true).
-* Tiles are 1024 m: `tx = floor(x/1024)`, `tz = floor(z/1024)`. City range tx −21..21, tz −24..7. Full-detail downtown **core** tx −5..5, tz −6..3 (Exhibition Place to the Don, the Islands to Davenport).
+* Tiles are 1024 m: `tx = floor(x/1024)`, `tz = floor(z/1024)`. The map (`RANGE` in core/util.js) is tx −2..2, tz −4..0: Bathurst to the Don, Yorkville to the inner harbour, 5.1 km square. The last ~250 m on each side lie in mist, and walking on into it brings you back (core/edge.js, player/edge.js). The city used to reach Pickering and Brampton; `pipeline/crop_map.py` cut it down.
 * Geometry vertices must be relative to a nearby origin (tile corner or object), never raw world floats of 20 km.
-* Handy local coords: CN Tower 0,0 · Union Station (515,−314) · Nathan Phillips Sq (265,−1109) · Yonge & Dundas (491,−1513) · Rogers Centre (−170,133) · ROM (−679,−2779) · Distillery (2198,−902) · Casa Loma (−1886,−3900) · Princes' Gates (−1952,1045) · Billy Bishop airport (−691,1576). Use `llToLocal(lon,lat)` (core/util.js) or `ll_to_local` (pipeline/common.py) for anything else.
+* Handy local coords: CN Tower 0,0 · Union Station (515,−314) · Nathan Phillips Sq (265,−1109) · Yonge & Dundas (491,−1513) · Rogers Centre (−170,133) · ROM (−679,−2779) · Distillery (2198,−902). Use `llToLocal(lon,lat)` (core/util.js) or `ll_to_local` (pipeline/common.py) for anything else.
 
 ## Raw data (already downloaded; read with `pipeline/common.py`)
 

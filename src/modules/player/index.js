@@ -62,7 +62,7 @@ class Player {
   }
   /** get out of whatever the player is in; returns the exit spot */
   leave() {
-    let s = null; if (this.car) { const c = this.car; s = c.exitSpot(); this.yaw = c.yaw + (c.lookY || 0); this.pitch = 0; c.veh?.setInterior?.(false); c.park(); this.car = null; this.emit('engine', { on: false, rpm: 0, throttle: 0, speed: 0 }); this.setHorn(false); } else if (this.mode === 'ride' && this.ride.o) { s = this.ride.exitSpot(); const o = this.ride.o, src = this.ride.src; this.ride.o = null; try { o.onExit?.(src); } catch (e) { console.error('ride exit', e); } } return s;
+    let s = null; if (this.car) { const c = this.car; s = c.exitSpot(); this.yaw = c.yaw + (c.lookY || 0); this.pitch = 0; c.veh?.setInterior?.(false); c.park(); this.car = null; this.emit('engine', { on: false, rpm: 0, throttle: 0, speed: 0, gently: this.body.on }); this.setHorn(false); } else if (this.mode === 'ride' && this.ride.o) { s = this.ride.exitSpot(); const o = this.ride.o, src = this.ride.src; this.ride.o = null; try { o.onExit?.(src); } catch (e) { console.error('ride exit', e); } } return s;
   }
   /** from the air: glide down to the nearest dry, open spot */
   land() {
@@ -120,7 +120,7 @@ class Player {
   /** yaw in degrees. y = feet height (deck, observation floor); omitted = street level (or current height above ground when flying) */
   teleport(x, z, yaw, y) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return; this.passive = false; if (this.cine.rail) this.stopCine(); if (this.mode === 'ride' || this.mode === 'tour') { this.leave(); this.enterMode('walk'); } const agl = this.mode === 'fly' ? Math.max(3, this.position.y - this.world.ground(this.position.x, this.position.z)) : 0; this.glide = null; if (yaw != null) this.yaw = yaw * RAD; this.pitch = this.mode === 'fly' ? this.pitch : 0; this.world.prefetch(x, z);
-    const g = this.world.ground(x, z), wet = this.world.wy === this.world.wy; this.position.set(x, y ?? (wet ? this.world.wy : g) + agl, z); this.velocity.set(0, 0, 0); this.walk.enter(); this.fly.v.set(0, 0, 0); if (this.car) this.car.reset({ x, y: this.position.y, z, yaw: yaw != null ? yaw * RAD : this.car.yaw }); this.hold = { t: 0, y, agl, fix: 0 }; this.cut(); this.safe.length = 0; this.place(); this.self = true; this.emit('teleport', this.position); this.self = false;
+    const g = this.world.ground(x, z), wet = this.world.wy === this.world.wy; this.position.set(x, y ?? (wet ? this.world.wy : g) + agl, z); this.velocity.set(0, 0, 0); this.walk.enter(); this.fly.v.set(0, 0, 0); if (this.car) this.car.reset({ x, y: this.position.y, z, yaw: yaw != null ? yaw * RAD : this.car.yaw }); this.hold = { t: 0, y, agl, fix: 0 }; this.body.yaw = this.yaw; this.cut(); this.safe.length = 0; this.place(); this.self = true; this.emit('teleport', this.position); this.self = false;
   }
   /** keep the player frozen until there is ground (and, when a height was asked for, a floor) to stand on */
   updateHold(dt) {

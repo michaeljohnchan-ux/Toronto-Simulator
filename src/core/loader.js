@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { offMap } from './util.js';
 const BASE = import.meta.env?.BASE_URL ?? './';
 export const url = (p) => new URL(BASE + p, document.baseURI).href;
 
 /** fetch a gzip'd binary under public/ -> ArrayBuffer (null on 404 / missing). */
 export async function loadBin(path, signal) {
+  if (offMap(path)) return null;
   const r = await fetch(url(path), { signal });
   if (!r.ok || (r.headers.get('content-type') || '').includes('text/html')) return null;
   const buf = await r.arrayBuffer(), u = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));

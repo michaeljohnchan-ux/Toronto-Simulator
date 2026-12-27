@@ -10,6 +10,8 @@ export const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); ret
 export const mod = (a, n) => ((a % n) + n) % n;
 export const tileOf = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
 export const inRange = (tx, tz) => tx >= RANGE.tx0 && tx <= RANGE.tx1 && tz >= RANGE.tz0 && tz <= RANGE.tz1;
+/** a data file for a tile that is not on the map: there is nothing to ask the server for */
+export const offMap = (path) => { const m = /^data\/(?!ui\/)(.*\/)[a-z_]*?(-?\d+)_(-?\d+)\.\w+$/.exec(path); if (!m) return false; const k = m[1] === 'buildings/far/' ? 4 : 1, x = +m[2] * k, z = +m[3] * k; return x > RANGE.tx1 || x + k - 1 < RANGE.tx0 || z > RANGE.tz1 || z + k - 1 < RANGE.tz0; };
 export const isCore = (tx, tz) => tx >= CORE.tx0 && tx <= CORE.tx1 && tz >= CORE.tz0 && tz <= CORE.tz1;
 
 /** Deterministic PRNG: const r = rng(seed); r() -> [0,1) */

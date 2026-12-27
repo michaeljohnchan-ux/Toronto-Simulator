@@ -5,9 +5,11 @@ import { buffers } from './geo.js';
 import { TILE, GRID } from './consts.js';
 import * as P from './poly.js';
 import { under } from './under.js';
+import { offMap } from '../../core/util.js';
 let base = '', excl = []; const tiles = new Map(), terr = new Map();
 const T = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, f32: Float32Array };
 async function pack(path) {
+  if (offMap(path)) return null;
   const r = await fetch(base + path); if (!r.ok || (r.headers.get('content-type') || '').includes('text/html')) return null; let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)); if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = { meta: h.meta }; for (const k in h.arrays) { const [t, f, c] = h.arrays[k]; o[k] = new T[t](buf, 4 + n + f, c); } return o;
 }

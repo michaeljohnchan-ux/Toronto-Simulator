@@ -11,7 +11,8 @@ export class Self {
     on('footstep', d => this.step(d)); on('jump', () => eng.play('jump', { spl: 58, bus: 'player' })); on('splash', d => eng.play('splash', { spl: 74, bus: 'player' }));
     on('land', d => { const v = clamp((d.speed || 3) / 9, 0.2, 1.2); if (d.vehicle || d.bike) return eng.play('car_door', { spl: 68 + 14 * v, pitch: 0.8, bus: 'player' }); eng.play('land', { spl: 60 + 12 * v, bus: 'player' }); this.step(d, 3); });
     on('crash', d => { const v = clamp((d.speed || 3) / 12, 0.1, 1.2); eng.play('car_door', { spl: 78 + 14 * v, pitch: 0.7, bus: 'player' }); eng.play('manhole', { spl: 66 + 18 * v, pitch: 1.35, bus: 'player' }); });
-    on('engine', d => { const was = this.car; this.car = d.on ? d : null; if (d.on && !was) { this.rpm = 700; eng.play('engine_start', { spl: 70, bus: 'player' }); } if (!d.on && was) eng.play('car_door', { spl: 74, bus: 'player' }); });
+    on('engine', d => { const was = this.car; this.car = d.on ? d : null; if (d.on && !was) { this.rpm = 700; eng.play('engine_start', { spl: 70, bus: 'player' }); } if (!d.on && was && performance.now() - (this.doorAt || 0) > 4000 && !d.gently) eng.play('car_door', { spl: 74, bus: 'player' }); });
+    on('cardoor', d => { this.doorAt = performance.now(); eng.play('car_door', d.open ? { spl: 60, pitch: 1.5, bus: 'player' } : { spl: 75, bus: 'player' }); });      // the latch, then the slam
     on('horn', d => { if (d.bike) { if (d.on) eng.play('gong_single', { spl: 74, pitch: 2.4, bus: 'player' }); return; } const h = this.loop('horn_sedan', { spl: 84, tc: 0.012 }); h.gain = d.on ? 1 : 0; });
   }
   loop(n, o) { return this.loops[n] ||= this.e.emitter(n, { flat: true, bus: 'player', gain: 0, prio: 30, ...o }); }

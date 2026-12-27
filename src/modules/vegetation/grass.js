@@ -41,6 +41,7 @@ export class Grass {
     const cx = Math.floor(cam.x / C), cz = Math.floor(cam.z / C), H = T / 2, t0 = performance.now(); let n = 0, ch = false;
     for (let k = 0; k < T * T; k++) { const i = (this.next + k) & (T * T - 1), tx = i & (T - 1), tz = i >> 7, wx = tx + T * Math.floor((cx - tx) / T + .5), wz = tz + T * Math.floor((cz - tz) / T + .5); if (this.tag[i * 2] === wx && this.tag[i * 2 + 1] === wz) continue;
       const was = this.isG(this.win[i * 4 + 1]), X = (wx + .5) * C, Z = (wz + .5) * C, c = G.codeAt(X, Z); this.count += this.isG(c) - was; if (c === -1) { this.win[i * 4 + 1] = -1; ch = this.busy = true; continue; } this.tag[i * 2] = wx; this.tag[i * 2 + 1] = wz; this.win[i * 4] = G.surfaceY(X, Z); this.win[i * 4 + 1] = c; this.win[i * 4 + 2] = wx; this.win[i * 4 + 3] = wz; ch = true; if (!(++n & 63) && performance.now() - t0 > 1.6) { this.next = i + 1; this.busy = true; break; } }
-    if (ch) this.tex.needsUpdate = true; this.mesh.visible = this.count > T * T * .03;
+    if (ch) this.stale = true; if (this.stale && (!this.busy || !this.sent) && t0 - (this.sent || 0) > 160) { this.stale = false; this.sent = t0; this.tex.needsUpdate = true; }      // 256 kB per upload: at most six a second (cells not refreshed yet draw nothing)
+    this.mesh.visible = this.count > T * T * .03;
   }
 }

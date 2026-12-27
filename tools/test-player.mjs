@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Drives the player with real key / mouse / touch events and asserts where it ends up. Needs the dev server (tools/serve.sh).
-   node tools/test-player.mjs [filter]      Rendering is switched off and the engine is stepped by hand at 60 Hz, so results do not depend on machine speed. */
+   node tools/test-player.mjs [regular expression] Rendering is switched off and the engine is stepped by hand at 60 Hz, so results do not depend on machine speed. */
 import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL0 = process.env.URL || 'http://127.0.0.1:5173/', filter = process.argv[2], T = [], test = (n, f, o = {}) => T.push([n, f, o]);
@@ -89,7 +89,7 @@ test('CITY get into a parked car with E and drive off', async (S) => {
 });
 
 for (const [name, fn, o] of T) {
-  if (filter && !name.toLowerCase().includes(filter.toLowerCase())) continue; let S = null; for (let again = 0; again < 2; again++) { const t0 = Date.now(); errs.length = 0; S = null;
+  if (filter && !new RegExp(filter, 'i').test(name)) continue; let S = null; for (let again = 0; again < 2; again++) { const t0 = Date.now(); errs.length = 0; S = null;
   try { S = await open(name.startsWith('CITY') ? CITY : o.query, o.ctx); await fn(S); const E = errs.filter(e => !name.startsWith('CITY') || /modules\/player|module player|PAGEERROR/.test(e)); if (E.length) throw new Error('console: ' + E[0]); console.log(`ok    ${name}  (${((Date.now() - t0) / 1000).toFixed(1)}s)`); again = 9; } catch (e) { if (/crashed|closed/.test(e.message) && !again) continue; again = 9; fails++; console.log(`FAIL  ${name}\n      ${String(e.message || e).split('\n').slice(0, 6).join('\n      ')}`); } await S?.pg.context().close().catch(() => { }); }
 }
 await b.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

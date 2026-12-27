@@ -44,8 +44,7 @@ export class Rail {
   }
 }
 
-/** Where every visit starts: the north lawns of Olympic Island, the whole skyline across the harbour. Chosen because it is light: 40 % of the triangles of South Bay, half of Front Street, and there in half the time
-    (node tools/perf-spots.mjs compares places). Do not move it downtown: slow computers never got past loading there. */
+/** Where every visit starts: HTO Park on the harbour, looking up at the CN Tower. A light spot (tools/perf-spots.mjs compares places); slow computers need time to load before they meet the busy streets. */
 export const LANDING = { x: -116, z: 535, yaw: 8, pitch: 4 };
 /** first visit: in low over the harbour, out of the mist, down onto the beach. Stays out of the city, which is still loading */
 export function introKeys(end) {

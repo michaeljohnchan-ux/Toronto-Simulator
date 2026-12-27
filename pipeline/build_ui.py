@@ -309,7 +309,7 @@ def labels(R, kinds, use, names, hoods, meta, toronto, pk, W):
     first = {MOTORWAY: -4, PRIMARY: -3, SECONDARY: -3, TERTIARY: -2, LOCAL: -1, SERVICE: 1, PED: 0}
     pts = []           # (first level, kind, name, x, z, px size)
     big = {"Etobicoke", "North York", "Scarborough", "York", "East York", "Mississauga", "Vaughan", "Markham", "Richmond Hill", "Brampton", "Pickering"}
-    pts += [(-6, 0, "Toronto", 0, -1700, 17), (-6, 3, "Lake Ontario", 1200, 3650, 13)]
+    pts += [(-6, 0, "Toronto", 0, -1700, 17), (-6, 3, "Lake Ontario", 1250, 830, 13)]
     ctr = {n: (hx, hz) for n, hx, hz in zip(meta["hoods"], np.array(0) if False else [0] * len(meta["hoods"]), [0] * len(meta["hoods"]))}
     for n, g, lev in hoods:
         c = g.centroid if g.contains(g.centroid) else g.representative_point()

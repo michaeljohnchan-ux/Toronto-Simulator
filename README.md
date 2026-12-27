@@ -1,8 +1,10 @@
 # Toronto Simulator
 
-An explorable 3D Toronto that runs in a web browser. Walk, drive, cycle, swim or fly through the whole city, ride the TTC, and change the time, season and weather.
+An explorable 3D downtown Toronto that runs in a web browser. You play a character in third person who walks, gets in and out of cars, takes bikes and streetcars, and goes into some of the shops. You can also fly, and change the time, season and weather.
 
-Everything is placed from open data: about 503,000 buildings, 850,000 parked cars and 537,000 lamps, benches, hydrants and other street objects. Downtown has the most detail; the suburbs are simpler. Well-known buildings such as the CN Tower, Union Station, City Hall and the ROM are modelled one by one.
+The map is about 5 km by 5 km, from Bathurst Street to the Don River and from Yorkville to the harbour. It fades into mist at the edge; go too far and you are taken to the nearest transit stop.
+
+Buildings, streets, trees and street furniture are placed from open data. Well-known buildings such as the CN Tower, Union Station, City Hall and the ROM are modelled one by one. About 1,800 shop entries on the main streets were checked or added by hand from public sources (`pipeline/stores/`); the rest come from open map data, so some will be out of date.
 
 ## Run it
 
@@ -26,8 +28,8 @@ Then open http://127.0.0.1:5173.
 | W A S D, Shift | Move, run |
 | Space, C | Jump, crouch (up and down when flying) |
 | F | Fly, or land |
-| E | Take a parked car, board or leave transit, get out |
-| V | Change the camera, including third person |
+| E | Get into a car, take a bike, board transit, go through a door, get out |
+| V | Switch between third person and first person |
 | M | Map |
 | G or / | Find a place |
 | T | Time, season and weather |

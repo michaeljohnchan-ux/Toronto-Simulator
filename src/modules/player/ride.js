@@ -8,19 +8,25 @@ export class Ride {
   enter(t) {
     const o = this.o = t.isObject3D ? { object: t } : { ...t, object: t.object || t.object3d || t.group || t.mesh }; if (!o.object?.isObject3D) { this.o = null; return false; } const s = o.seat || o.object.userData?.seat; s ? (Array.isArray(s) ? this.p.fromArray(s) : this.p.copy(s)) : this.p.set(0, 1, 0);
     this.yaw = (o.yaw || 0) * Math.PI / 180; this.pitch = 0; this.vx = this.vz = 0; this.src = t; o.object.updateWorldMatrix(true, false); this.last.setFromMatrixPosition(o.object.matrixWorld); this.v = 0; this.bob = 0; this.path = null; this.arm = undefined; const B = this.P.body; B.ry = B.ryaw = undefined;
-    if (B.on) { const inv = this.inv ||= new THREE.Matrix4(); inv.copy(o.object.matrixWorld).invert(); const a = this.P.position.clone().applyMatrix4(inv), e = o.exit?.(), d = e ? (Array.isArray(e) ? new THREE.Vector3(...e) : new THREE.Vector3(e.x, e.y, e.z)).applyMatrix4(inv) : null; if (a.distanceTo(this.p) < 45 && Math.abs(a.y - this.p.y) < 3) this.go([a, ...(d && d.distanceTo(a) < 40 ? [d, new THREE.Vector3(Math.sign(d.x) * Math.min(Math.abs(d.x), 0.35), this.p.y, d.z)] : []), this.p.clone()]); }
+    if (B.on) { const inv = this.inv ||= new THREE.Matrix4(), b = o.bounds; inv.copy(o.object.matrixWorld).invert(); const a = this.P.position.clone().applyMatrix4(inv), seat = this.p.clone();
+      if (o.door && b) { const D = o.door(a.z); if (D) { this.p.z = D[1]; seat.z = clamp(D[1] + (D[1] > seat.z ? -1.5 : 1.5), b[1], b[3]); } }
+      const d = this.outside(inv); if (a.distanceTo(seat) < 45 && Math.abs(a.y - seat.y) < 3) this.go([a, ...(d && d.distanceTo(a) < 40 ? [d, ...this.doorway(d).reverse()] : []), seat]); else this.p.copy(seat); }
     return true;
   }
   /** walk along points in the vehicle's frame (boarding, getting off) */
   go(pts, done) { let len = 0; for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]); this.path = { pts, i: 0, done, sp: clamp(len / 2.2, 1.9, 5), yaw: this.yaw }; this.p.copy(pts[0]); }
   /** step out through the door, then call done; false when there is nothing to show */
-  leave(done) { const o = this.o; if (!this.P.body.on || this.path || !o) return false; const e = o.exit?.(); if (!e) return false; const inv = this.inv ||= new THREE.Matrix4(); o.object.updateWorldMatrix(true, false); inv.copy(o.object.matrixWorld).invert(); const d = (Array.isArray(e) ? new THREE.Vector3(...e) : new THREE.Vector3(e.x, e.y, e.z)).applyMatrix4(inv); if (d.distanceTo(this.p) > 40) return false; o.holdDoors?.(5); this.go([this.p.clone(), new THREE.Vector3(Math.sign(d.x) * Math.min(Math.abs(d.x), 0.35), this.p.y, d.z), d], done); return true; }
+  leave(done) { const o = this.o; if (!this.P.body.on || this.path || !o) return false; const inv = this.inv ||= new THREE.Matrix4(); o.object.updateWorldMatrix(true, false); inv.copy(o.object.matrixWorld).invert(); const d = this.outside(inv); if (!d || d.distanceTo(this.p) > 40) return false; o.holdDoors?.(5); this.go([this.p.clone(), ...this.doorway(d), d], done); const k = Math.sign(d.x) || 1, fwd = Math.cos(this.yaw) >= 0; this.path.turn = fwd ? -0.22 * k : Math.PI + 0.22 * k; return true; }
+  outside(inv) { const e = this.o.exit?.(); return e ? (Array.isArray(e) ? new THREE.Vector3(...e) : new THREE.Vector3(e.x, e.y, e.z)).applyMatrix4(inv) : null; }
+  /** from the aisle to the sill of the door that leads to the spot d */
+  doorway(d) { const D = this.o.door?.(d.z), s = Math.sign(d.x), z = D ? D[1] : d.z, x = Math.min(Math.abs(d.x), 0.35); return [new THREE.Vector3(s * x, this.p.y, z), ...(D ? [new THREE.Vector3(s * Math.min(Math.abs(D[0]), Math.abs(d.x)), this.p.y, z)] : [])]; }
   walkPath(dt) {
     const w = this.path; let left = w.sp * dt; while (left > 0 && w.i < w.pts.length - 1) { const t = w.pts[w.i + 1], d = t.distanceTo(this.p); if (d > 0.03) { w.yaw = Math.atan2(t.x - this.p.x, -(t.z - this.p.z)); } if (d <= left) { this.p.copy(t); w.i++; left -= d; } else { this.p.lerp(t, left / d); left = 0; } }
     if (w.i >= w.pts.length - 1) { this.path = null; w.done?.(); }
   }
   update(dt, I) {
-    if (this.path) { this.yaw += I.lookX; this.pitch = clamp(this.pitch + I.lookY, -1.5, 1.5); this.vx = this.vz = 0; this.walkPath(dt); return; }
+    if (this.path) { this.yaw += I.lookX; this.pitch = clamp(this.pitch + I.lookY, -1.5, 1.5); this.vx = this.vz = 0; if (this.path.turn !== undefined) { const d = this.path.turn - this.yaw; this.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-5 * dt)); this.pitch -= this.pitch * (1 - Math.exp(-3 * dt)); }      // look along the vehicle, so that the camera comes out beside it
+      this.walkPath(dt); return; }
     const o = this.o; if (!o) return; if (!o.object.parent && !o.detachedOk) { this.P.detach(); return; }
     this.yaw += I.lookX; this.pitch = clamp(this.pitch + I.lookY, -1.5, 1.5); const b = o.bounds, s = Math.sin(this.yaw), c = Math.cos(this.yaw), S = b ? (I.run ? 2.6 : 1.4) : 0, k = 1 - Math.exp(-9 * dt); this.vx += ((c * I.mx + s * I.mz) * S - this.vx) * k; this.vz += ((s * I.mx - c * I.mz) * S - this.vz) * k;
     if (b) { this.p.x = clamp(this.p.x + this.vx * dt, b[0], b[2]); this.p.z = clamp(this.p.z + this.vz * dt, b[1], b[3]); const f = o.floorAt?.(this.p.x, this.p.z); if (Number.isFinite(f)) this.p.y += (f - this.p.y) * k; } this.phase += Math.hypot(this.vx, this.vz) * dt / 0.75;

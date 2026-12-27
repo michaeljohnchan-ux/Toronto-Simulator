@@ -20,7 +20,7 @@ float rh(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fra
 float rn2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y); }
 float grid(vec2 q,float w,float a){ vec2 f=abs(fract(q)-.5); vec2 e=smoothstep(vec2(.5-w-a),vec2(.5-w+a),f); return max(e.x,e.y); }`)
       .replace('#include <map_fragment>', `
-int id=int(rX.x+.5); float gl=rX.y/255.,em=rX.z/255.; vec3 c=rC.rgb,N=normalize(rN); vec3 V=normalize(rE-rP); if(dot(N,V)<0.) N=-N; vec2 u=rU; float fw=max(length(fwidth(u)),1e-5),fade=1.-smoothstep(.25,1.1,fw*8.);
+int id=int(rX.x+.5); float gl=rX.y/255.,em=rX.z/255.; vec3 c=mix(vec3(dot(rC.rgb,vec3(.3,.6,.1))),rC.rgb,id==2||id==3?.68:.84),N=normalize(rN); vec3 V=normalize(rE-rP); if(dot(N,V)<0.) N=-N; vec2 u=rU; float fw=max(length(fwidth(u)),1e-5),fade=1.-smoothstep(.25,1.1,fw*8.);
 if(id==0){ vec4 t=texture2D(uAt,u); if(t.a<.45) discard; c*=t.rgb; }
 else if(id==1){ c*=.96+.06*rn2(u*2.3)*fade; }
 else if(id==2){ float r=floor(u.x/.13),o=rh(vec2(r,3.))*2.1; vec2 q=vec2(r,floor((u.y+o)/2.1)); float w=rn2(vec2(u.x*60.,u.y*2.6)+q*7.); float l=max(smoothstep(.5-.02-fw*4.,.5,abs(fract(u.x/.13)-.5)),smoothstep(.4985-fw*.5,.5,abs(fract((u.y+o)/2.1)-.5))); c*=mix(1.,(.74+.42*rh(q))*(.86+.24*w),mix(.35,1.,fade)); c*=1.-.6*l*fade; gl*=.7+.5*w; }
@@ -49,7 +49,7 @@ vec3 q=rP; float ew=min(uRoom.x-abs(q.x),uRoom.y+q.z),ao=mix(.62,1.,smoothstep(0
 vec3 E=uAmb*(.72+.28*N.y*sign(uRoom.z*.6-q.y)+.0),S=vec3(0.),R=reflect(-V,N); float ex=exp2(2.+gl*8.),fr=.04+.96*pow(1.-max(dot(N,V),0.),5.)*(.25+.75*gl);
 for(int i=0;i<${NL};i++){ if(i>=uLn) break; vec3 d=uLP[i].xyz-q; float r2=dot(d,d); vec3 l=d*inversesqrt(r2+1e-5); float a=1./(1.+r2*.3); E+=uLC[i].rgb*a*max(dot(N,l)*.72+.28,0.); S+=uLC[i].rgb*a*pow(max(dot(R,l),0.),ex)*(ex*.035); }
 E*=uLv; S*=uLv; vec3 wc=vec3(clamp(q.x,uWin.x,uWin.y),clamp(q.y,uWin.z,uWin.w),.2)-q; float wd=dot(wc,wc); vec3 wl=wc/sqrt(wd+1e-4); float wa=(uWin.y-uWin.x)*(uWin.w-uWin.z); vec3 Dl=uDay*max(dot(N,wl)*.8+.2,0.)*wa/(wa+3.2*wd+1.)*step(q.z,.19);
-if(q.z>-.02&&N.z>.3) Dl+=uDay*1.6; E+=Dl;
+if(q.z>-.02&&N.z>.3) Dl+=uDay*.9; E+=Dl;
 vec3 col=c*E*ao; if(gl>.01){ if(R.z>.01){ float t=(.17-q.z)/R.z; vec2 h=q.xy+R.xy*t; float sf=.05+t*.12*(1.-gl); float in_=smoothstep(uWin.x-sf,uWin.x+sf,h.x)*(1.-smoothstep(uWin.y-sf,uWin.y+sf,h.x))*smoothstep(uWin.z-sf,uWin.z+sf,h.y)*(1.-smoothstep(uWin.w-sf,uWin.w+sf,h.y)); S+=uDay*in_*step(q.z,.1); } S+=uAmb*uLv*.35*step(0.,R.y); col+=S*fr*gl*ao*(id==13?c*12.:vec3(1.)); }
 col+=c*em*(uLv*.9+.35)*1.6;
 diffuseColor=vec4(col,1.);`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=.35+.65*em;');
@@ -74,7 +74,7 @@ export const holes = { uHo: { value: Array.from({ length: NH * 2 }, () => new TH
 const variants = new WeakMap();
 export function holed(ctx, mat) {
   let v = variants.get(mat); if (v !== undefined) return v; if (mat.isShaderMaterial || Array.isArray(mat)) { variants.set(mat, null); return null; }
-  v = mat.clone(); v.name = mat.name; v.userData = mat.userData; v.onBeforeCompile = (s, r) => {
+  v = mat.clone(); v.name = mat.name; v.userData = mat.userData; v.defines = mat.defines; v.onBeforeCompile = (s, r) => {
     mat.onBeforeCompile(s, r); Object.assign(s.uniforms, holes); if (!s.vertexShader.includes('#include <project_vertex>') || !s.fragmentShader.includes('#include <clipping_planes_fragment>')) return;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHo;').replace('#include <project_vertex>', `#include <project_vertex>
 { vec4 hp=vec4(transformed,1.);
