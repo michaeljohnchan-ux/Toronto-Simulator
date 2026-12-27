@@ -3,7 +3,7 @@
 import json, random, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-FD, OUT = Path(sys.argv[1]), Path(sys.argv[2]); S, SH = 2048, 1344; A = Image.new("RGBA", (S, SH), (24, 24, 26, 255)); UV = {}; pen = [4, 4, 0]; random.seed(405)
+FD, OUT = Path(sys.argv[1]), Path(sys.argv[2]); S, SH = 2048, 2048; A = Image.new("RGBA", (S, SH), (24, 24, 26, 255)); UV = {}; pen = [4, 4, 0]; random.seed(405)
 F = lambda n, s: ImageFont.truetype(str(FD / f"{n}.ttf"), s)
 def put(name, im):
     w, h = im.size
@@ -63,4 +63,24 @@ label("stick1", [(44, 120, 196), (232, 236, 240), (30, 88, 160), (200, 46, 46)],
 for n in ("401", "403", "405", "407", "409"): im = Image.new("RGB", (110, 52), (24, 26, 26)); ImageDraw.Draw(im).text((55, 25), n, font=F("Montserrat", 38), fill=(214, 205, 176), anchor="mm"); put("n" + n, im)
 im = Image.new("RGB", (190, 120), (176, 178, 176)); d = ImageDraw.Draw(im); [d.rectangle((6, y, 126, y + 3), fill=(98, 100, 100)) for y in range(8, 112, 9)]; d.rectangle((132, 8, 184, 112), fill=(158, 160, 158)); d.ellipse((146, 20, 170, 44), fill=(80, 82, 82)); d.ellipse((146, 60, 170, 84), fill=(80, 82, 82)); put("ac", im)
 im = Image.new("RGB", (160, 160), (30, 30, 32)); d = ImageDraw.Draw(im); d.ellipse((2, 2, 157, 157), fill=(226, 224, 214), outline=(28, 28, 30), width=8); d.text((80, 66), "髮型", font=F("NotoSansTC", 46), fill=(28, 28, 30), anchor="mm"); d.text((80, 112), "HAIR", font=F("Cinzel", 30), fill=(28, 28, 30), anchor="mm"); put("round", im)
+
+# ---- 421 and 425 (append only: earlier pieces keep their places)
+im = Image.new("RGB", (1180, 196), (24, 78, 48)); d = ImageDraw.Draw(im); d.rectangle((12, 12, 1167, 183), outline=(232, 226, 200), width=4); d.rounded_rectangle((150, 26, 1154, 169), 18, fill=(178, 28, 30), outline=(232, 226, 200), width=4); d.pieslice((96, 26, 216, 169), 90, 270, fill=(178, 28, 30), outline=(232, 226, 200), width=4); d.rectangle((158, 32, 230, 163), fill=(178, 28, 30))
+for i, (x, y) in enumerate(((44, 40), (66, 58), (40, 78), (64, 98), (42, 120), (66, 140), (46, 158), (84, 44), (84, 150))): d.ellipse((x - 12, y - 11, x + 12, y + 11), fill=(206, 40, 34)); d.ellipse((x - 6, y - 5, x + 6, y + 5), fill=(240, 190, 60)); d.line((x, y, x + 14, y + 12), fill=(214, 186, 90), width=3)
+gold = (236, 196, 78); fit(d, 660, 72, "Mother's Dumplings", "Fredoka", 84, gold, 860, "mm", 2, (92, 14, 14)); d.text((660, 132), "媽 媽 餃 子 館", font=F("CJK", 54), fill=gold, anchor="mm", stroke_width=2, stroke_fill=(92, 14, 14)); put("mothers", im)
+im = Image.new("RGB", (420, 84), (150, 24, 26)); d = ImageDraw.Draw(im); d.text((210, 26), "媽媽餃子館", font=F("CJK", 40), fill=gold, anchor="mm"); fit(d, 210, 64, "Mother's Dumplings", "Fredoka", 28, gold, 380, "mm"); put("mothers2", im)
+im = Image.new("RGB", (930, 176), (176, 26, 28)); d = ImageDraw.Draw(im); d.rectangle((5, 5, 924, 170), outline=(226, 190, 84), width=4); fit(d, 465, 62, "LUCKY'S TRADING CO. LTD.", "AlfaSlabOne", 78, gold, 880, "mm"); fit(d, 465, 132, "425-427 SPADINA AVE.   IMPORTER & WHOLESALE", "AlfaSlabOne", 34, (246, 242, 230), 860, "mm"); put("lucky", im)
+im = Image.new("RGB", (430, 176), (170, 24, 26)); d = ImageDraw.Draw(im); d.rectangle((5, 5, 424, 170), outline=(226, 190, 84), width=4); fit(d, 215, 34, "IMPORTER & WHOLESALE", "AlfaSlabOne", 30, gold, 390, "mm"); fit(d, 215, 84, "SOUVENIRS, TOYS", "AlfaSlabOne", 40, (246, 242, 230), 390, "mm"); fit(d, 215, 134, "CLOCKS, GIFTS", "AlfaSlabOne", 40, (246, 242, 230), 390, "mm"); put("lucky2", im)
+im = Image.new("RGB", (150, 76), (244, 242, 238)); d = ImageDraw.Draw(im); d.rectangle((0, 0, 37, 76), fill=(206, 26, 38)); d.rectangle((112, 0, 150, 76), fill=(206, 26, 38)); d.polygon([(75 + a, 38 + b) for a, b in ((0, -26), (5, -17), (11, -20), (8, -6), (17, -13), (19, -8), (27, -9), (23, 1), (26, 4), (12, 14), (13, 19), (1, 17), (1, 27), (-1, 27), (-1, 17), (-13, 19), (-12, 14), (-26, 4), (-23, 1), (-27, -9), (-19, -8), (-17, -13), (-8, -6), (-11, -20), (-5, -17))], fill=(206, 26, 38)); put("flag", im)
+im = Image.new("RGB", (560, 90), (226, 222, 212)); d = ImageDraw.Draw(im)                                                                                    # row of dish pictures standing in the window
+for i in range(7): x = 4 + i * 80; d.rectangle((x, 6, x + 70, 84), fill=random.choice([(210, 226, 232), (240, 236, 222), (238, 210, 150), (196, 222, 214)])); d.ellipse((x + 10, 20, x + 60, 60), fill=(238, 236, 230)); [d.ellipse((x + 16 + k * 9, 28 + (k % 2) * 8, x + 30 + k * 9, 42 + (k % 2) * 8), fill=random.choice([(222, 190, 140), (200, 140, 80), (226, 204, 170)])) for k in range(4)]; d.rectangle((x + 8, 68, x + 62, 73), fill=(90, 90, 96))
+put("dishes", im)
+im = Image.new("RGBA", (190, 90), (120, 30, 20, 0)); d = ImageDraw.Draw(im); d.ellipse((4, 4, 185, 85), outline=(236, 60, 50, 255), width=7); d.text((95, 44), "OPEN", font=F("Fredoka", 50), fill=(70, 220, 110, 255), anchor="mm"); put("neon", im)
+im = Image.new("RGB", (150, 130), (228, 184, 70)); d = ImageDraw.Draw(im); d.text((75, 24), "LIVE", font=F("ArchivoBlack", 34), fill=(120, 30, 20), anchor="mm"); [d.rectangle((14, 52 + i * 16, 136, 60 + i * 16), fill=(90, 60, 30)) for i in range(4)]; put("notice", im)
+im = Image.new("RGB", (120, 60), (66, 44, 34)); ImageDraw.Draw(im).text((60, 29), "423", font=F("AlfaSlabOne", 40), fill=(222, 196, 120), anchor="mm"); put("n423", im)
+im = Image.new("RGB", (300, 200), (58, 48, 40)); d = ImageDraw.Draw(im)                                                                                      # crowded souvenir shelves
+for r in range(4):
+    d.rectangle((0, 46 + r * 50, 300, 50 + r * 50), fill=(150, 130, 100)); x = 4
+    while x < 288: w = random.randint(10, 24); h = random.randint(16, 40); d.rounded_rectangle((x, 46 + r * 50 - h, x + w, 46 + r * 50), 4, fill=random.choice([(204, 40, 40), (232, 228, 216), (190, 150, 70), (70, 110, 80), (60, 80, 120), (220, 120, 60), (150, 40, 60)])); x += w + 3
+put("wares", im)
 A.save(OUT / "atlas.png"); json.dump({k: [round(q, 6) for q in v] for k, v in UV.items()}, open(OUT / "atlas.json", "w")); print(len(UV), "pieces, used to", pen[1] + pen[2])

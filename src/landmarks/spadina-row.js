@@ -1,17 +1,19 @@
 /* Buildings modelled in Blender (pipeline/blender): 401-409 Spadina Avenue, one entry in LOTS per finished building. Every vertex carries the kind of its surface, so the opaque parts of the whole
    row are one draw and the shop windows another. Contact shadows, rain streaks and paint wear were baked in Blender and are laid on from the front; the rooms behind the glass carry their own baked light. */
 import { HB, THREE, plain, flatRoof, terrainFor } from './_hoods_lib.js';
-/* id: [north end of the front, south end, then the rest of the surveyed outline of the main block] */
+/* id: [south end of the front, north end, outline of the main block from the south end round to the north end, colour of its other walls, lower parts behind [[outline, height]], solid things in front [[x0, x1, z0, z1, height]]] */
 const LOTS = {
   405: [[-1018.1, -1555.65], [-1019.63, -1560.57], [[-1018.1, -1555.65], [-1004.85, -1559.75], [-1005.13, -1560.65], [-1003.7, -1561.1], [-1004.95, -1565.1], [-1019.63, -1560.57]], 0x8e5a48],
   407: [[-1019.63, -1560.57], [-1021.22, -1565.7], [[-1019.63, -1560.57], [-1001.6, -1566.13], [-1002.75, -1569.88], [-1007.8, -1568.32], [-1008.17, -1569.6], [-1021.22, -1565.7]], 0x9a8c80],
   409: [[-1021.22, -1565.7], [-1022.72, -1570.55], [[-1021.22, -1565.7], [-1006.77, -1570.05], [-1008.3, -1575], [-1022.72, -1570.55]], 0x8c5c4a],
   403: [[-1016.52, -1550.57], [-1018.1, -1555.65], [[-1016.52, -1550.57], [-986.7, -1559.8], [-988.13, -1564.38], [-1004.7, -1559.25], [-1004.85, -1559.75], [-1018.1, -1555.65]], 0x7a7068],
   401: [[-1015, -1545.67], [-1016.52, -1550.57], [[-1015, -1545.67], [-999.92, -1550.35], [-1001.42, -1555.25], [-1016.52, -1550.57]], 0x7a7068],
+  421: [[-1030.75, -1592.95], [-1032.83, -1599.9], [[-1030.75, -1592.95], [-1016.4, -1597.12], [-1018.48, -1604.07], [-1032.83, -1599.9]], 0x9fa5a4, [[[[-1016.4, -1597.12], [-992.22, -1604.13], [-994.4, -1611.32], [-1018.48, -1604.07]], 3.8]], [[2.95, 4.15, .4, 1.15, .8], [5.15, 6.35, .4, 1.15, .8]]],
+  425: [[-1032.83, -1599.9], [-1035.33, -1608.28], [[-1032.83, -1599.9], [-1017.5, -1604.46], [-1019.95, -1612.86], [-1035.33, -1608.28]], 0x7c5a4c, [[[[-1017.5, -1604.46], [-1002.25, -1609], [-1003.55, -1613.32], [-1005.88, -1612.65], [-1007.08, -1616.67], [-1019.95, -1612.86]], 6.1]], [[5.3, 5.85, .3, .5, 1.5]]],
 };
-export const DONE = [401, 403, 405, 407, 409];
+export const DONE = [401, 403, 405, 407, 409, 421, 425];
 const X = -1018.9, Z = -1558.1, tmp = {};
-const lots = DONE.map(id => { const [s, n, poly, back] = LOTS[id], dx = s[0] - n[0], dz = s[1] - n[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w; return { id: String(id), n, s, poly, back, w, ux, uz, nx: -uz * (-uz < 0 ? 1 : -1), nz: ux * (-uz < 0 ? 1 : -1) }; });
+const lots = DONE.map(id => { const [s, n, poly, back, rear = [], things = []] = LOTS[id], dx = s[0] - n[0], dz = s[1] - n[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w; return { id: String(id), n, s, poly, back, rear, things, w, ux, uz, nx: -uz * (-uz < 0 ? 1 : -1), nz: ux * (-uz < 0 ? 1 : -1) }; });
 const at = (l, a, o) => [l.n[0] + l.ux * a + l.nx * o, l.n[1] + l.uz * a + l.nz * o];
 const undiff = (a, n) => { for (let k = 0; k < a.length; k += n) for (let i = k + 1; i < k + n; i++) a[i] += a[i - 1]; return a; };
 const image = (ctx, name, srgb) => tmp[name] ||= fetch(ctx.url('data/built/' + name + '.webp')).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(bmp => { const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; t.onUpdate = () => { bmp.close?.(); t.onUpdate = null; }; return t; });
@@ -42,6 +44,8 @@ async function build(lib, ctx) {
     const k = P.meta.b.findIndex(q => q.id === l.id), q = P.meta.b[k]; if (!q) continue; const n = P['m' + k].length, y0 = base(ctx, l) - Y, p = undiff(P['p' + k].slice(), n), u = undiff(P['u' + k].slice(), n), i = undiff(P['i' + k].slice(), P['i' + k].length); vs.push({ l, q, n, y0, p, N: P['n' + k], u, c: P['c' + k], m: P['m' + k], i, off: nv }); nv += n;
     // sides, back and roof of the surveyed block
     const poly = l.poly.map(a => [a[0] - X, a[1] - Z]); b.col(l.back); const F = poly.length; for (let j = 0; j < F; j++) { const a = poly[j], c = poly[(j + 1) % F]; if (j === F - 1) continue; b.quad('plain', [a[0], y0 - 1.4, a[1]], [c[0], y0 - 1.4, c[1]], [c[0], y0 + q.h, c[1]], [a[0], y0 + q.h, a[1]]); } b.col(0x8a8680); b.cap('roof', poly, y0 + q.h);
+    for (const [R, h] of l.rear) { const p2 = R.map(a => [a[0] - X, a[1] - Z]); b.col(l.back, .9); b.prism('plain', p2, y0 - 1.4, y0 + h, { cap: false }); b.col(0x8a8680); b.cap('roof', p2, y0 + h); }
+    ctx.collision.removeKey('built:' + l.id); if (l.things.length) ctx.collision.addSolids('built:' + l.id, l.things.map(([x0, x1, z0, z1, h]) => ({ poly: [at(l, x0, z0), at(l, x1, z0), at(l, x1, z1), at(l, x0, z1)], y0: y0 + Y - .5, y1: y0 + Y + h })));
   }
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), col = new Uint16Array(nv * 4), al = new Float32Array(nv * 3);
   for (const { l, q, n, y0, p, N, u, c, m, i, off } of vs) {
@@ -62,6 +66,6 @@ async function buildFar(lib, ctx) {
 }
 export default {
   id: 'spadina-row', name: 'Spadina Avenue', x: X, z: Z, near: 160, far: 2500,
-  hide: { building: lots.map(l => l.poly), sign: lots.map(l => [at(l, 0, -1.2), at(l, l.w, -1.2), at(l, l.w, 1.2), at(l, 0, 1.2)]) },
-  solids: lots.map(l => ({ poly: l.poly, y0: 20, y1: 39 })), build, buildFar,
+  hide: { building: lots.flatMap(l => [l.poly, ...l.rear.map(q => q[0]), ...(l.rear.length ? [[...l.poly.slice(0, 2), ...l.rear[0][0].slice(1, -1), ...l.poly.slice(2)]] : [])]), sign: lots.map(l => [at(l, 0, -1.2), at(l, l.w, -1.2), at(l, l.w, 1.2), at(l, 0, 1.2)]), furniture: lots.filter(l => l.things.length).map(l => [at(l, -.1, 0), at(l, l.w + .1, 0), at(l, l.w + .1, 1.9), at(l, -.1, 1.9)]) },
+  solids: lots.flatMap(l => [{ poly: l.poly, y0: 20, y1: 39 }, ...l.rear.map(q => ({ poly: q[0], y0: 20, y1: 31.5 }))]), build, buildFar,
 };

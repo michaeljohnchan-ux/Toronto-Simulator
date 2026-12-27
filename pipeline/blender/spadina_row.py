@@ -202,7 +202,60 @@ def b401(k, w, H):
     k.box("plain", x0, x1, .02, .13, -.08, .04, 0x8a8071, .015); k.box("plain", x0, x0 + .07, .05, 2.62, -.1, .05, 0x7c7466, .01); k.box("plain", x1 - .07, x1, .05, 2.62, -.1, .05, 0x7c7466, .01); k.box("plain", 0, w, -.7, .05, -1.2, .02, 0x85827a, .015)
     door(k, .3, .82, 2.15, -.75, 0x20242a, False, y=.05); k.box("plain", .24, x0, 2.2, 2.96, -.78, -.65, 0x23282e); ceiling_of_recess(k, .2, x0, 2.96, -.78, .1, 0x23282e); k.box("plain", 1.12, x0, .05, 2.2, -.78, -.65, 0x23282e); k.pic("sign", "n401", .55, .88, 2.35, 2.5, -.647); k.quad("plain", (.24, 0, -.75), (.24, 0, .16), (.24, 2.96, .16), (.24, 2.96, -.75), 0x2c333b)
 
-JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
+# ------------------------------------------------------------------------------------------------ 421: grey stucco, big window, green and red sign, patio
+def chair(k, x, z, back):
+    c = 0x17181a; [k.tube("plain", (x + a, .0, z + b), (x + a * .85, .44, z + b * .85), .011, c, 4) for a in (-.2, .2) for b in (-.2, .2)]; k.box("plain", x - .21, x + .21, .43, .46, z - .21, z + .21, c, 0, True); u = x + back * .2
+    [k.box("plain", u - .012, u + .012, y, y + .05, z - .2, z + .2, c, 0, True) for y in (.6, .72, .84)]; [k.tube("plain", (u, .44, z + b), (u + back * .04, .9, z + b), .011, c, 4) for b in (-.2, .2)]
+def table(k, x, z): c = 0x1b1c1e; k.box("plain", x - .32, x + .32, .7, .73, z - .32, z + .32, c, .008, True); k.tube("plain", (x, 0, z), (x, .7, z), .025, c, 6); k.box("plain", x - .2, x + .2, 0, .03, z - .2, z + .2, c, 0, True)
+def parasol(k, x, z, r=1.05, y=2.12, col=0x5d6066):
+    k.tube("plain", (x, .7, z), (x, y + .42, z), .02, 0x2a2b2d, 6); n = 8; P = [(x + math.cos(i / n * math.tau + .39) * r, y, z + math.sin(i / n * math.tau + .39) * r) for i in range(n)]
+    for i in range(n): a, b = P[i], P[(i + 1) % n]; t = (x, y + .42, z); k.quad("plain", b, a, t, t, lin(col, .92 + .16 * (i % 2))); k.quad("plain", a, b, t, t, lin(col, .45)); k.quad("plain", (a[0], y - .13, a[2]), a, b, (b[0], y - .13, b[2]), col); k.quad("plain", (b[0], y - .13, b[2]), b, a, (a[0], y - .13, a[2]), lin(col, .5))
+def b421(k, w, H):
+    st, cream = 0x9fa5a4, 0xc9c2b0; HO = [(.75, 3.2, 4.75, 6.75), (4.1, 6.55, 4.75, 6.75)]; k.wall("plain", 0, w, 4.4, H - .1, 0, HO, st, .2, lin(st, .75))
+    for a, b in ((0, .4), (w - .4, w), (3.45, 3.85)): k.box("plain", a, b, 4.4, H - .1, -.02, .12, lin(st, .95), .02)
+    k.box("plain", 0, w, 7.1, 7.22, -.02, .16, lin(st, 1.05), .02); k.box("plain", -.01, w + .01, H - .3, H + .02, -.3, .2, 0x7d8280, .03); k.box("plain", -.01, w + .01, H + .02, H + .08, -.3, .25, 0x5b5f60, .015)
+    for i, (a, b, c, d) in enumerate(HO): k.window(a, b, c, d, -.19, 0x3a302a, [["room", "curtain2"], ["curtain3", "room"]][i], .3, (.62,), .07, 1); sill(k, a, b, c, 0x8a8f8e); k.box("plain", a + .06, b - .06, 5.32, 5.38, -.14, -.1, 0x3a302a, 0)
+    ac(k, 1.35, 4.86, -.12, .56, .38, .3); [k.tube("plain", (3.65 + i * .06, 4.45, .13), (3.65 + i * .06, 7.0, .13), .014, 0x6b6e6c, 5) for i in range(2)]
+    k.box("plain", 0, w, 3.02, 4.42, -.05, .2, 0x1c5234, .025); k.pic("sign", "mothers", .06, w - .06, 3.09, 4.29, .203); k.box("plain", 0, w, 2.86, 3.02, -.1, .12, cream, .02)
+    k.box("plain", 0, .32, -.7, 2.86, -.9, .14, cream, .02); k.box("plain", 2.25, 2.72, -.7, 2.86, -.9, .14, cream, .02); k.box("plain", w - .3, w, -.7, 2.86, -.1, .14, cream, .02); k.box("plain", 2.72, w - .3, -.7, .62, -.1, .1, cream, .02); k.box("plain", 2.72, w - .3, .62, .7, -.15, .16, 0xb8b09e, .015)
+    z = -.8; k.box("plain", .32, 2.25, -.7, .06, -1.6, .02, 0x6d6a65, .015); door(k, .98, 1.02, 2.12, z, 0x3a2a22, True, y=.06); k.box("plain", .32, .98, .06, 2.86, z - .06, z + .05, 0x2f2620); k.box("plain", 2., 2.25, .06, 2.86, z - .06, z + .05, 0x2f2620); k.box("plain", .98, 2., 2.2, 2.3, z - .05, z + .06, 0x2f2620); k.pic("sign", "mothers2", .34, 2.23, 2.36, 2.76, z + .07); k.box("plain", .32, 2.25, 2.3, 2.86, z - .06, z + .05, 0x2f2620); ceiling_of_recess(k, .32, 2.25, 2.86, z, .1, 0x8f8a7e)
+    for i in range(9): x = .36 + i * .035; k.box("plain", x, x + .012, .1, 2.8, -.55 + .07 * (i % 2), -.52 + .07 * (i % 2), 0x202224, 0)                                                        # folded gate
+    k.pic("sign", "open", .52, .78, 1.45, 1.8, z + .055); k.pic("sign", "stick2", 1.12, 1.42, 1.35, 1.95, z + .035); k.pic("sign", "menu", .5, .8, .95, 1.33, z + .055)
+    a, b = 2.76, w - .32; shopwin(k, a, b, .7, 2.86, .02, 0x1a1b1d, 2, None, .07); k.pic("sign", "dishes", a + .1, b - .1, .78, 1.2, -.06); k.pic("sign", "neon", 5.7, 6.45, 2.2, 2.56, -.04); k.pic("sign", "stick1", a + .12, a + .42, 1.25, 1.8, .024); k.pic("sign", "open", 5.35, 5.62, 1.5, 1.9, .024)
+    def room(k):
+        for i in range(3): x = 3.4 + i * 1.25; k.box("room", x - .35, x + .35, .72, .76, -1.6, -.9, 0xa8794a, 0, True); k.box("room", x - .03, x + .03, .1, .72, -1.28, -1.22, 0x222222, 0, True); [k.box("room", x + s * .55 - .18, x + s * .55 + .18, .45, .5, -1.43, -1.07, 0x7a2a22, 0, True) for s in (-1, 1)]; [k.box("room", x + s * .72 - .02, x + s * .72 + .02, .5, .95, -1.43, -1.07, 0x7a2a22, 0, True) for s in (-1, 1)]
+        k.box("room", 3.2, 6.6, .1, 1.05, -3.3, -2.9, 0x6e4a34, 0, True); [k.box("room", 3.3 + i * 1.1, 4.2 + i * 1.1, 1.6, 2.3, -3.42, -3.4, c, 0) for i, c in enumerate((0xe9dcc0, 0xc23a28, 0xe9dcc0))]
+        for i in range(3): x = 3.4 + i * 1.25; k.ball("room", x, 2.3, -1.25, .16, 0xd8281c, 8)                                                                                                                     # red lanterns
+    interior(k, .4, w - .34, 2.86, -.9, 2.6, 0xd2c3a0, 0x5d5046, 0xcfcabc, [(2.0, 2.8, -1.8, 0xfff0d4, 20), (4.4, 2.8, -1.8, 0xfff0d4, 24), (6.0, 2.8, -1.8, 0xfff0d4, 24)], room)
+    for x in (3.55, 5.75): table(k, x, .78); parasol(k, x, .95, .98); [chair(k, x + s * .62, .78, s) for s in (-1, 1)]
+
+# ------------------------------------------------------------------------------------------------ 425-427: Lucky's Trading, tiled front, with the door of 423 at its south end
+def b425(k, w, H):
+    red, tile, br = 0x83302a, 0x92765f, 0x4a342a; e = w - 1.3; HO = [(a, a + 1.12, 4.72, 6.85) for a in (.7, 2.75, 4.8)] + [(6.85, 7.97, 4.72, 6.85)]; k.wear = .25; k.wall("brick", 0, w, 4.3, H - .1, 0, HO, red, .2, lin(red, .8), "brick")
+    for a, b in ((0, .36), (w - .36, w), (2.12, 2.42), (4.18, 4.48), (6.24, 6.54)): k.box("brick", a, b, 4.3, H - .62, -.02, .12, red, .014)
+    cornice(k, w, H, red, 0x3c2a26); [k.course("brick", a - .08, b + .08, d, .24, -.02, .05, red, 13, .08, R) for a, b, c, d in HO]; k.wear = 0
+    for i, (a, b, c, d) in enumerate(HO): k.window(a, b, c, d, -.18, 0xe9e7e0, [["curtain"], ["curtain2"], ["room"], ["blinds"]][i], .5, (), .07); sill(k, a, b, c, 0x8f877c)
+    k.box("plain", 0, w, 2.95, 4.32, -.05, .1, br, .02); k.box("plain", -.01, w + .01, 4.32, 4.42, -.05, .2, 0x3b2c26, .02); m = 5.05
+    k.box("plain", .08, m, 3.18, 4.18, .1, .2, 0x7a1a1c, .012); k.pic("sign", "lucky", .1, m - .02, 3.2, 4.16, .203); k.box("plain", m + .06, e - .02, 3.18, 4.18, .1, .2, 0x7a1a1c, .012); k.pic("sign", "lucky2", m + .08, e - .04, 3.2, 4.16, .203)
+    k.box("plain", .06, e - .1, 2.9, 3.12, .05, .4, 0xd6d1c4, .04); k.box("plain", .06, e - .1, 2.78, 2.92, .36, .42, 0xc7bfae, .01)                                                                                 # rolled-up awning
+    W0 = [(.42, 1.62, .95, 2.55), (3.35, 4.75, .55, 2.62)]; k.wall("plain", 0, 5.0, -.7, 2.95, .0, W0, tile, .14, 0x5b4a3c)
+    for x in np.arange(0, 5.0, .62): k.box("plain", x - .006, x + .006, -.3, 2.95, .0, .004, 0x6a5444, 0)
+    for y in (.32, .95, 1.6, 2.25): [k.box("plain", a, b, y - .006, y + .006, .0, .004, 0x6a5444, 0) for a, b in ((0, .42), (1.62, 3.35), (4.75, 5.0))]
+    k.box("plain", 0, 5.0, -.7, .2, -.02, .04, lin(tile, .7), .015)
+    a, b, c, d = W0[0]; shopwin(k, a, b, c, d, -.1, 0x8f9294, 1); k.pic("sign", "wares", a + .05, b - .05, c + .05, d - .05, -.16); [k.box("plain", a + .1 + i * .115, a + .112 + i * .115, c, d, -.03, -.015, 0xb9bcbe, 0) for i in range(10)]
+    a, b, c, d = W0[1]; shopwin(k, a, b, c, d, -.1, 0x8f9294, 1); k.pic("sign", "wares", a + .05, b - .05, c + .03, c + 1.05, -.5); k.pic("sign", "wares", a + .05, b - .05, c + 1.05, d - .05, -.75, 0xffffff, (0, 0, 1, .9)); [k.pic("sign", "flag", a + .1 + i * .42, a + .48 + i * .42, 1.95 - .1 * (i % 2), 2.15 - .1 * (i % 2), -.13) for i in range(3)]
+    k.box("plain", 5.0, 5.16, -.7, 2.95, -.9, .05, 0x7d6552, .015); k.box("plain", e - .16, e, -.7, 2.95, -.9, .05, 0x7d6552, .015); k.box("plain", 5.16, e - .16, -.7, .12, -.5, .3, 0x6b6660, .02); k.box("plain", 5.16, e - .16, .12, .26, -1.6, -.15, 0x77716a, .02); ceiling_of_recess(k, 5.16, e - .16, 2.95, -.9, .05, 0x4d4038)
+    for s, x0 in ((1, 5.18), (-1, e - .18)):                                                                                                                                                                             # aluminium doors standing open
+        for j in range(2): x = x0 + s * j * .1; k.box("plain", min(x, x + s * .045), max(x, x + s * .045), .27, 2.45, -.85 + j * .02, -.05 - j * .1, 0xa9adb0, .008, True)
+    k.box("plain", 5.16, e - .16, 2.45, 2.95, -.88, -.8, 0x8f9294, .01); k.pic("sign", "flag", 5.6, 6.1, 2.55, 2.82, -.795); k.pic("sign", "flag", 6.3, 6.8, 2.55, 2.82, -.795)
+    k.box("plain", 5.35, 5.8, .02, 1.5, .4, .42, 0x9ca0a3, 0, True); [k.pic("sign", n, 5.37, 5.78, y0, y1, .425) for n, y0, y1 in (("food", .95, 1.46), ("flag", .55, .8))]                                                  # wire rack of postcards
+    x0, x1 = e + .1, w - .12; k.box("plain", e, w, 2.72, 2.95, -.4, .1, br); k.box("plain", e, x0, -.7, 2.72, -.6, .1, br); k.box("plain", x1, w, -.7, 2.72, -.6, .1, br); door(k, x0, x1 - x0, 2.1, -.42, 0x5a4232, False, y=.05); k.box("plain", x0, x1, 2.15, 2.72, -.44, -.36, 0x553c2e); k.pic("sign", "n423", x0 + .18, x1 - .18, 2.3, 2.6, -.355); k.pic("sign", "notice", e + .3, w - .3, 3.25, 3.9, .104); k.box("plain", x0, x1, -.7, .05, -.9, .02, 0x6b6660, .015)
+    def room(k):
+        for i in range(3): z = -1.4 - i * .55; [(k.box("room", x, x + .5, y, y + .03, z - .3, z, 0x9a8468, 0, True), [k.box("room", x + .04 + q * .15, x + .15 + q * .15, y + .03, y + .1 + R.random() * .2, z - .2, z - .05, R.choice((0xc22a26, 0xe9e4d6, 0xc99a3c, 0x3c6a4c, 0x34507c)), 0, True) for q in range(3)]) for x in (5.25, 6.75) for y in (.6, 1.1, 1.6)]
+    interior(k, 5.18, e - .18, 2.9, -.95, 2.6, 0xc9b48c, 0x7a6a58, 0xd4cfc0, [(6.2, 2.85, -1.6, 0xfff0d8, 20), (6.2, 2.85, -2.8, 0xfff0d8, 20)], room)
+
+B += [("421", 28.0, 7.28, 7.9), ("425", 35.28, 8.74, 7.9)]
+JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401, b421, b425)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
 for (n, x, w, H), fn in JOBS: R.seed(int(n)); k = KITS[n] = Kit(); k.x = x; k.uv = UV; fn(k, w, H)
 
 # ================================================================ materials for baking and previews
@@ -234,5 +287,5 @@ def camera(ortho, loc, rot, res, name, spp):
 if __name__ == "__main__":
     if PREVIEW:
         g = bpy.data.meshes.new("g"); g.from_pydata([(-20, .3, 0), (50, .3, 0), (50, -40, 0), (-20, -40, 0)], [], [(0, 3, 2, 1)]); go = bpy.data.objects.new("g", g); bpy.context.collection.objects.link(go)
-        sc.view_settings.view_transform = "AgX"; sc.render.resolution_percentage = 100; camera(0, (13, -13.5, 2.6), (math.radians(99), 0, 0), (1400, 800), "prev0.png", 20); camera(0, (17.6, -5.2, 1.7), (math.radians(103), 0, math.radians(38)), (1100, 800), "prev1.png", 20)
+        sc.view_settings.view_transform = "AgX"; sc.render.resolution_percentage = 100; c = (min(b[1] for b in B) + max(b[1] + b[2] for b in B)) / 2; camera(0, (c, -13.5, 2.6), (math.radians(97), 0, 0), (1400, 800), "prev0.png", 16)
     else: import export; [export.run(globals(), q) for q in B]
