@@ -45,10 +45,10 @@ export class Rail {
 }
 
 /** Where every visit starts: HTO Park on the harbour, looking up at the CN Tower. A light spot (tools/perf-spots.mjs compares places); slow computers need time to load before they meet the busy streets. */
-export const LANDING = { x: -116, z: 535, yaw: 8, pitch: 4 };
+export const LANDING = { x: -96, z: 521, yaw: 7, pitch: 4 };
 /** first visit: in low over the harbour, out of the mist, down onto the beach. Stays out of the city, which is still loading */
 export function introKeys(end) {
-  const P = [[720, 30, 900], [560, 40, 850], [350, 38, 780], [130, 24, 690], [-40, 11, 605]], L = [[-60, 150, 0], [-60, 170, 0], [-40, 180, -60], [-30, 150, -120], [-20, 120, -200]], T = [0, 3.2, 6.2, 9, 11];
+  const P = [[620, 28, 610], [480, 36, 660], [310, 34, 660], [120, 22, 620], [-30, 11, 580]], L = [[-60, 150, 0], [-60, 170, 0], [-40, 180, -60], [-30, 150, -120], [-20, 120, -200]], T = [0, 3.2, 6.2, 9, 11];
   const k = P.map((p, i) => ({ p: [p[0], Math.max(p[1], end.y + 6), p[2]], look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 1800; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 13 }); return k;
 }
 /** short drop-in for returning visitors */
