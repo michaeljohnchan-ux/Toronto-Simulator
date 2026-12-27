@@ -82,15 +82,21 @@ export function buildLook(B, spec) {
 // ---- clips
 const qmul = (a, b, o) => { const [x, y, z, w] = a, [X, Y, Z, W] = b; o[0] = w * X + x * W + y * Z - z * Y; o[1] = w * Y - x * Z + y * W + z * X; o[2] = w * Z + x * Y - y * X + z * W; o[3] = w * W - x * X - y * Y - z * Z; return o; };
 const rot = (q, x, y, z) => { const [a, b, c, w] = q, tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx]; };
-/** combos: [[name, base, overlay?], ...] -> {tex, H, W, clip:{name:{row,n,dur,travel}}} ; travel is metres per hip height per cycle */
+/** combos: [[name, base, over?], ...] -> {tex, H, W, clip:{name:{row,n,dur,travel}}} ; travel is metres per hip height per cycle.
+    over: {R, L, head, step}. R / L: what that arm does: {pose: a one-frame clip (all of them are right arms; mirrored for the left), swing: how much of the base clip's own arm movement stays, fing: clip whose fingers close round the thing, rx, rz: the
+    upper arm turned back / away from the body, radians}. head: clip for neck and head. step: keep every n-th frame. */
+const ARM = { R: [13, 14, 15, 16, 17], L: [8, 9, 10, 11, 12] }, MIR = (q) => { q[1] = -q[1]; q[2] = -q[2]; return q; }, nrm4 = (q) => { const l = 1 / (Math.hypot(q[0], q[1], q[2], q[3]) || 1); for (let i = 0; i < 4; i++) q[i] *= l; return q; };
 export function bakeClips(B, combos) {
-  const P = B.P, m = B.m, N = m.ids.length, W = N * NB * 3, clip = {}; let H = 0; for (const [name, base] of combos) { const c = B.clip[base]; clip[name] = { row: H, n: c.n, dur: c.dur, travel: c.travel }; H += c.n + 1; } const own = H; H += 1;     // one row for the player's own body (avatar.js)
+  const P = B.P, m = B.m, N = m.ids.length, W = N * NB * 3, clip = {}; let H = 0; for (const [name, base, ov] of combos) { const c = B.clip[base], n = c.n / (ov?.step || 1); clip[name] = { row: H, n, dur: c.dur, travel: c.travel }; H += n + 1; } const own = H; H += 1;     // one row for the player's own body (avatar.js)
   const D = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat, wq = Array.from({ length: NB }, () => [0, 0, 0, 1]), wp = Array.from({ length: NB }, () => [0, 0, 0]), lq = [0, 0, 0, 1];
-  const quats = new Float32Array(NB * 4);
+  const quats = new Float32Array(NB * 4), cq = (row, b) => { const o = (row * NB + b) * 4; return nrm4([P.cq[o], P.cq[o + 1], P.cq[o + 2], P.cq[o + 3]]); };
+  const fixed = (over) => { const F = []; for (const sd of ['R', 'L']) { const o = over?.[sd]; if (!o) continue; for (let k = 0; k < 5; k++) { let q = cq(B.clip[k === 4 && o.fing ? o.fing : o.pose].row, ARM.R[k]); if (k === 1 && (o.rx || o.rz)) q = qmul([0, 0, Math.sin(-(o.rz || 0) / 2), Math.cos((o.rz || 0) / 2)], qmul([Math.sin((o.rx || 0) / 2), 0, 0, Math.cos((o.rx || 0) / 2)], q, [0, 0, 0, 1]), [0, 0, 0, 1]); if (sd === 'L') MIR(q); F.push([ARM[sd][k], q, k === 4 ? 0 : o.swing || 0]); } }
+    if (over?.head) for (const b of [4, 5]) { const q = cq(B.clip[over.head].row, b); if (!over.R) MIR(q); F.push([b, q, 0]); } return F; };
   for (const [name, base, over] of combos) {
-    const c = B.clip[base], ov = over && B.clip[over], C = clip[name];
-    for (let f = 0; f <= c.n; f++) {
-      const r = c.row + f % c.n, y = C.row + f; for (let b = 0; b < NB; b++) { const s = ov && ov.mask?.includes(b) ? ov.row : r; let l = 0; for (let k = 0; k < 4; k++) { const q = P.cq[(s * NB + b) * 4 + k] / 32767; quats[b * 4 + k] = q; l += q * q; } l = 1 / Math.sqrt(l || 1); for (let k = 0; k < 4; k++) quats[b * 4 + k] *= l; }
+    const c = B.clip[base], C = clip[name], F = fixed(over), step = over?.step || 1;
+    for (let f = 0; f <= C.n; f++) {
+      const r = c.row + f * step % c.n, y = C.row + f; for (let b = 0; b < NB; b++) { const q = cq(r, b); for (let k = 0; k < 4; k++) quats[b * 4 + k] = q[k]; }
+      for (const [b, q, w] of F) { const o = b * 4, d = q[0] * quats[o] + q[1] * quats[o + 1] + q[2] * quats[o + 2] + q[3] * quats[o + 3] < 0 ? -1 : 1, v = nrm4([0, 1, 2, 3].map(k => q[k] * (1 - w) + quats[o + k] * w * d)); for (let k = 0; k < 4; k++) quats[o + k] = v[k]; }
       const rx = P.croot[r * (P.croot.length / m.rows)] / 20000, st = P.croot.length / m.rows, ry = P.croot[r * st + 1] / 20000, rz = P.croot[r * st + 2] / 20000;
       for (let b = 0; b < NB; b++) { const p = m.parent[b]; lq[0] = quats[b * 4]; lq[1] = quats[b * 4 + 1]; lq[2] = quats[b * 4 + 2]; lq[3] = quats[b * 4 + 3]; if (p < 0) { wq[b][0] = lq[0]; wq[b][1] = lq[1]; wq[b][2] = lq[2]; wq[b][3] = lq[3]; } else qmul(wq[p], lq, wq[b]); }
       for (let id = 0; id < N; id++) {
@@ -107,14 +113,10 @@ export function bakeClips(B, combos) {
   }
   return { data: D, W, H, clip, own };
 }
-/** props are modelled in the posed world frame of a clip's first frame and carried back to the rest pose of the bone that holds them */
-export function makeProps(B, bake, id, clipName, kind, tint = 2) {
-  const q = new THREE.Quaternion(), J = (b) => new THREE.Vector3(B.J(id, B.bone[b], 0), B.J(id, B.bone[b], 1), B.J(id, B.bone[b], 2)), hb = B.bone.handR, H = J('handR'), F = J('fingR'), palm = H.clone().lerp(F, .85), Q = q.fromArray(bake.clip[clipName].q0[hb]).clone().invert();
-  const inHand = (off, rx = 0, ry = 0) => new THREE.Matrix4().compose(palm.clone().add(new THREE.Vector3(...off).applyQuaternion(Q)), Q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0))), new THREE.Vector3(1, 1, 1)), out = [];
-  if (kind === 'phone') out.push(prim(new THREE.BoxGeometry(.074, .155, .009), inHand([.01, .035, .03], -.75), 8, hb), prim(new THREE.BoxGeometry(.066, .143, .001), inHand([.01, .0315, .0252], -.75), 11, hb));
-  if (kind === 'cup') { out.push(prim(new THREE.CylinderGeometry(.041, .029, .118, 14), inHand([.012, .02, .045]), 9, hb), prim(new THREE.CylinderGeometry(.043, .043, .012, 14), inHand([.012, .084, .045]), 8, hb)); }
-  if (kind === 'umbrella') { const R = .53, dome = new THREE.SphereGeometry(R * 1.25, 16, 5, 0, Math.PI * 2, 0, .86); dome.translate(0, -R * 1.25, 0); const up = [.01, .86, .1]; const u = prim(dome, inHand(up), 3, hb); u.far = true; out.push(u, prim(new THREE.CylinderGeometry(.006, .006, .95, 6), inHand([.01, .4, .1]), 8, hb)); }
-  if (kind === 'pack') { const g = new THREE.SphereGeometry(1, 14, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) for (let k = 0; k < 3; k++) { const v = p.getComponent(i, k); p.setComponent(i, k, Math.sign(v) * Math.pow(Math.abs(v), .55)); } g.computeVertexNormals(); const c = J('chest'), h = J('head').y / 1.55, sc = B.bone.chest; const V = B.verts(id); let back = 0; for (let i = 0; i < V.length; i += 3) if (Math.abs(V[i]) < .12 && Math.abs(V[i + 1] - c.y) < .06) back = Math.min(back, V[i + 2]);
-    const M = new THREE.Matrix4().compose(new THREE.Vector3(0, c.y - .06 * h, back - .085 * h), new THREE.Quaternion(), new THREE.Vector3(.15 * h, .22 * h, .085 * h)); const u = prim(g, M, tint, sc); u.far = true; out.push(u); }
-  return out;
+/** depth of the back at the chest: where a backpack sits */
+export function backOf(B, id) { const V = B.verts(id), y = B.J(id, B.bone.chest, 1); let back = 0; for (let i = 0; i < V.length; i += 3) if (Math.abs(V[i]) < .12 && Math.abs(V[i + 1] - y) < .06) back = Math.min(back, V[i + 2]); return back; }
+/** the player's backpack, welded into the look (other people's things: items.js) */
+export function makePack(B, id, tint = 3) {
+  const g = new THREE.SphereGeometry(1, 14, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) for (let k = 0; k < 3; k++) { const v = p.getComponent(i, k); p.setComponent(i, k, Math.sign(v) * Math.pow(Math.abs(v), .55)); } g.computeVertexNormals();
+  const y = B.J(id, B.bone.chest, 1), h = B.J(id, B.bone.head, 1) / 1.55, M = new THREE.Matrix4().compose(new THREE.Vector3(0, y - .06 * h, backOf(B, id) - .085 * h), new THREE.Quaternion(), new THREE.Vector3(.15 * h, .22 * h, .085 * h)), u = prim(g, M, tint, B.bone.chest); u.far = true; return [u];
 }

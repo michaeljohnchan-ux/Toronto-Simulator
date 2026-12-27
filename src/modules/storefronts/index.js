@@ -8,7 +8,7 @@ import { createPlaces } from './places.js';
 import { SHOPS, OPEN, claims, slot } from '../shops/list.js';
 /* STOREFRONTS & SIGNAGE. Data: pipeline/build_storefronts.py. One instanced draw for every sign, plate, post and billboard, one for every glazed front (interiors are
    traced in the shader), and one merged mesh per 128 m chunk within 150 m for the relief (pilasters, awnings, patios). Faces are drawn by worker.js into a tiered atlas.
-   Services: places {search, near, all, streets}, storefronts {near(x,z,r) -> [{x,z,nx,nz,w,type,name,open,close,patio,walk}]} */
+   Services: places {search, near, all, streets}, storefronts {near(x,z,r) -> [{x,z,nx,nz,w,type,name,open,close,patio,walk,dx,dw,rec,shop}]: dx = metres from the middle of the front to the middle of its door along (nz, -nx), 99 = no door; dw its width, rec how far it is set back; shop = one that can be walked into} */
 export const order = 46;
 const CH = 128, R1 = 150, R2 = 500, col = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, pk = (h) => parseInt(h.slice(1), 16);
 export default async function create(ctx) {
@@ -109,7 +109,7 @@ export default async function create(ctx) {
   }
   let tick = 0, nightWas = -1, hourWas = -1;
   ctx.events.on('teleport', () => { last.x = 1e9; });
-  ctx.services.provide('storefronts', { refresh() { dirty = true; }, near(x, z, r) { const out = []; for (const c of chunks.values()) if (Math.hypot(c.cx - x, c.cz - z) < r + 91) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push({ x: s.x, y: s.y, z: s.z, nx: s.nx, nz: s.nz, w: s.w, type: s.d.key, name: s.d.name, open: s.d.open, close: s.d.close, patio: !!(s.flags & (F.PATIO | F.CURB)), walk: s.walk }); return out; } });
+  ctx.services.provide('storefronts', { refresh() { dirty = true; }, near(x, z, r) { const out = []; for (const c of chunks.values()) if (Math.hypot(c.cx - x, c.cz - z) < r + 91) for (const s of c.shops) if (Math.hypot(s.x - x, s.z - z) < r) out.push({ x: s.x, y: s.y, z: s.z, nx: s.nx, nz: s.nz, w: s.w, type: s.d.key, name: s.d.name, open: s.d.open, close: s.d.close, patio: !!(s.flags & (F.PATIO | F.CURB)), walk: s.walk, dx: s.l.dx, dw: s.l.dw, rec: s.l.rec, shop: s.shop || null }); return out; } });
   const api = { busy: true, stats: () => ({ signs: signs.n, wins: wins.n, chunks: chunks.size, meshes: [...chunks.values()].filter(c => c.mesh).length, pend: pend.size, want: want.length }), update(dt) {
     const cam = ctx.camera.position, h = env.time; uHour.value = h; pump(); tick += dt; const su = !['winter'].includes(env.season); if (su !== summer) { summer = su; for (const c of chunks.values()) if (c.state === 2) c.state = 3; }
     const m = Math.hypot(cam.x - last.x, cam.y - last.y, cam.z - last.z); if (dirty || m > 14 || Math.abs(h - hourWas) > .25 || Math.abs(env.night - nightWas) > .2 || late && tick > .5) { if (tick > .12 || m > 200) { tick = 0; dirty = late = false; last.copy(cam); hourWas = h; nightWas = env.night; rebuild(cam); } }
