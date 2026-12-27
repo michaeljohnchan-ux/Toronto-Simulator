@@ -86,18 +86,19 @@ export default async function create(ctx) {
         { if (vis && q < D.n1 + 14 && M.near < NEAR_CAP) push(M.nearGeo, M.near++); if (inMid && M.midVis < MID_CAP) push(M.midGeo, M.midVis++); } } } }
     for (const M of models) if (M) { for (const [m, g, n, a] of [[M.nm, M.nearGeo, M.near, M.near], [M.mm, M.midGeo, M.midVis, M.midVis]]) { m.visible = a > 0; if (!a) continue; m.position.copy(O); m.updateMatrix(); m.matrixWorld.copy(m.matrix); g.instanceCount = n; const b = g.userData.b; b.clearUpdateRanges(); b.addUpdateRange(0, a * FL); b.needsUpdate = true; g.boundingSphere.center.set(p.x - O.x, p.y, p.z - O.z); } }
   }
-  // ---- shadows near the camera: only trees whose shadow falls into the cascade. Leaf by leaf in the sharpest one, impostors (one quad per tree) up to 75 m, whole tiles beyond
+  // ---- shadows near the camera: only trees whose shadow falls into the cascade. Impostors (one quad per tree) up to 75 m, whole tiles beyond. Leaf by leaf costs tens of millions of pixels a frame under a few trees, so only on high and ultra, in the sharpest one, for the trees right by the camera
   const impS = impGeo(new Float32Array(SHADOW_CAP * FL), 0, new THREE.Vector3(), 170); impS.userData.b.setUsage(THREE.DynamicDrawUsage); const impM = new THREE.Mesh(impS, imp.mat); impM.customDepthMaterial = imp.depth; slot(impM);
+  const LEAFY = { high: 3, ultra: 6 };
   ctx.events.on('shadow:cascade', (c) => {
-    for (const M of models) if (M?.sm.userData.cascade === c.i) M.sm.userData.cascade = null; if (impM.userData.cascade === c.i) impM.userData.cascade = null; if (c.R > 75) return; const leafy = c.R <= 26, L = c.L, rt = c.right, up = c.up, p = camera.position, ox = Math.round(p.x / 256) * 256, oz = Math.round(p.z / 256) * 256; for (const M of models) if (M) M.sg.instanceCount = 0; let n = 0;
+    for (const M of models) if (M?.sm.userData.cascade === c.i) M.sm.userData.cascade = null; if (impM.userData.cascade === c.i) impM.userData.cascade = null; if (c.R > 75) return; let leaves = c.R <= 26 ? LEAFY[ctx.quality.name] || 0 : 0; const L = c.L, rt = c.right, up = c.up, p = camera.position, ox = Math.round(p.x / 256) * 256, oz = Math.round(p.z / 256) * 256; for (const M of models) if (M) M.sg.instanceCount = 0; let n = 0;
     const k = c.z, gx = rt.x * c.x + up.x * c.y + L.x * k, gz = rt.z * c.x + up.z * c.y + L.z * k, reach = c.R + 4 + Math.min(90, 26 * Math.hypot(L.x, L.z) / Math.max(L.y, .1));      // centre of the cascade on the ground, and how far away a tree can still throw its shadow into it
     for (let cz = Math.floor((gz - reach) / 32); cz <= Math.floor((gz + reach) / 32); cz++) for (let cx = Math.floor((gx - reach) / 32); cx <= Math.floor((gx + reach) / 32); cx++) {
       const t = tiles.get((cx >> 5) + '_' + (cz >> 5)); if (!t || !t.n) continue; const ce = (cz & 31) * 32 + (cx & 31), X = t.tx * TILE, Z = t.tz * TILE, d = t.d;
       for (let j = t.start[ce]; j < t.start[ce + 1]; j++) { const i = t.order[j], o = i * FL, M = models[t.mi[i]]; if (!M) continue; const x = X + d[o], z = Z + d[o + 2], hh = t.h[i], y = d[o + 1] + hh * .5, r = Math.max(hh * .6, t.r[i] * 1.5) + .5;
-        if (Math.abs(rt.x * x + rt.y * y + rt.z * z - c.x) > c.R + r || Math.abs(up.x * x + up.y * y + up.z * z - c.y) > c.R + r) continue; const g = leafy ? M.sg : impS, m = leafy ? g.instanceCount : n; if (m >= (leafy ? 48 : SHADOW_CAP)) continue; leafy ? g.instanceCount++ : n++;
+        if (Math.abs(rt.x * x + rt.y * y + rt.z * z - c.x) > c.R + r || Math.abs(up.x * x + up.y * y + up.z * z - c.y) > c.R + r) continue; const leafy = leaves > 0 && Math.hypot(x - p.x, z - p.z) < 16, g = leafy ? M.sg : impS, m = leafy ? g.instanceCount : n; if (m >= (leafy ? 48 : SHADOW_CAP)) continue; if (leafy) leaves--; leafy ? g.instanceCount++ : n++;
         const a = g.userData.b.array, e = m * FL; a[e] = x - ox; a[e + 1] = d[o + 1]; a[e + 2] = z - oz; for (let q = 3; q < 8; q++) a[e + q] = d[o + q]; } }
     const up_ = (m, g, cnt) => { m.userData.cascade = cnt ? c.i : null; if (!cnt) return; m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixWorld.copy(m.matrix); const b = g.userData.b; b.clearUpdateRanges(); b.addUpdateRange(0, cnt * FL); b.needsUpdate = true; };
-    if (leafy) { for (const M of models) if (M) up_(M.sm, M.sg, M.sg.instanceCount); } else { impS.instanceCount = n; up_(impM, impS, n); }
+    if (c.R <= 26) for (const M of models) if (M) up_(M.sm, M.sg, M.sg.instanceCount); impS.instanceCount = n; up_(impM, impS, n);
   });
   // ---- trunks to bump into ----
   const solid = new Map(); let sc = '';
