@@ -92,6 +92,8 @@ export default {
     state.t = wantOpen(ctx) ? 1 : 0; root.userData.p = p; pose(p); return root;
   },
   buildFar(lib, ctx) { const m = materials(ctx, lib), root = new THREE.Group(), b = new lib.MeshBuilder(); shell(b, true); dome(b, 88, 43, -1, domeN, 10); arch(b, -46, 4, 101.5, 47, crownA, 6, 5, 12); arch(b, 3, 57.5, 103, 51, crownB, 6, 13, 12); dome(b, 108.5, 56, 1, domeS, 12); const g = b.build(m); g.rotation.y = ROT; root.add(g); return root; },
+  /** what update() turns, moves or hides; everything else may be merged with the other landmarks */
+  moves: (o) => Object.values(o.userData.p || {}),
   update(dt, ctx, o) { const p = o.userData.p; if (!p) return; const w = wantOpen(ctx) ? 1 : 0; if (state.t === w) return; state.t = w > state.t ? Math.min(1, state.t + dt / 75) : Math.max(0, state.t - dt / 75); pose(p); },
 };
 /** open order: the south dome turns under the arches first, then both arches roll north and nest */

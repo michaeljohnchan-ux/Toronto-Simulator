@@ -17,7 +17,7 @@ export default async function create(ctx) {
   const W = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), ask = (m) => new Promise((ok, no) => { W.onmessage = (e) => ok(e.data); W.onerror = (e) => no(new Error('people worker: ' + e.message)); W.postMessage(m); });
   const first = ask({ pack: P, combos: COMBOS }).then(async ({ bake }) => [bake, await ask({ season: ctx.env.season, seed: 77 })]);
   const [cloth, weave, hair, skin] = await Promise.all([textureArray(ctx, 'cloth', ly.cloth, 1024, 1024, true, hi ? 1 : .5), textureArray(ctx, 'weave', ly.cloth, 512, 512, false, hi ? 1 : .5), textureArray(ctx, 'hair', ly.hair, 1024, 1024, true, hi ? 1 : .5), textureArray(ctx, 'skin', ly.skin, 2048, 1024, true)]);
-  const [bake, look0] = await first; { const t = bake.tex = new THREE.DataTexture(bake.data, bake.W, bake.H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
+  const [bake, look0] = await first; { const t = bake.tex = new THREE.DataTexture(bake.data, bake.W, bake.H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; ctx.renderer.initTexture(t); /* whole, before the avatar asks for its one row: three would upload only that row, and everybody else would be invisible */ }
   const mats = makeMaterials(ctx, { cloth, weave, hair, skin }, bake), frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 1.2);
   let av = null, crowd = null, looks = [], season = null, building = false, slots = [];
   async function dress(s, made) {

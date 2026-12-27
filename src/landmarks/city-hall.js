@@ -146,6 +146,8 @@ export default {
     ctx.services.when('lighting').then(l => { g.userData.sl = [-20, -10, 0, 7].map(u => { const [x, z] = F.w([u, SIGN.v + 2.5]); return l.addLight({ x, y: 16.2, z, range: 13, color: 0xffffff, intensity: 22, nightOnly: true }); }); }).catch(() => {}); return g;
   },
   buildFar(lib) { const b = new Kit(lib, { lod: 1 }), M = matsFor(lib); b.at(0, 0, 0, F.a, 1, () => { towers(b, 1); saucer(b, 1); podium(b, 1); }); return b.build(M); },
+  /** what update() turns, moves or hides; everything else may be merged with the other landmarks */
+  moves: (g) => [g.userData.sign?.parent],
   update(dt, ctx, g) {
     const u = g.userData; if (!u.sign) return; u.t = (u.t || 0) + dt; const C = u.sign.userData.C, t = ctx.env.elapsed, mode = Math.floor(t / 24) % 4;
     for (let i = 0; i < 7; i++) { if (mode === 0) C[i].setHSL((t * .03 + i / 7) % 1, 1, .5); else if (mode === 1) C[i].setHSL((t * .05) % 1, .95, .5); else if (mode === 2) C[i].setHSL(.6 + .08 * Math.sin(t * .8 + i * .9), 1, .5); else i % 2 ? C[i].setRGB(1, 1, 1) : C[i].setRGB(1, .02, .02); } C[7].setRGB(1, .02, .02); C[8].setRGB(.7, .7, .7); C[9].setRGB(.9, .9, .85); C[10].setRGB(1, .55, 0); C[11].setRGB(.01, .01, .01); C[12].setRGB(1, .02, .02);

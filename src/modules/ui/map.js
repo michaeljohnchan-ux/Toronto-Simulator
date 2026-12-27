@@ -116,7 +116,7 @@ export class CityMap {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, this.c.width, this.c.height); g.setTransform(1, 0, 0, 1, this.c.width / 2, this.c.height / 2);
     g.imageSmoothingQuality = 'high'; U.tiles.paintView(g, this.x, this.z, s * dpr, this.c.width / 2, this.c.height / 2, th); U.mini.outside(g, this.x, this.z, s * dpr, Math.max(this.c.width, this.c.height) / 2 + 2, th);
     routeLine(g, U.route?.pts, this.x, this.z, s * dpr, 5 * dpr, th); g.setTransform(dpr, 0, 0, dpr, 0, 0); this.things = []; const taken = [];
-    this.labels(g, C, W, H, taken); this.landmarks(g, C, W, H, taken);
+    this.labels(g, C, W, H, taken); this.landmarks(g, C, W, H, taken); this.shops(g, C, W, H);
     for (const v of U.vehicles) { const [x, y] = this.screen(v.x, v.z); if (x < -9 || y < -9 || x > W + 9 || y > H + 9) continue; const r = s > .5 ? 6.5 : s > .12 ? 4 : 2.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = v.colour || C.red; g.fill(); g.strokeStyle = C.tile; g.lineWidth = 1.5; g.stroke(); if (s > .12) this.things.push({ px: x, py: y, x: v.x, z: v.z, name: v.name, sub: v.sub, vehicle: v.id }); if (s > 1.1 && v.short) { g.font = '600 10px "TS Text",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = C.halo; g.strokeText(v.short, x, y - 13); g.fillStyle = C.ink; g.fillText(v.short, x, y - 13); } }
     if (this.pin) { const [x, y] = this.screen(this.pin.x, this.pin.z); g.beginPath(); g.moveTo(x, y); g.lineTo(x - 7.5, y - 12); g.arc(x, y - 18, 10, Math.PI - .7, .7); g.closePath(); g.fillStyle = C.red; g.fill(); g.beginPath(); g.arc(x, y - 18, 3.6, 0, 7); g.fillStyle = '#fff'; g.fill(); }
     { const [x, y] = this.screen(U.pose.x, U.pose.z); g.save(); g.translate(x, y); g.rotate(U.pose.yaw); const f = g.createRadialGradient(0, 0, 4, 0, 0, 46); f.addColorStop(0, th === 'day' ? 'rgba(218,37,29,.3)' : 'rgba(255,90,74,.34)'); f.addColorStop(1, 'rgba(218,37,29,0)'); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 46, -Math.PI / 2 - .5, -Math.PI / 2 + .5); g.fillStyle = f; g.fill(); arrow(g, 8, th); g.restore(); }
@@ -132,6 +132,12 @@ export class CityMap {
         if (kd >= 5) { const a = L.a[i] / 250 * Math.PI, c = Math.cos(a), sn = Math.sin(a), d = Math.min(devicePixelRatio || 1, 2); g.setTransform(c * d, sn * d, -sn * d, c * d, px * d, py * d); g.strokeText(t, 0, 0); g.fillText(t, 0, 0); g.setTransform(d, 0, 0, d, 0, 0); }
         else if (kd === 2) { g.strokeText(t, px, py + 13); g.fillText(t, px, py + 13); g.beginPath(); g.arc(px, py, 4, 0, 7); g.fillStyle = C.tile; g.fill(); g.lineWidth = 2; g.strokeStyle = C.ink; g.stroke(); this.things.push({ px, py, x, z, name: t + ' station' }); taken.push([px, py]); }
         else { g.strokeText(t, px, py); g.fillText(t, px, py); } } } g.globalAlpha = 1;
+  }
+  /** stores you can walk into (src/modules/shops): an open door */
+  shops(g, C, W, H) {
+    const s = this.s, L = s > .12 && this.U.ctx.services.get('shops')?.list; if (!L) return; g.font = '600 11.5px "TS Text",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const p of L) { const [x, y] = this.screen(p.x, p.z); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; const r = s > .5 ? 7 : 5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = C.red; g.fill(); g.lineWidth = 1.5; g.strokeStyle = C.tile; g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x - r * .4, y - r * .55); g.lineTo(x + r * .3, y - r * .32); g.lineTo(x + r * .3, y + r * .62); g.lineTo(x - r * .4, y + r * .5); g.fill();
+      this.things.push({ px: x, py: y, x: p.x, z: p.z, name: p.name, sub: 'Go inside, ' + p.address }); if (s > .8) { g.lineWidth = 3.4; g.strokeStyle = C.halo; g.strokeText(p.name, x + r + 4, y + .5); g.fillStyle = C.ink; g.fillText(p.name, x + r + 4, y + .5); } }
   }
   landmarks(g, C, W, H, taken) {
     const s = this.s; if (s < .05) return; g.font = '500 13px "TS Display",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; const boxes = [];

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U as LU } from '../lighting/shared.js';
 /** Half-resolution mirrored view of the big silhouettes for the water shader. Only objects tagged on layer 9 are drawn; tagging re-runs every second. */
-const SKIP = /groundFar|people|crowd|ped|furniture|traffic|cars|transit|storefront|sign|grass|flower|rain|snow|puddle/i;
+const NOT = /^building-(shadow|guards)$/, SKIP = /^ground|people|crowd|ped|furniture|traffic|cars|transit|storefront|sign|grass|flower|rain|snow|puddle/i;
 const LAYER = 9, V = () => new THREE.Vector3();
 export class Reflection {
   constructor(ctx, D, U, lake) {
@@ -10,7 +10,7 @@ export class Reflection {
   }
   tag() {
     const { scene, camera } = this.ctx, c = camera.position, night = this.ctx.env.night > .1; const small = this.ctx.quality.reflections > 1 ? .012 : .03;      // the waves break up anything smaller
-    const walk = (o, force) => { if (!o.visible) return; const r = o.userData.reflect; if (r === false) return; const f = force || r === true;
+    const walk = (o, force) => { if (!o.visible) return; const r = o.userData.reflect; if (r === false || NOT.test(o.name)) { o.layers.disable(LAYER); return; } const f = force || r === true;
       if (o.isLight) o.layers.enable(LAYER); else if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { let on = f || o.name === 'sky' || o.name === 'stars'; const m = o.material;
         if (!on && !m?.userData?.water && !(Array.isArray(m) ? false : m?.isShaderMaterial && !o.isPoints && !o.isInstancedMesh && o.name === '')) { if (o.isPoints || o.isSprite) on = night; else { const g = o.geometry; if (g) { if (!g.boundingSphere) g.computeBoundingSphere(); let R = g.boundingSphere?.radius ?? 0; const s = o.matrixWorld.getMaxScaleOnAxis(); if (o.isInstancedMesh || o.isBatchedMesh) on = R * s > 2.6 && o.count > 0; else { this.sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const d = Math.max(1, this.sph.center.distanceTo(c) - this.sph.radius); on = o.frustumCulled === false ? R > 20 : this.sph.radius / d > small; } } } }
         on ? o.layers.enable(LAYER) : o.layers.disable(LAYER); }

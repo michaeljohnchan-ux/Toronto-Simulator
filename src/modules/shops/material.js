@@ -64,7 +64,7 @@ export function glassMaterial(ctx, room) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aC; attribute vec4 aN; varying vec4 gC; varying vec3 gP,gN; flat varying vec3 gE; ${MOVE}`).replace('#include <begin_vertex>', 'vec3 transformed=position,rn=aN.xyz; mover(aN.w*127.,transformed,rn); gC=aC; gP=transformed; gN=rn; gE=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uSky,uHor,uDay,uAmb; uniform float uNight; varying vec4 gC; varying vec3 gP,gN; flat varying vec3 gE;
 float gh(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); } float gn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }`)
-      .replace('#include <map_fragment>', `vec3 V=normalize(gE-gP),N=normalize(gN); if(dot(N,V)<0.) N=-N; vec3 R=reflect(-V,N); float f=.05+.95*pow(1.-max(dot(N,V),0.),5.); bool out_=gE.z>.17&&gP.z>.05; float b=smoothstep(-.02,.06,R.y-.35-.22*gn(vec2(atan(R.x,R.z)*5.,2.))); vec3 r=out_?uDay*mix(vec3(.24,.23,.22),vec3(.95,1.05,1.2),b)+vec3(.012,.01,.008)*uNight:uAmb*.5; f=min(1.,f*1.7); vec3 t=pow(gC.rgb,vec3(2.2))*(out_?uDay*.4+.01:uAmb*.4); float a=gC.a*(.55+.45*gn(gP.xy*3.)); diffuseColor=vec4(mix(t*a,r,f)/max(a+f-a*f,1e-3),a+f-a*f);`)
+      .replace('#include <map_fragment>', `vec3 V=normalize(gE-gP),N=normalize(gN); if(dot(N,V)<0.) N=-N; vec3 R=reflect(-V,N); float f=.05+.95*pow(1.-max(dot(N,V),0.),5.); bool out_=gE.z>.17&&gP.z>.05; float b=smoothstep(-.02,.06,R.y-.35-.22*gn(vec2(atan(R.x,R.z)*5.,2.))); vec3 r=out_?uDay*mix(vec3(.24,.23,.22),vec3(.95,1.05,1.2),b)+vec3(.012,.01,.008)*uNight:uAmb*.22; f=min(1.,f*1.7); vec3 t=pow(gC.rgb,vec3(2.2))*(out_?uDay*.4+.01:uAmb*.15); float a=gC.a*(.55+.45*gn(gP.xy*3.)); diffuseColor=vec4(mix(t*a,r,f)/max(a+f-a*f,1e-3),a+f-a*f);`)
       .replace('#include <opaque_fragment>', 'gl_FragColor=vec4(diffuseColor.rgb,diffuseColor.a);');
   };
   return ctx.materials.register(m, { lights: false, shadows: false, wet: false, snow: false });
@@ -74,7 +74,7 @@ export const holes = { uHo: { value: Array.from({ length: NH * 2 }, () => new TH
 const variants = new WeakMap();
 export function holed(ctx, mat) {
   let v = variants.get(mat); if (v !== undefined) return v; if (mat.isShaderMaterial || Array.isArray(mat)) { variants.set(mat, null); return null; }
-  v = mat.clone(); v.name = mat.name; v.userData = mat.userData; v.defines = mat.defines; v.onBeforeCompile = (s, r) => {
+  const ud = mat.userData; mat.userData = {}; v = mat.clone(); mat.userData = ud; /* not through JSON */ v.name = mat.name; v.userData = mat.userData; v.defines = mat.defines; v.onBeforeCompile = (s, r) => {
     mat.onBeforeCompile(s, r); Object.assign(s.uniforms, holes); if (!s.vertexShader.includes('#include <project_vertex>') || !s.fragmentShader.includes('#include <clipping_planes_fragment>')) return;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHo;').replace('#include <project_vertex>', `#include <project_vertex>
 { vec4 hp=vec4(transformed,1.);

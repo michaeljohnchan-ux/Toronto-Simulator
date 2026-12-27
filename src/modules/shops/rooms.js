@@ -73,8 +73,8 @@ const ROOMS = {
     b.at(.9, 0, -D, 0, () => { wshelf(b, 4.6, 2.4, 6, .34, M.dark, (x0, x1, y, z, h) => { for (let x = x0; x < x1 - .01; x += .013 + b.R() * .006) b.box(x, x + .01, y, y + Math.min(h - .02, .31), z - .26, z - .02 - b.R() * .02, tint(mat(pick(b.R, FABRIC)), .9), { no: 'BDLRT' }); }, { bay: .9 }); }); b.at(-3.6, 0, -D, 0, () => { b.box(-1.6, 1.4, 0, .8, 0, .55, ply); b.solid(-1.6, 1.4, 0, .55, .8); for (const x of [-1, .8]) { b.box(x - .28, x + .28, .8, 1.75, .05, .45, M.black); b.disc(0, 0, 0, 0, 3, M.black); for (const [y, r] of [[1.08, .19], [1.5, .1]]) b.at(x, y, .455, 0, () => { b.lathe(0, 0, [[r, 0], [r * .2, 0]], 3, M.black); ring(b, r); }); } b.box(-.45, .3, .8, .95, .1, .45, M.chrome); frame(b, -.1, 2.35, 0, 1.0, 1.0, 'cover26'); });
     for (const [x, c] of [[-X + .001, 'pic4']]) frame(b, x, 2.4, -13, .9, .9, c, PI / 2); exit(b, X, D, H);
     for (const z of [-2, -5.4, -8.8, -12.2]) for (const x of [-2.6, 2.6]) { b.box(x - 1.2, x + 1.2, H - .06, H - .03, z - .02, z + .02, M.black, { no: '' }); for (const q of [-.9, 0, .9]) spot(b, x + q, H - .06, z, Math.sign(x) * .6, q * .3); b.lamp(x * 1.05, H - .5, z, [1, .87, .68], 1.5); }
-    b.fig('clerk1', 3.2, -13.8, 0); b.fig('stand1', -X + 1.05, -5.2, -PI / 2); b.fig('stand3', 1.35, -8.4, PI / 2); b.fig('stand5', X - 1.05, -4.2, PI / 2);
-    b.goal = [2, -12.05]; b.path = [[0, -1.8], [1.27, -3], [1.27, -11.4]];
+    b.fig('clerk1', 3.2, -13.8, 0); b.fig('stand1', -X + 1.05, -5.2, -PI / 2); b.fig('stand3', 1.68, -8.4, PI / 2); b.fig('stand5', X - 1.05, -4.2, PI / 2);
+    b.goal = [2, -12.05]; b.path = [[0, -1.8], [1.05, -3], [1.05, -11.4]];
   },
   books(b, s) {
     const { X, D, H } = shell(b, s, { floor: mat(0x8d6e52, ID.PLANKS, .35), wall: mat(0xe6e0d0, 1, .08), ceil: mat(0xe8e2d4, ID.TIN, .15), sill: M.walnut }), oak = mat(0x8c6b4a, ID.WOOD, .2), sh = (L, n = 6, h = 2.35) => wshelf(b, L, h, n, .3, oak, (x0, x1, y, z, hm) => books(b, x0, x1, y, z, hm), { bay: .95 });
@@ -130,7 +130,7 @@ const ROOMS = {
     b.at(0, 0, -D + 2.0, 0, () => { counter(b, -X, X - 1.1, -.55, 0, 1.05, w, mat(0xb8bcc0, 1, .4)); b.box(-X, X - 1.1, .3, .42, 0, .012, red); till(b, -1.2, 1.05, -.28, PI); till(b, 1.4, 1.05, -.28, PI); board(b, -2.7, 1.32, -.25, 1, .19, 's-rx'); b.rod([-3, 1.05, -.24], [-3, 1.25, -.24], .012, M.steel); b.rod([-2.4, 1.05, -.24], [-2.4, 1.25, -.24], .012, M.steel); b.box(-X, X, 2.55, 3.05, -.3, -.1, red, { no: '' }); board(b, 0, 2.8, -.1, 3.2, .42, 's-pharm', 0, .7, { t: .01 }); }); b.at(-X, 0, -D, 0, () => b.at(0, 0, .32, 0, () => shelving(b, X * 2 - 1.2, 2.3, 6, .3, w, (x0, x1, y, z, h, d) => goods(b, x0, x1, y, z, d, h, 'pppb', .9))));
     for (let i = 0; i < 3; i++) { b.at(-X + .8 + i * .62, 0, -2.0, 0, () => { crate(b, -.25, 0, .2, .5, .4, .5, mat(0xd0202a)); for (let q = 0; q < 6; q++) pack(b, -.22 + (q % 3) * .15, .42, .16 - (q > 2 ? .17 : 0), .13, .2, .1, i * 11 + q); }); } b.solid(-X + .5, -X + 2.3, -2.2, -1.8, .7);
     for (const x of [-3.2, 0, 3.2]) for (const z of [-2.2, -6, -10, -14]) troffer(b, x, H, z, .6, 1.2, { w: z === -14 && x !== 0 || z === -10 && x === 0 ? 0 : 1.55 });
-    b.fig('clerk4', X - .4, -3.4, -PI / 2); b.fig('clerk3', -.3, -D + 1.05, 0); b.fig('stand4', -1.3, -6.8, PI / 2); b.fig('stand5', 1.3, -11.6, PI / 2); b.goal = [X - 1.9, -3.4]; b.path = [[0, -1.7]]; b.goal2 = [0, -D + 2.5];
+    b.fig('clerk4', X - .4, -3.4, -PI / 2); b.fig('clerk3', -.3, -D + 1.05, 0); b.fig('stand4', -.75, -6.8, PI / 2); b.fig('stand5', 1.75, -11.6, PI / 2); b.goal = [X - 1.9, -3.4]; b.path = [[0, -1.7]]; b.goal2 = [0, -D + 2.5];
   },
   pub(b, s) {
     const wal = mat(0x4a2c1a, ID.WOOD, .45), grn = mat(0x223b30, 1, .2), { X, D, H } = shell(b, s, { floor: mat(0x6e4629, ID.PLANKS, .4), wall: mat(0x33473d, 1, .12), dado: [1.05, mat(0x4a2c1a, ID.BEAD, .4)], rail: wal, ceil: mat(0xb9a884, ID.TIN, .3), sill: wal, front: grn }), br = mat(0x6e2f22, ID.LEATHER, .4);

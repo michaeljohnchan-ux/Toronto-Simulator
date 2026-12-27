@@ -147,6 +147,8 @@ export default {
     const m = materials(ctx, lib), b = new lib.MeshBuilder(); loft(b, [2, 20, 60, 110, 170, 240, 333].map(section), segKey); loft(b, [364.4, 441].map(upper), upKey); pod(b, 20, true); skypod(b, 10); rev(b, 'white', MAST, 6, { rRef: 3 });
     const g = b.build(m); g.add(strobes()); return g;
   },
+  /** what update() turns, moves or hides; everything else may be merged with the other landmarks */
+  moves: (g) => [g.userData.inn, g.userData.cars],
   update(dt, ctx, g) {
     led.update(dt); const cp = ctx.camera.position; if (g.userData.inn) g.userData.inn.visible = cp.y > 325 && cp.y < 372 && Math.hypot(cp.x - AX, cp.z - AZ) < 60; const inPod = cp.y > 340 && cp.y < 349.5 && Math.hypot(cp.x - AX, cp.z - AZ) < 23.5; if (inPod !== !!g.userData.near) { g.userData.near = inPod; ctx.engine.nearOverride = inPod ? 0.2 : undefined; } const c = g.userData.cars; if (!c) return; const t = ctx.env.elapsed;
     for (let i = 0; i < 6; i++) { const T = 166, p = (t + i * 47.3) % T, u = p < 58 ? p / 58 : p < 83 ? 1 : p < 141 ? 1 - (p - 83) / 58 : 0, k = u * u * (3 - 2 * u), y = 8 + k * 333, s = shaft(y), v = (LEG[i >> 1] + 60) * D2R, l = i & 1 ? 2.17 : -2.17, r = s.va - 0.35;

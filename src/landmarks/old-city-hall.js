@@ -73,5 +73,6 @@ export default {
   floors: [F.floor(rect(-6.8, 41, 14.3, 46.4), FL), F.floor(rect(-10, 46.4, 14, 50.3), (u, v) => FL - (v - 46.4) * .5)],
   build(lib, ctx) { const b = new Kit(lib), M = mats(lib); b.at(0, 0, 0, F.a, 1, () => model(b)); const g = b.done(M, [F.x, F.z], 'old-city-hall'); g.userData.lamp = M.lamp; const W = (u, y, v, r, c, i) => { const [x, z] = F.w([u, v]); return [x, y, z, r, c, i]; }; nightLights(ctx, 'och', [W(-10, 17, 49, 30, 0xffc890, 160), W(3.5, 21, 41.8, 11, 0xffd09a, 50), W(35, 16, 46, 26, 0xffc890, 110), W(-35, 16, 46, 26, 0xffc890, 110)]); return g; },
   buildFar(lib) { const b = new Kit(lib, { lod: 1 }); b.at(0, 0, 0, F.a, 1, () => model(b)); return b.build(mats(lib)); },
+  moves: () => [],      // update() only changes light, or adds things of its own
   update(dt, ctx, g) { const t = ctx.env.time, h = clockM?.userData.hands; if (h) h.set((t % 12) / 12 * Math.PI * 2, (t % 1) * Math.PI * 2); if (g.userData.lamp) g.userData.lamp.emissiveIntensity = .02 + ctx.env.night * 3; },
 };

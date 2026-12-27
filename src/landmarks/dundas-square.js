@@ -153,5 +153,7 @@ export default {
   floors: [{ poly: Wp(STAGE), y: 18.95 }, ...[0, 1, 2, 3, 4].map(i => ({ poly: Wp(rect(984.5 - 0.35 * (i + 1), 984.5 - 0.35 * i, -1264.5, -1261.5)), y: 18.95 - 0.19 * (i + 1) }))],
   async build(lib, ctx) { await ready(ctx); const g = model(lib, ctx, false), f = fountains(ctx); g.add(f); g.userData.jets = f; return g; },
   async buildFar(lib, ctx) { await ready(ctx); return model(lib, ctx, true); },
+  /** what update() turns, moves or hides; everything else may be merged with the other landmarks */
+  moves: (o) => [o.userData.jets],
   update(dt, ctx, o) { const f = o.userData.jets, p = ctx.camera.position; f.visible = ctx.env.season !== 'winter' && Math.hypot(p.x - D.x, p.z - D.z) < 260; },
 };

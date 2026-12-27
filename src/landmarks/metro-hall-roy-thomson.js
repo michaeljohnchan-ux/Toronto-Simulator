@@ -31,6 +31,7 @@ const rth = {
     }); nightLights(ctx, 'rth', [W(RF, 0, 12, -36, 26, 0xffd9a6, 90), W(RF, 0, 12, 36, 26, 0xffd9a6, 90), W(RF, -36, 12, 0, 26, 0xffd9a6, 90), W(RF, 36, 12, 0, 26, 0xffd9a6, 90)]);
     const g = b.build({ ...rmats(lib), sign: sign(lib, 'ROY THOMSON HALL', { font: '500 88px Helvetica, Arial, sans-serif', color: '#e8e6e0', glow: .35 }) }); return g; },
   buildFar(lib) { const b = new Kit(lib, { lod: 1 }); b.at(0, 0, 0, RF.a, 1, () => { drum(b); b.prism('conc', RSQ, 5, 15, { cap: 'pave' }); }); return b.build(rmats(lib)); },
+  moves: () => [],      // update() only changes light, or adds things of its own
   update(dt, ctx, g) { const n = ctx.env.night, m = g.userData.bowl ||= (() => { let r; g.traverse(o => { if (o.material?.name === 'rth_bowl') r = o.material; }); return r; })(); if (m) m.emissiveIntensity = .02 + n * .75; },
 };
 const rmats = (lib) => ({ bowl: lib.mat({ name: 'rth_bowl', color: 0x74868e, metalness: .82, roughness: .1, envMapIntensity: 1.25, emissive: 0xffc47e, emissiveIntensity: .02 }), net: lib.mat({ color: 0xa9b0b2, roughness: .4, metalness: .6 }), steel: lib.mat({ color: 0x8b9294, roughness: .45, metalness: .5 }), roof: lib.mat({ pbr: 'roof_gravel', scale: 3 }), pave: lib.mat({ pbr: 'concrete', scale: 4, color: 0xa7a49d }), conc: concrete(lib, { color: 0x9c9890, pitch: 0, base: 5, up: warm }), lobby: glass(lib, { tint: 0x232c30, lit: .8, pane: [1.6, 3.4, .07] }) });
