@@ -155,7 +155,7 @@ def warp(line, step=1.0, tol=.012):
         if not c: c = [(-1, p, .6)]
         un = np.array([x[2] * .5 for x in c])
         if i:
-            st = q[i] - q[i - 1]; tr = np.array([[np.hypot(*(x[1] - y[1] - st)) * 6 + (.05 if x[0] != y[0] else 0) for y in cand[-1]] for x in c]) + cost[-1]; back.append(tr.argmin(1)); un = un + tr.min(1)
+            st = q[i] - q[i - 1]; tr = np.array([[min(((x[1] - y[1] - st) ** 2).sum() * 150, 3) + (.05 if x[0] != y[0] else 0) for y in cand[-1]] for x in c]) + cost[-1]; back.append(tr.argmin(1)); un = un + tr.min(1)
         else: back.append(None)
         cost.append(un); cand.append(c)
     j = int(cost[-1].argmin())

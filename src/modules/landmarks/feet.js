@@ -1,0 +1,7 @@
+import * as THREE from 'three';
+/* Foundations below those walls of landmarks that end above the ground (it slopes, and streets were levelled after the models were made). One mesh for the whole map; tools/build-wall-solids.mjs measures them. */
+export async function feet(ctx) {
+  const d = await ctx.loadPack('data/player/feet.bin').catch(() => null); if (!d?.q?.length) return null; const n = d.q.length / 7, k = 1 / d.meta.scale, P = new Float32Array(n * 12), N = new Float32Array(n * 12), I = new Uint32Array(n * 6);
+  for (let i = 0; i < n; i++) { const q = d.q.subarray(i * 7, i * 7 + 7), x0 = q[0] * k + d.meta.x0, z0 = q[1] * k + d.meta.z0, x1 = q[2] * k + d.meta.x0, z1 = q[3] * k + d.meta.z0, y = q[4] * k + 0.02, l = Math.hypot(x1 - x0, z1 - z0) || 1; P.set([x0, y, z0, x1, y, z1, x1, q[6] * k, z1, x0, q[5] * k, z0], i * 12); for (let j = 0; j < 4; j++) N.set([(z1 - z0) / l, 0, (x0 - x1) / l], i * 12 + j * 3); const v = i * 4; I.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(g, ctx.materials.register(new THREE.MeshStandardMaterial({ name: 'landmark-feet', color: 0x77736c, roughness: 0.95, side: THREE.DoubleSide }))); m.name = 'landmark-feet'; m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
+}

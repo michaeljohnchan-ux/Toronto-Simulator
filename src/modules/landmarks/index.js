@@ -4,6 +4,7 @@ import { createFacade } from '../../materials/facade.js';
 import { LANDMARKS } from '../../core/landmarks.js';
 import { createMerger } from './merge.js';
 import { paving } from './floors.js';
+import { feet } from './feet.js';
 /** Landmark manager. Each src/landmarks/<slug>.js default-exports ONE landmark or an array of them:
  *  { id, name, x, z | lon, lat, footprint:[[x,z]..] (world metres; hides generic buildings), hide:{building:[polys],tree:[polys],furniture:[polys],sign:[polys],ground:[polys]},
  *    y? (default terrain height at x,z), near: 1200 (m, detailed model range), far: 30000, build(lib,ctx)->Object3D in local metres relative to (x,y,z),
@@ -22,6 +23,7 @@ export default async function create(ctx) {
   // what a landmark paves can be stood on (its terrain first: at a tile's edge the coarse city-wide heights would be used)
   const floors = async (o, d) => { const t = [-90, 90].flatMap(a => [-90, 90].map(b => [Math.floor((d.x + a) / 1024), Math.floor((d.z + b) / 1024)])); await Promise.all(t.map(q => ctx.terrain.load(...q))); const F = await paving(o, ctx.heightAt); ctx.collision.removeKey('lmf:' + d.id); if (F.length) ctx.collision.addFloors('lmf:' + d.id, F); return o; };
   for (const { d } of L) { if (d.solids) ctx.collision.addSolids('lm:' + d.id, d.solids); if (d.floors) ctx.collision.addFloors('lm:' + d.id, d.floors); }
+  if (!ctx.params.get('lm')) feet(ctx).then(m => m && group.add(m)).catch(e => console.warn('landmark feet', e));
   ctx.services.provide('landmarks', { list: LANDMARKS, lib });
   const api = { busy: true, update(dt) {
     const p = ctx.camera.position; let work = false;
