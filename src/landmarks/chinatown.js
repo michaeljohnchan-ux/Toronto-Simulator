@@ -34,9 +34,9 @@ const FIG = {
 /** axis of the right-of-way (between the tracks) at north-south position z, and its heading */
 const AX = (z) => -891.3 + (z + 1080) * .3106;
 function gateway(b, z, h, l, r) { const a = -.2992; for (const [s, f] of [[-1, l], [1, r]]) { const c = Math.cos(a), n = -Math.sin(a), x = AX(z) + s * 3.62 * c, zz = z + s * 3.62 * -n, y = h(x, zz); b.at(x - GX, y, zz - GZ, -a, 1, () => {
-  b.col(0x8d9094); b.cyl('stone', 0, -.4, 0, .34, .3, .75, 10); b.col(0xc4141c); b.cyl('gloss', 0, .3, 0, .15, .13, 9.35, 12); b.cyl('gloss', 0, 9.6, 0, .19, .12, .22, 12); b.push(new THREE.Matrix4().makeTranslation(-s * .1, 6.45, 0).multiply(new THREE.Matrix4().makeRotationY(s > 0 ? Math.PI : 0))); b.col(0xc8141c); FIG[f](b); b.pop(); for (const y of [6.6, 8.6]) b.beam('gloss', [0, y, 0], [-s * .55, y, 0], .09, .09); }); } }
+  b.col(0x8d9094); b.cyl('stone', 0, -.4, 0, .19, .17, .75, 10); b.col(0xc4141c); b.cyl('gloss', 0, .3, 0, .15, .13, 9.35, 12); b.cyl('gloss', 0, 9.6, 0, .19, .12, .22, 12); b.push(new THREE.Matrix4().makeTranslation(-s * .1, 6.45, 0).multiply(new THREE.Matrix4().makeRotationY(s > 0 ? Math.PI : 0))); b.col(0xc8141c); FIG[f](b); b.pop(); for (const y of [6.6, 8.6]) b.beam('gloss', [0, y, 0], [-s * .55, y, 0], .09, .09); }); } }
 /** two chickens of aluminium wire on poles in the median south of College */
-function fowl(b, h) { for (const [s, z] of [[-1, -1640], [1, -1640]]) { const x = AX(z) + s * 3.5, y = h(x, z); b.at(x - GX, y, z - GZ, .3 + (s > 0 ? Math.PI : 0), 1, () => { b.col(0x9aa0a4); b.cyl('gloss', 0, -.2, 0, .1, .08, 6.9, 10); const P = [[-.9, 7.95, .06], [-.6, 7.85, .3], [-.1, 7.55, .5], [.4, 7.7, .42], [.65, 8.15, .2], [.72, 8.45, .17], [.9, 8.5, .06]], N = 8, q = (i, j) => { const [u, v, r] = P[i], a = j / N * 6.2832; return [u, v + Math.cos(a) * r, Math.sin(a) * r * .75]; };
+function fowl(b, h) { for (const [s, z, o] of [[-1, -1640, 4.15], [1, -1640, 3.87]]) /* o: clear of the streetcars by .45 m */ { const x = AX(z) + s * o, y = h(x, z); b.at(x - GX, y, z - GZ, .3 + (s > 0 ? Math.PI : 0), 1, () => { b.col(0x9aa0a4); b.cyl('gloss', 0, -.2, 0, .1, .08, 6.9, 10); const P = [[-.9, 7.95, .06], [-.6, 7.85, .3], [-.1, 7.55, .5], [.4, 7.7, .42], [.65, 8.15, .2], [.72, 8.45, .17], [.9, 8.5, .06]], N = 8, q = (i, j) => { const [u, v, r] = P[i], a = j / N * 6.2832; return [u, v + Math.cos(a) * r, Math.sin(a) * r * .75]; };
   b.col(0xc3c8cb); for (let i = 0; i < P.length; i++) for (let j = 0; j < N; j++) { b.beam('gloss', q(i, j), q(i, j + 1), .022, .022, 3); if (i < P.length - 1) { b.beam('gloss', q(i, j), q(i + 1, j), .018, .018, 3); b.beam('gloss', q(i, j), q(i + 1, j + 1), .014, .014, 3); } } for (let i = 0; i < 5; i++) b.beam('gloss', [-.7, 7.9, 0], [-1.35 + i * .1, 8.0 + i * .22, (i % 2 - .5) * .15], .03, .03, 3); for (let i = 0; i < 4; i++) b.beam('gloss', [.62 + i * .06, 8.6, 0], [.6 + i * .08, 8.82 - Math.abs(i - 1.5) * .05, 0], .03, .03, 3); for (const k of [-.14, .14]) { b.beam('gloss', [0, 7.15, k], [.05, 6.7, k], .035, .035, 4); } }); } }
 
 const rowsLandmark = {
@@ -64,7 +64,7 @@ const street = {
     });
     const b = new HB(), h = ctx.heightAt; gateway(b, -1086, h, 'dragon', 'phoenix'); gateway(b, -1184, h, 'monkey', 'qilin'); fowl(b, h);
     const poles = b.build({ gloss: lib.mat({ vertexColors: true, roughness: .28 }), stone: plain(lib) }); g.add(poles);
-    ctx.collision.removeKey('gateway'); ctx.collision.addSolids('gateway', [-1086, -1184].flatMap(z => [-1, 1].map(s => { const x = AX(z) + s * 3.46, q = z - s * 1.067, y = h(x, q); return { poly: [[x - .25, q - .25], [x + .25, q - .25], [x + .25, q + .25], [x - .25, q + .25]], y0: y - 1, y1: y + 9 }; })));
+    ctx.collision.removeKey('gateway'); ctx.collision.addSolids('gateway', [-1086, -1184].flatMap(z => [-1, 1].map(s => { const x = AX(z) + s * 3.46, q = z - s * 1.067, y = h(x, q); return { poly: [[x - .12, q - .12], [x + .12, q - .12], [x + .12, q + .12], [x - .12, q + .12]], y0: y - 1, y1: y + 9 }; })));
     return g;
   },
   update(dt, ctx, obj) { dressUpdate(ctx, obj); },

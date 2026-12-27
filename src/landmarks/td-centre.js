@@ -28,8 +28,9 @@ const plazaL = fin({
     T.wall(S.lobby({ fh: 6, bay: 3.05, win: [0, 0, 1, 1], gl: 'clear', fr: 'BLACK', rgb: BLK }), PAV, G - 1, 15); const o = outset(PAV, .35); T.wall(S.plain(BLK, 'metal_panel'), o, 14.8, 16.9); T.cap(o, 16.8, { c: 0x605e59 }); T.soffit(o, 14.8);
     if (T.far) return; T.fins(BLK, PAV, G, 14.8, 3.05, .35, .16); doors(T, 47, -37.7, 'S', G + .1, 3, 0x1a1a1a); doors(T, 47, -80, 'N', G + .1, 3, 0x1a1a1a);
     // Saint-Jean granite plaza in the 1.5 m Mies grid; the lawn drops in flush
-    const lawn = rect(-101, 14, -52, 56), Y = G + .12; plaza(T, rect(-116, -41, 53, 60), Y, 0x8f8f8d, 'granite_dark', [lawn.slice().reverse()]);
-    T.G.mat(K.GREEN, 19, 3, 0, [96, 128, 62]).win(0, 0, 1, 1).csize(1, 1); T.cap(lawn, Y + .04, { kind: K.GREEN, layer: 'grass', c: 0x6f8f47 }); const cb = 0x7b7a77; T.box(cb, -101.3, 13.7, -51.7, 14, Y, Y + .42, 'granite_dark'); T.box(cb, -101.3, 56, -51.7, 56.3, Y, Y + .42, 'granite_dark'); T.box(cb, -101.3, 14, -101, 56, Y, Y + .42, 'granite_dark'); T.box(cb, -52, 14, -51.7, 56, Y, Y + .42, 'granite_dark');
+    // the plaza ends at the north sidewalk of Wellington Street (v = 43)
+    const lawn = rect(-101, 14, -52, 39), Y = G + .12; plaza(T, rect(-116, -41, 53, 42.5), Y, 0x8f8f8d, 'granite_dark', [lawn.slice().reverse()]);
+    T.G.mat(K.GREEN, 19, 3, 0, [96, 128, 62]).win(0, 0, 1, 1).csize(1, 1); T.cap(lawn, Y + .04, { kind: K.GREEN, layer: 'grass', c: 0x6f8f47 }); const cb = 0x7b7a77; T.box(cb, -101.3, 13.7, -51.7, 14, Y, Y + .42, 'granite_dark'); T.box(cb, -101.3, 39, -51.7, 39.3, Y, Y + .42, 'granite_dark'); T.box(cb, -101.3, 14, -101, 39, Y, Y + .42, 'granite_dark'); T.box(cb, -52, 14, -51.7, 39, Y, Y + .42, 'granite_dark');
     for (const v of [-34, -24]) for (const u of [-28, -4]) { planter(T, u, v, u + 9, v + 2.4, Y, .5, 0x5f5e5b); bench(T, u + 4.5, v + 3.6, Y, 4); } for (let i = 0; i < 6; i++) bench(T, -98 + i * 8.6, 11.8, Y, 3.4);
   },
   extra(lib, ctx, g, far) { if (!far) g.add(cows(lib)); },
@@ -37,7 +38,7 @@ const plazaL = fin({
 /** seven resting cows, bronze */
 function cows({ THREE, MeshBuilder, mat }) {
   const b = new MeshBuilder(), M = (x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)), sp = new THREE.SphereGeometry(1, 14, 10), sm = new THREE.SphereGeometry(1, 8, 6), cn = new THREE.ConeGeometry(1, 1, 6);
-  const L = [[-92, 22, .4], [-84, 31, 2.1], [-88, 45, 3.6], [-74, 24, 1.2], [-70, 40, 5.2], [-60, 30, 2.8], [-62, 48, .1]];
+  const L = [[-92, 19, .4], [-84, 25, 2.1], [-90, 34, 3.6], [-74, 20, 1.2], [-71, 31, 5.2], [-60, 23, 2.8], [-62, 35, .1]];
   L.forEach(([u, v, a], i) => b.at(u, G + .16, v, a, 1, () => {
     const t = (i % 3 - 1) * .5; b.add('br', sp, M(0, .5, 0, 1.12, .56, .5)).add('br', sp, M(.55, .62, 0, .5, .52, .42)).add('br', sp, M(-.65, .55, .05, .55, .52, .5)).add('br', sp, M(1.05, .92, t * .2, .5, .23, .2, 0, -t, .75)).add('br', sp, M(1.5, 1.16, t * .5, .34, .17, .16, 0, -t, -.35)).add('br', sm, M(1.78, 1.05, t * .72, .13, .11, .13, 0, -t, 0));
     for (const s of [-1, 1]) { b.add('br', sm, M(1.3, 1.28, t * .4 + s * .22, .07, .05, .15, s * .4, 0, 0)).add('br', cn, M(1.36, 1.4, t * .4 + s * .12, .03, .16, .03, s * .5, 0, 0)).add('br', sm, M(.85, .16, s * .42, .48, .11, .1, 0, s * .2, 0)).add('br', sm, M(.5, .14, s * .5, .3, .1, .09, 0, s * 2.7, 0)).add('br', sm, M(-.5, .2, s * .5, .52, .17, .14, 0, s * .12, 0)); }

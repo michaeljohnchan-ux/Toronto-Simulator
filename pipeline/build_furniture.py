@@ -472,4 +472,5 @@ def run():
     used = signals(); tp = tram(used); poles(used, tp); towers(); places_and_street(); patios(); lines(); extras(); write()
 
 
-if __name__ == "__main__": run()
+if __name__ == "__main__":
+    run(); import subprocess; from pathlib import Path; subprocess.run(["node", str(Path(__file__).with_name("clear_track_objects.mjs"))], check=True)      # nothing in the way of streetcars, trains and cars

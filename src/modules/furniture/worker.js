@@ -6,22 +6,22 @@ const TILES = new Map(), CACHE = new Map(); let TYPES = [], T = {};
 const TALL = new Set('lamp_cobra lamp_cobra2 lamp_acorn lamp_twin lamp_led lamp_quay lamp_highmast lamp_lot lamp_path lamp_field hydro_pole sig_pole tram_pole plain_pole tower crane mast pxo shelter info_totem foodtruck playground flagpole goal_soccer sigarm sighead panel'.split(' '));
 const SMALL = new Set(['ring_post', 'bike', 'hydrant', 'rack', 'bikeshare', 'patio', 'bench_park', 'bench', 'planter', 'paystation', 'mailbox', 'sighead', 'pedhead', 'lamp_twin', 'lamp_acorn']);      // from 40 m on the simplest shape is enough
 const BIG = new Set(['tower', 'crane', 'mast', 'lamp_highmast']);
-function model(name, v, s, q) {
+export function model(name, v, s, q) {
   const k = name + '|' + v + '|' + s + '|' + q; let m = CACHE.get(k); if (m) return m;
   const f = PM[name] || SM[name], g = new Geo(q); if (!f) { console.warn('furniture: no model', name); CACHE.set(k, {}); return {}; }
   try { f(g, v, s); } catch (e) { console.error('model', k, e); } m = g.bake(); CACHE.set(k, m); return m;
 }
 const h01 = (x, z, k = 0) => { let h = Math.imul(Math.round(x * 8), 374761393) ^ Math.imul(Math.round(z * 8), 668265263) ^ Math.imul(k + 1, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-/** compound items -> flat instance list {name,v,s,x,y,z,yaw,sx} */
-function expand(d) {
-  const out = [], add = (name, v, s, x, y, z, yaw, sx = 1) => out.push({ name, v, s, x, y, z, yaw, sx });
-  for (let i = 0; i < d.t.length; i++) { const n = TYPES[d.t[i]], x = d.x[i], y = d.y[i], z = d.z[i], yaw = d.r[i], v = d.v[i], s = d.s[i], c = Math.cos(yaw), e = Math.sin(yaw), L = (a, b) => [x + a * c + b * e, z - a * e + b * c]; if (y < -900) continue;
+/** compound items -> flat instance list {name,v,s,x,y,z,yaw,sx,i (item or panel it came from)} */
+export function expand(d) {
+  const out = [], add = (name, v, s, x, y, z, yaw, sx = 1) => out.push({ name, v, s, x, y, z, yaw, sx, i: src }); let src = 0;
+  for (let i = 0; i < d.t.length; i++) { src = i; const n = TYPES[d.t[i]], x = d.x[i], y = d.y[i], z = d.z[i], yaw = d.r[i], v = d.v[i], s = d.s[i], c = Math.cos(yaw), e = Math.sin(yaw), L = (a, b) => [x + a * c + b * e, z - a * e + b * c]; if (y < -900) continue;
     if (n === 'ring_post') { add(n, 0, 0, x, y, z, yaw); for (let k = 0; k < Math.min(2, v); k++) { const h = h01(x, z, k), p = L((h - 0.5) * 0.35, k ? -0.17 : 0.17); add('bike', h * 8 | 0, 0, p[0], y, p[1], yaw + (h > 0.5 ? Math.PI : 0) + (h - 0.5) * 0.12); } }
     else if (n === 'rack') { const m = Math.max(2, Math.round(s / 10 / 0.75)); add(n, 0, s, x, y, z, yaw); for (let k = 0; k < m; k++) { const h = h01(x, z, k); if (h < 0.5) { const p = L(-s / 20 + (k + 0.62) * s / 10 / m, 0); add('bike', h * 16 | 0, 0, p[0], y, p[1], yaw + Math.PI / 2); } } }
     else if (n === 'bikeshare') { add(n, 0, s, x, y, z, yaw); for (let k = 0; k < s; k++) if (h01(x, z, k) < 0.55) { const p = L((k + 0.5 - s / 2) * 0.78, 0.5); add('bike', 8, 0, p[0], y + 0.03, p[1], yaw + Math.PI / 2); } }
     else add(n, v, s, x, y, z, yaw); }
-  if (d.heads) for (const h of d.heads) { if (h.y < -900) continue; if (h.k < 2) { const L = Math.max(0.5, Math.round(h.l * 2) / 2); add('sigarm', L, 0, h.x, h.y, h.z, h.ar); add('sighead', 0, 0, h.x + Math.sin(h.ar) * L, h.y, h.z + Math.cos(h.ar) * L, h.fr); } else add('pedhead', 0, 0, h.x, h.y, h.z, h.fr); }
-  if (d.pn) for (let i = 0; i < d.pn.length; i += 7) add('panel', d.pn[i + 5], d.pn[i + 6], d.pn[i], d.pn[i + 1], d.pn[i + 2], d.pn[i + 3], d.pn[i + 4] / 2.4);
+  if (d.heads) for (const h of d.heads) { if (h.y < -900) continue; src = h.p ?? -1; if (h.k < 2) { const L = Math.max(0.5, Math.round(h.l * 2) / 2); add('sigarm', L, 0, h.x, h.y, h.z, h.ar); add('sighead', 0, 0, h.x + Math.sin(h.ar) * L, h.y, h.z + Math.cos(h.ar) * L, h.fr); } else add('pedhead', 0, 0, h.x, h.y, h.z, h.fr); }
+  if (d.pn) for (let i = 0; i < d.pn.length; i += 7) { src = i / 7; add('panel', d.pn[i + 5], d.pn[i + 6], d.pn[i], d.pn[i + 1], d.pn[i + 2], d.pn[i + 3], d.pn[i + 4] / 2.4); }
   return out;
 }
 function node(o) {

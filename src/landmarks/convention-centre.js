@@ -1,8 +1,8 @@
 // Metro Toronto Convention Centre: North Building with its office slab and hotel, the bridge over the rail corridor, South Building on Bremner Blvd, the glazed SkyWalk, and the Woodpecker Column (FASTWURMS, 1997). Outlines Overture, heights lidar.
 import * as THREE from 'three';
 const X = 60, Z = -130, l = (P) => P.map(p => [p[0] - X, p[1] - Z]);
-const NORTH = [[-77, -90], [-69, -66], [144, -133], [153, -142], [171, -146], [160, -160], [130, -205], [104, -206], [48, -189], [-78, -149]];
-const HOTEL = [[102, -212], [107, -200], [118, -194], [128, -187], [130, -176], [132, -170], [171, -146], [181, -149], [182, -151], [177, -164], [156, -176], [148, -180], [145, -189], [142, -202], [128, -211], [115, -216], [108, -217]];
+const NORTH = [[-77, -90], [-70.4, -70.4], [142.6, -137.4], [151.6, -146.4], [170.8, -146.6], [160, -160], [130, -205], [104, -206], [48, -189], [-78, -149]];
+const HOTEL = [[102, -212], [107, -200], [118, -194], [128, -187], [130, -176], [132, -170], [170.8, -146.6], [180.7, -149.6], [181.8, -151.5], [177, -164], [156, -176], [148, -180], [145, -189], [142, -202], [128, -211], [115, -216], [108, -217]];
 const HCORE = [[116, -214], [113, -200], [126, -191], [131, -178], [134, -168], [162, -152], [170, -162], [156, -175], [148, -180], [143, -196], [138, -204], [127, -210]];
 const OFFICE = [[-77, -143], [-80, -156], [-86, -159], [-106, -152], [-109, -146], [-113, -138], [-116, -132], [-119, -127], [-109, -96], [-90, -86], [-77, -90], [-76, -93], [-85, -110], [-89, -124], [-85, -128], [-80, -138]];
 const LINK = [[142, -133], [135, -131], [152, -77], [160, -79]], SPINE = [[214, -175], [204, -171], [219, -126], [188, -89], [108, -63], [110, -53], [156, -67], [194, -80], [230, -124]];
@@ -13,7 +13,7 @@ const mats = ({ mat, facade }) => ({ precast: facade({ floor: 6.2, bay: 5.4, spa
 function massing(b, near) {
   b.prism('precast', l(NORTH), 3, 28, { cap: 'roof' }); b.prism('cop', l(NORTH), 28, 29.2, { cap: false }); b.prism('hotel', l(HOTEL), 3, 41, { cap: 'roof' }); b.prism('hotel', l(HCORE), 41, 88.5, { cap: 'roof' }); b.prism('office', l(OFFICE), 3, 72, { cap: 'roof' });
   for (const [x, z, w, h, d] of [[-10, -87.5, 66, 6, 11], [32, -103, 50, 9, 13], [18, -178, 40, 8, 13], [82, -122, 46, 6, 9]]) b.box('cop', x - X, 28, z - Z, w, h, d, 0.305, { top: 'roof' }); b.box('cop', 146 - X, 88, -184 - Z, 14, 4, 9, -0.9, { top: 'roof' }); b.box('cop', -98 - X, 71, -124 - Z, 12, 6, 22, 0.3, { top: 'roof' });
-  b.prism('glass', l(LINK), 14, 24, { cap: 'roof', floor: 'white' }); b.prism('glass', l(SPINE), 12.5, 21.6, { cap: 'roof', floor: 'white' }); b.prism('white', l(SPINE), 21.6, 22.4, { cap: 'roof' }); b.prism('glass', l(SOUTH), 3, 14.8, { cap: 'roof' }); b.prism('white', l(SOUTH), 14.8, 16.2, { cap: 'roof' });
+  b.prism('glass', l(LINK), 14, 24, { cap: 'roof', floor: 'white' }); b.prism('glass', l(SPINE), 13.5, 21.6, { cap: 'roof', floor: 'white' }); b.prism('white', l(SPINE), 21.6, 22.4, { cap: 'roof' }); b.prism('glass', l(SOUTH), 3, 14.8, { cap: 'roof' }); b.prism('white', l(SOUTH), 14.8, 16.2, { cap: 'roof' });
   const s = near ? 48 : 14, [cx, cz, r] = DRUM; b.cyl('glass', cx - X, 3, cz - Z, r, r, 20, s, { cap: 'roof' }); b.cyl('white', cx - X, 23, cz - Z, r + 1.2, r + 1.2, 0.9, s, { floor: 'white' }); b.cyl('steel', cx - X, 23.9, cz - Z, r * 0.62, 0.2, 2.4, s);
   // SkyWalk: glazed barrel vault on a white deck over the tracks
   b.prism('white', l(WALK), 11.4, 12.6, { cap: 'roof', floor: 'white' }); const a = [203.5, -180.5], c = [350, -227.5], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = near ? 14 : 5, W = 8.4, H = 8.6;
@@ -29,7 +29,7 @@ function woodpeckers(b) {
 const F = [NORTH, HOTEL, OFFICE, LINK, SPINE, SOUTH, WALK];
 export default { id: 'convention-centre', name: 'Metro Toronto Convention Centre', x: X, z: Z, y: 0, near: 1100, far: 20000, footprint: NORTH, hide: { building: [...F, [[206, -83], [237, -76], [237, -68], [212, -61], [192, -80]]], tree: F },
   info: { built: '1984 (North), 1997 (South)', architect: 'Crang & Boake; Bregman + Hamann', height: 91, text: 'Canada\'s largest convention centre, built over the rail corridor. The SkyWalk links it to Union Station; FASTWURMS\' Woodpecker Column stands at the South Building.' },
-  solids: [{ poly: NORTH, y0: 0, y1: 28 }, { poly: HOTEL, y0: 0, y1: 41 }, { poly: OFFICE, y0: 0, y1: 72 }, { poly: SOUTH, y0: 0, y1: 16.2 }, { poly: SPINE, y0: 12.5, y1: 22 }, { poly: LINK, y0: 14, y1: 24 }, { poly: WALK, y0: 11.4, y1: 20 }],
+  solids: [{ poly: NORTH, y0: 0, y1: 28 }, { poly: HOTEL, y0: 0, y1: 41 }, { poly: OFFICE, y0: 0, y1: 72 }, { poly: SOUTH, y0: 0, y1: 16.2 }, { poly: SPINE, y0: 13.5, y1: 22 }, { poly: LINK, y0: 14, y1: 24 }, { poly: WALK, y0: 11.4, y1: 20 }],
   build(lib) { const b = new lib.MeshBuilder(); massing(b, true); woodpeckers(b);
     for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9, x = 116 + (201 - 116) * t, z = -54 - 27 * t; b.cyl('white', x - X, 3, z - Z, 0.45, 0.45, 9.6, 10); } for (let i = 0; i < 12; i++) { const t = (i + 0.5) / 12, x = 203.5 + 146 * t, z = -180.5 - 47 * t; b.box('cop', x - X, 2, z - Z, 1.2, 9.5, 5, 0.31); }
     for (let i = 0; i < 17; i++) { const t = (i + 0.3) / 17; b.box('cop', -78 + 126 * t - X, 3, -149 - 40 * t - Z - 0.6, 1.5, 25, 2.2, 0.308); }
