@@ -1,0 +1,238 @@
+"""401-409 Spadina Avenue, modelled in Blender: python spadina_row.py <work dir> [preview]
+   Widths and heights: City footprints and lidar (as in the buildings data). Looks: worked out by eye from pictures the project's owner supplied; no picture is used as a texture."""
+import json, math, random, sys, struct, gzip
+from pathlib import Path
+import bpy, numpy as np
+sys.path.insert(0, str(Path(__file__).parent)); from kit import Kit, finish, lin
+W = Path(sys.argv[1]); PREVIEW = "preview" in sys.argv; ONLY = [a[5:] for a in sys.argv if a.startswith("only=")]; UV = json.load(open(W / "atlas.json")); R = random.Random(405)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+B = [("409", 0, 5.08, 10.8), ("407", 5.08, 5.37, 10.8), ("405", 10.45, 5.15, 11.0), ("403", 15.6, 5.32, 10.85), ("401", 20.92, 5.13, 10.8)]       # name, x, width, height; left to right = north to south
+KITS = {}
+STONE, DSTONE = 0x9a938a, 0x6f6a64
+
+def cornice(k, w, H, col, trim, mat="brick", steps=3, dent=True):
+    for i in range(steps): k.box(mat, 0, w, H - .62 + i * .16, H - .46 + i * .16, -.02, .05 + i * .055, col, .01)
+    if dent:
+        n = int(w / .34)
+        for i in range(n): x = (i + .5) * w / n; k.box(mat, x - .06, x + .06, H - .86, H - .6, -.02, .09, col, 0, skip=("top",))
+    k.box("plain", -.01, w + .01, H - .14, H + .02, -.3, .27, trim, .02); k.box("plain", -.01, w + .01, H + .02, H + .08, -.3, .31, trim, .015)
+def sill(k, a, b, y, col=STONE): k.box("plain", a - .1, b + .1, y - .15, y, -.05, .09, col, .018)
+def lintel(k, a, b, y, col=STONE, h=.24): k.box("plain", a - .14, b + .14, y, y + h, -.05, .035, col, .018)
+def rough_pier(k, x0, x1, y1, cols, z=.12):                                                        # rock-faced blocks
+    y = -.7; i = 0
+    while y < y1 - .05:
+        h = min(.27, y1 - y); half = i % 2; xs = [x0, (x0 + x1) / 2, x1] if half else [x0, x1]
+        for a, b in zip(xs, xs[1:]): k.box("plain", a + .006, b - .006, y + .006, y + h - .006, -.02, z + R.random() * .035, lin(R.choice(cols), .85 + R.random() * .3), .03)
+        y += h; i += 1
+def ac(k, x, y, z, w=.62, h=.4, d=.34): k.box("plain", x, x + w, y, y + h, z - .1, z + d, 0xb9bab6, .02); k.pic("sign", "ac", x + .03, x + w - .03, y + .03, y + h - .03, z + d + .003); k.box("plain", x + .05, x + .09, y - .16, y, z, z + d - .04, 0x4c4c4a, .005); k.box("plain", x + w - .09, x + w - .05, y - .16, y, z, z + d - .04, 0x4c4c4a, .005)
+def door(k, x, w, h, z, col, glass=True, name=None, pull=True, y=.1):
+    """leaf with rails and stiles around a pane"""
+    f = .11; k.box("plain", x, x + f, y, y + h, z, z + .06, col); k.box("plain", x + w - f, x + w, y, y + h, z, z + .06, col); k.box("plain", x + f, x + w - f, y + h - f, y + h, z, z + .06, col); k.box("plain", x + f, x + w - f, y, y + (.24 if glass else 1.), z, z + .06, col)
+    if glass: k.quad("glass", (x + f, y + .24, z + .03), (x + w - f, y + .24, z + .03), (x + w - f, y + h - f, z + .03), (x + f, y + h - f, z + .03))
+    else: k.box("plain", x + f, x + w - f, y + 1., y + 1.1, z, z + .06, col); k.box("plain", x + f, x + w - f, y + 1.1, y + h - f, z, z + .03, lin(col, .8), .004)
+    if glass: k.box("plain", x + f, x + w - f, y + 1., y + 1.07, z, z + .055, col)
+    if pull: k.tube("plain", (x + w - .17, y + .85, z + .11), (x + w - .17, y + 1.25, z + .11), .014, 0xb8bcc0); [k.tube("plain", (x + w - .17, q, z + .05), (x + w - .17, q, z + .11), .01, 0xb8bcc0, 6) for q in (y + .88, y + 1.22)]
+def shopwin(k, x0, x1, y0, y1, z, col, n=2, rail=None, f=.055):
+    k.box("plain", x0, x1, y0, y0 + f, z - .03, z + .05, col, .008); k.box("plain", x0, x1, y1 - f, y1, z - .03, z + .05, col, .008)
+    for i in range(n + 1): x = x0 + (x1 - x0 - f) * i / n; k.box("plain", x, x + f, y0 + f, y1 - f, z - .03, z + .05, col, .008)
+    if rail: k.box("plain", x0 + f, x1 - f, rail, rail + f, z - .03, z + .045, col, .008)
+    k.quad("glass", (x0 + f, y0 + f, z), (x1 - f, y0 + f, z), (x1 - f, y1 - f, z), (x0 + f, y1 - f, z))
+def interior(k, x0, x1, y1, z0, dep, walls, floor, ceil, lamps, fn):
+    """shallow lit room; its light is baked by Cycles into the vertex colours"""
+    def grid(a, u, v, n, m, c):
+        for i in range(n):
+            for j in range(m): P = lambda s, t: tuple(a[q] + u[q] * s / n + v[q] * t / m for q in range(3)); k.quad("room", P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), c)
+    w, h, y0 = x1 - x0, y1 - .1, .1; grid((x0, y0, z0 - dep), (w, 0, 0), (0, h, 0), 6, 4, walls); grid((x0, y0, z0), (0, 0, -dep), (0, h, 0), 4, 4, walls); grid((x1, y0, z0 - dep), (0, 0, dep), (0, h, 0), 4, 4, walls); grid((x0, y0, z0), (w, 0, 0), (0, 0, -dep), 6, 5, floor); grid((x0, y1, z0 - dep), (w, 0, 0), (0, 0, dep), 4, 3, ceil)
+    for x, y, z, c, e in lamps: LAMPS.append((k.x + x, y, z, c, e)); k.box("room", x - .28, x + .28, y1 - .05, y1 - .02, z - .06, z + .06, 0xffffff, 0, skip=("top",)) if y > y1 - .2 else (k.ball("room", x, y, z, .09, c, 8), k.tube("room", (x, y, z), (x, y1, z), .008, 0x222222, 4))
+    for x, s in ((x0, 1), (x1, -1)): k.quad("plain", *([(x, -.1, z0), (x, -.1, .0), (x, y1 + .1, .0), (x, y1 + .1, z0)][::s]), lin(walls, .5))      # lining between glass and room
+    k.quad("plain", (x0, y1, 0.), (x0, y1, z0), (x1, y1, z0), (x1, y1, 0.), 0x4a4a48)
+    fn(k)
+LAMPS = []
+def ceiling_of_recess(k, x0, x1, y, z0, z1, col): k.quad("plain", (x0, y, z1), (x0, y, z0), (x1, y, z0), (x1, y, z1), col)
+
+# ------------------------------------------------------------------------------------------------ 409: red painted brick, black shop front
+def b409(k, w, H):
+    red, blk = 0x7e2c26, 0x17181a; k.wear = .22; HO = [(.55, 1.85, 4.72, 6.75), (2.95, 4.35, 4.72, 6.75), (.55, 1.85, 8.3, 10.0), (2.95, 4.35, 8.3, 10.0)]
+    k.wall("brick", 0, w, 4.4, H - .1, 0, HO, red, .2, lin(red, .8), "brick")
+    for a, b in ((0, .34), (w - .36, w), (2.2, 2.56)): k.box("brick", a, b, 4.5, H - .62, -.02, .11, red, .014)
+    k.box("brick", 0, w, 7.45, 7.62, -.02, .13, red); k.box("brick", 0, w, 7.62, 7.72, -.02, .17, red)
+    k.wear = 0
+    for i, (a, b, c, d) in enumerate(HO): k.window(a, b, c, d, -.2, 0xe4e2da, [["curtain3"], ["curtain2"], ["blinds"], ["curtain"]][i], .5, (.5,)); sill(k, a, b, c); lintel(k, a, b, d)
+    ac(k, .62, 4.82, -.1); k.wear = .22; cornice(k, w, H, red, 0x3a3634); k.wear = 0
+    k.box("plain", 0, w, 3.2, 4.42, -.05, .16, blk, .02); k.box("plain", -.0, w, 4.42, 4.52, -.05, .24, 0x5b5852, .02); k.pic("sign", "playde", .5, 4.6, 3.32, 4.3, .163)
+    k.box("plain", 0, w, 3.08, 3.2, -.05, .1, 0x24262a)
+    k.box("plain", 0, .22, -.7, 3.08, -.05, .14, blk); k.box("plain", w - .3, w, -.7, 3.08, -.05, .14, blk); k.box("plain", 1.75, 1.97, -.7, 3.08, -.6, .1, blk)
+    door(k, .3, .95, 2.35, -1.05, 0x202225, False); k.box("plain", 1.25, 1.75, .0, 3.08, -1.1, -1.0, 0x1b1c1e); k.box("plain", .22, 1.75, 2.45, 3.08, -1.1, -1.0, 0x1b1c1e); k.quad("plain", (.22, 0, -1.05), (.22, 0, .14), (.22, 3.08, .14), (.22, 3.08, -1.05), 0x1d1e20); ceiling_of_recess(k, .22, 1.75, 3.08, -1.05, .1, 0x2a2b2d)
+    k.box("plain", .22, 1.75, -.7, .1, -1.05, .04, 0x7d7a74, .02)
+    k.box("plain", 1.97, w - .3, -.7, .78, -.05, .05, 0x2c4640, .02); [k.box("plain", 1.97 + .08 + i * .95, 1.97 + .9 + i * .95, .1, .66, .0, .075, 0x2c4640, .02) for i in range(3) if 1.97 + .9 + i * .95 < w - .3]
+    k.box("plain", 1.97, w - .3, .78, .86, -.05, .11, 0x26393a)
+    shopwin(k, 1.97, w - .3, .86, 3.08, 0, 0x1a1c1e, 2)
+    x0, x1 = 2.05, w - .36                                                                         # folding lattice grille behind the glass
+    n = 13
+    for i in range(-6, n + 1):
+        for s in (1, -1):
+            a, b = x0 + i * .2, x0 + (i + 6) * .2; ya, yb = (.95, 2.95) if s > 0 else (2.95, .95); q = lambda t: ya + (yb - ya) * (t - a) / (b - a); c, d = max(a, x0), min(b, x1)
+            if d - c > .1: k.tube("plain", (c, q(c), -.12 - .01 * s), (d, q(d), -.12 - .01 * s), .009, 0x3b3f42, 4)
+    k.quad("sign", (2.05, .9, -.3), (w - .36, .9, -.3), (w - .36, 2.95, -.3), (2.05, 2.95, -.3), 0xc9ccce, (UV["shade"][0], UV["shade"][1], UV["shade"][2], UV["shade"][1] + .08)); k.pic("sign", "menu", 2.12, 2.82, 1.5, 2.45, -.02)
+    k.tube("plain", (1.0, 5.4, .0), (1.0, 5.4, 1.0), .02, 0x1c1c1c); k.box("plain", .97, 1.03, 4.72, 5.36, .25, .9, 0x1c1c1e, .01)
+    for sx, n in ((1, 1), (-1, -1)): x = 1.0 + sx * .036; a, b, c, d = UV["round"]; P = [(x, 4.75, .87 if sx > 0 else .28), (x, 4.75, .28 if sx > 0 else .87), (x, 5.33, .28 if sx > 0 else .87), (x, 5.33, .87 if sx > 0 else .28)]; k.quad("sign", *P, 0xffffff, (a, b, c, d))
+
+# ------------------------------------------------------------------------------------------------ 407: worn white-painted brick, stone piers
+def b407(k, w, H):
+    pale, blk = 0x958a80, 0x121214; HO = [(.95, 2.3, 4.72, 6.8), (3.25, 4.6, 4.72, 6.8), (.95, 2.3, 8.35, 10.05), (3.25, 4.6, 8.35, 10.05)]; k.wear = .85
+    k.wall("brick", 0, w, 4.4, H - .1, 0, HO, pale, .22, lin(0x8d6a5a), "brick"); k.wear = 1.
+    for a, b in ((0, .42), (w - .5, w)): k.box("brick", a, b, 4.4, H - .62, -.02, .13, 0x94867b, .014)
+    k.wear = .55; [k.course("brick", a - .1, b + .1, d + .0, .23, -.02, .035, 0xa8978a, 9, .1, R) for a, b, c, d in HO]; k.box("plain", .42, w - .5, 7.5, 7.66, -.02, .1, 0x8f8478, .02); cornice(k, w, H, 0x85786e, 0x4a4540); k.wear = 0
+    for i, (a, b, c, d) in enumerate(HO): k.window(a, b, c, d, -.22, 0xeceae4, [["room", "curtain2"], ["curtain2", "room"], ["curtain", "curtain"], ["curtain3", "curtain"]][i], .5, (.5,), .075); sill(k, a, b, c, 0xa7a196)
+    P = [0x9a9186, 0x877f76, 0xa59b8d, 0x7c766f]; rough_pier(k, 0, .48, 4.4, P); rough_pier(k, w - .52, w, 4.4, P)
+    k.box("plain", .48, w - .52, 3.12, 4.36, -.05, .13, blk, .02); k.pic("sign", "incred", .52, w - .56, 3.2, 4.28, .133); k.box("plain", .4, w - .44, 4.36, 4.46, -.05, .2, 0x7f786e, .025)
+    a, b, z = .48, w - .52, -.12; al = 0x26282a
+    shopwin(k, a, a + 1.42, .12, 3.0, z, al, 1); shopwin(k, a + 1.42, a + 2.3, .12, 3.0, z, al, 1); shopwin(k, a + 2.3, a + 2.72, .12, 3.0, z - .3, al, 1); door(k, a + 2.75, .98, 2.86, z - .3, al, True, None, True, .12); k.box("plain", a + 2.24, a + 2.32, .12, 3., z - .35, z + .06, al)
+    k.pic("sign", "stick1", a + 2.98, a + 3.4, .75, 1.75, z - .262); k.pic("sign", "stick2", a + 2.38, a + 2.66, 1.7, 2.3, z - .295); k.pic("sign", "open", a + 1.75, a + 2.05, 1.62, 2.05, z + .004)
+    k.box("plain", a + 3.76, b, 2.1, 2.98, z - .1, z + .02, 0x20332c); door(k, a + 3.76, b - a - 3.76, 2.0, z - .12, 0x24382f, False, y=.1); k.pic("sign", "n407", a + 3.82, b - .12, 2.32, 2.5, z + .024); k.box("plain", a, b, 3.0, 3.12, -.4, .06, al)
+    k.box("plain", a, b, -.7, .12, -1.4, .02, 0x8f8b83, .02)
+    k.pipe("plain", [(w - .16, 10.1, .2), (w - .16, 5.0, .2), (w - .08, 4.75, .24), (w - .08, .1, .24)], .05, 0x7a4c33); [k.box("plain", w - .24, w - .06, y, y + .05, .12, .26, 0x5e4334, .008) for y in (9.4, 7.2, 5.3)]
+    def room(k):
+        for i in range(3): x = .85 + i * .95; k.box("room", x, x + .62, .78, .82, -1.7, -1.1, 0x9b6b3f, .008, True); k.box("room", x + .28, x + .34, .1, .78, -1.43, -1.37, 0x1d1d1f, 0, True); [(k.box("room", x + .12, x + .5, .52, .57, z0, z0 + .36, 0xb23a2a, .01, True), k.box("room", x + .12, x + .5, .57, 1.0, z0 + (.32 if z0 > -1.2 else 0), z0 + (.36 if z0 > -1.2 else .04), 0xb23a2a, .01, True)) for z0 in (-1.02, -2.14)]
+        k.box("room", .6, 3.6, .1, 1.1, -3.2, -2.8, 0x6b4a30, .01, True); k.box("room", .6, 3.6, 1.1, 1.16, -3.25, -2.72, 0xd8d2c4, .01, True); [k.box("room", .8 + i * .9, 1.55 + i * .9, 1.85, 2.5, -3.42, -3.38, c, 0) for i, c in enumerate((0xf0d8a0, 0xc23a28, 0xf0d8a0))]
+    interior(k, .5, w - .54, 3.0, -.5, 2.95, 0xcdbb9d, 0x6d6459, 0xd9d5cc, [(1.5, 2.93, -1.4, 0xfff0d8, 26), (3.4, 2.93, -1.4, 0xfff0d8, 26), (2.4, 2.93, -2.6, 0xfff0d8, 22)], room)
+
+# ------------------------------------------------------------------------------------------------ 405: red brick with the big arch and the timber bay window
+def b405(k, w, H):
+    red, brown = 0x7c2f29, 0x4e3224; TW = [(.72, 1.62), (2.13, 3.02), (3.53, 4.43)]; HO = [(a, b, 8.42, 10.12) for a, b in TW]
+    k.wear = .12; k.wall("bred", .36, w - .36, 7.95, H - .1, 0, HO, 0x8d4a3a, .2, 0x5a271d, "bred"); k.wear = .3
+    for a, b in ((0, .36), (w - .36, w)): k.box("brick", a, b, 4.42, H - .62, -.2, .2, red, .016); k.box("brick", a - .0, b, 7.95, 8.1, -.05, .25, red); [k.box("brick", a, b, 4.42 + i * .1, 4.5 + i * .1, -.05, .3 - i * .03, red) for i in range(3)]
+    k.wear = 0
+    for a, b in ((1.62, 2.13), (3.02, 3.53)): k.box("bred", a + .06, b - .06, 8.42, 10.35, -.02, .09, 0x84402f, .014); k.box("bred", a + .02, b - .02, 10.2, 10.35, -.02, .13, 0x84402f)
+    for i, (a, b, c, d) in enumerate(HO): k.window(a, b, c, d, -.2, 0x3b2a22, [["curtain"], ["curtain"], ["curtain3"]][i], .32, (), .06, 1 if i != 0 else 0); k.course("bred", a - .02, b + .02, d, .24, -.02, .05, 0x7d3d2f, 7, .14, R)
+    k.box("plain", .3, w - .3, 8.18, 8.4, -.05, .2, 0x6e5148, .03); k.box("plain", .3, w - .3, 8.06, 8.18, -.05, .13, 0x5e443c, .02); [k.box("plain", x - .12, x + .12, 7.92, 8.06, -.05, .12, 0x5e443c, .02) for x in (.6, w - .6)]
+    k.wear = .1; cornice(k, w, H, red, 0x4b2a22, "bred"); k.wear = 0
+    # the arch: centre line, two rings of voussoirs, a moulded label, diamond brickwork around and a deep shadowed field behind the bay
+    cx, r, spr = w / 2, 2.72, 0; hw = (w - .72) / 2; cy = 7.62 - r; a0 = math.asin(hw / (r + .0)) if hw < r else math.pi / 2
+    N = 38; pt = lambda t, q: (cx + math.sin(t) * q, cy + math.cos(t) * q); A = a0 * .985
+    for ring, (ra, rb, z) in enumerate(((r - .24, r - .02, .1), (r, r + .2, .13))):
+        n = N - 2 + ring * 2
+        for i in range(n):
+            t0, t1 = -A + 2 * A * i / n + .0035, -A + 2 * A * (i + 1) / n - .0035; P = [pt(t0, ra), pt(t1, ra), pt(t1, rb), pt(t0, rb)]
+            if max(p[0] for p in P) < .3 or min(p[0] for p in P) > w - .3: continue
+            k.prism("bred", P, -.17, z + R.random() * .01, lin(0x7d3a2c, .8 + R.random() * .42), 0)
+    for i in range(36): t0, t1 = -A + 2 * A * i / 36, -A + 2 * A * (i + 1) / 36; P = [pt(t0, r + .2), pt(t1, r + .2), pt(t1, r + .29), pt(t0, r + .29)]; (max(p[0] for p in P) > .3 and min(p[0] for p in P) < w - .3) and k.prism("plain", P, -.05, .17, 0x4a2c24, 0)
+    n = 40; top = 7.95                                                                              # wall above the arch and the recessed field below it
+    for i in range(n):
+        x0, x1 = .36 + (w - .72) * i / n, .36 + (w - .72) * (i + 1) / n; ya, yb = [cy + math.sqrt(max(0, (r + .1) ** 2 - (x - cx) ** 2)) for x in (x0, x1)]; k.quad("bred", (x0, ya, 0), (x1, yb, 0), (x1, top, 0), (x0, top, 0), 0x82443a)
+        ya, yb = [cy + math.sqrt(max(0, (r - .2) ** 2 - (x - cx) ** 2)) if abs(x - cx) < r - .2 else cy for x in (x0, x1)]; k.quad("bred", (x0, 4.4, -.16), (x1, 4.4, -.16), (x1, yb + .1, -.16), (x0, ya + .1, -.16), 0x6e3529)
+    s = .155; row = 0; y = 6.55                                                                      # raised diamonds: spandrels and the field over the bay roof
+    while y < 7.92:
+        x = .45 + (s / 2 if row % 2 else 0)
+        while x < w - .42:
+            d = math.hypot(x - cx, y - cy); front = d > r + .33 and y < 7.9; back = d < r - .3 and y > 7.0
+            if front or back:
+                z = 0 if front else -.16; h = s * .43; c = lin(0x6c3427, .8 + R.random() * .4); q = [(x - h, y), (x, y - h), (x + h, y), (x, y + h)]
+                for i in range(4): a, b = q[i], q[(i + 1) % 4]; k.quad("plain", (*a, z), (*b, z), (x, y, z + .045), (x, y, z + .045), c)
+            x += s
+        y += s / 2; row += 1
+    # bay window
+    f0, f1, b0, b1, D = 1.48, 3.68, .98, 4.18, .78; y0, y1 = 4.5, 6.62; pl = lambda e, h=0: [(b0 - e, -.16), (b1 + e, -.16), (f1 + e * .5, D + e), (f0 - e * .5, D + e)]
+    PL = lambda e: [(b0 - e, -.14), (f0 - e * .45, D + e), (f1 + e * .45, D + e), (b1 + e, -.14)][::-1]
+    k.plan("plain", PL(.06), y0 - .1, y0 + .04, brown, .015, (3,)); k.plan("plain", PL(0), y0 + .04, y0 + .42, brown, .012, (3,)); k.plan("plain", PL(.05), y0 + .42, y0 + .5, brown, .015, (3,)); k.plan("plain", PL(0), y1 - .2, y1, brown, .01, (3,)); k.plan("plain", PL(.08), y1, y1 + .1, lin(brown, .9), .015, (3,)); k.plan("plain", PL(.16), y1 + .1, y1 + .2, lin(brown, .8), .02, (3,))
+    def face(p, q, cur, split):                                                                    # one glazed side of the bay, in its own plane
+        ux, uz = q[0] - p[0], q[1] - p[1]; L = math.hypot(ux, uz); ux /= L; uz /= L; nx, nz = -uz, ux
+        T = lambda u, y, o: (p[0] + ux * u + nx * -o * -1 * (1 if nz > 0 else -1), y, p[1] + uz * u + nz * o * (1 if nz > 0 else -1))
+        def bar(u0, u1, ya, yb, o0, o1, c): P = [T(u0, ya, o0), T(u1, ya, o0), T(u1, yb, o0), T(u0, yb, o0), T(u0, ya, o1), T(u1, ya, o1), T(u1, yb, o1), T(u0, yb, o1)]; k.solid("plain", P, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (3, 7, 6, 2), (1, 2, 6, 5), (0, 4, 7, 3)], c, .008, [0])
+        ya, yb = y0 + .5, y1 - .2; bar(0, .1, ya, yb, -.1, 0, brown); bar(L - .1, L, ya, yb, -.1, 0, brown); fr = 0x2e231d
+        bar(.1, .16, ya, yb, -.09, -.03, fr); bar(L - .16, L - .1, ya, yb, -.09, -.03, fr); bar(.16, L - .16, ya, ya + .06, -.09, -.03, fr); bar(.16, L - .16, yb - .06, yb, -.09, -.03, fr); m = ya + (yb - ya) * split; bar(.16, L - .16, m - .03, m + .03, -.09, -.03, fr)
+        a, b, c, d = UV[cur]; k.quad("pane", T(.16, ya + .06, -.075), T(L - .16, ya + .06, -.075), T(L - .16, yb - .06, -.075), T(.16, yb - .06, -.075), 0xffffff, (a, b, c, d))
+    face((b0, -.14), (f0, D), "curtain", .4); face((f0, D), (f1, D), "room", .34); face((f1, D), (b1, -.14), "blinds", .4); k.box("plain", (f0 + f1) / 2 - .02, (f0 + f1) / 2 + .02, y0 + .56, y0 + 1.03, D - .09, D - .02, 0x2e231d, .006)
+    top, yt = [(b0 - .2, -.16), (f0 - .1, D + .2), (f1 + .1, D + .2), (b1 + .2, -.16)], y1 + .2; ap = [(1.35, -.16), (1.85, .12), (3.31, .12), (3.81, -.16)]; rows = 7; hr = .56                   # slate roof, laid in rows
+    for (i, j) in ((0, 1), (1, 2), (2, 3)):
+        for q in range(rows):
+            t0, t1 = q / rows, (q + 1) / rows; L = lambda a, b, t: a + (b - a) * t; e0 = [L(top[i][0], ap[i][0], t0), yt + hr * t0, L(top[i][1], ap[i][1], t0)]; e1 = [L(top[j][0], ap[j][0], t0), yt + hr * t0, L(top[j][1], ap[j][1], t0)]; g0 = [L(top[i][0], ap[i][0], t1), yt + hr * t1, L(top[i][1], ap[i][1], t1)]; g1 = [L(top[j][0], ap[j][0], t1), yt + hr * t1, L(top[j][1], ap[j][1], t1)]
+            m = max(2, round(math.dist(e0, e1) / .2)); mix = lambda a, b, t, dy=0.: tuple(a[z] + (b[z] - a[z]) * t + (dy if z == 1 else 0) for z in range(3))
+            for s_ in range(m): a, b = s_ / m, (s_ + 1) / m; c = lin(0x4a4a50, .7 + R.random() * .6); P0, P1, P2, P3 = mix(e0, e1, a + .008 / 1, .028), mix(e0, e1, b - .008, .028), mix(g0, g1, b - .008, .006), mix(g0, g1, a + .008, .006); k.quad("plain", P0, P1, P2, P3, c); k.quad("plain", mix(e0, e1, a + .008), mix(e0, e1, b - .008), P1, P0, lin(0x333338, .8))
+    k.quad("plain", (ap[0][0], yt + hr, ap[0][1]), (ap[1][0], yt + hr, ap[1][1]), (ap[2][0], yt + hr, ap[2][1]), (ap[3][0], yt + hr, ap[3][1]), 0x3a3a40)
+    k.tube("plain", (-.3, 5.95, .12), (1.3, 4.6, .35), .012, 0x202020, 5); k.tube("plain", (-.12, 5.95, .1), (-.12, 5.95, .3), .02, 0x5a4a40, 6)
+    # shop front
+    blk, z = 0x101113, -.1; k.box("plain", 0, w, 3.36, 4.42, -.1, .3, 0x0f0f10, .015); k.pic("sign", "tasty", .02, w - .02, 3.385, 4.395, .303); k.box("plain", -.02, w + .02, 4.4, 4.47, -.1, .34, 0xb9bbb8, .012); k.box("plain", -.02, w + .02, 3.31, 3.37, -.1, .34, 0xb9bbb8, .012)
+    k.box("plain", 0, w, 2.72, 3.31, -.3, .02, blk, .015); k.box("plain", 0, .22, -.7, 2.72, -.2, .14, blk, .02); k.box("plain", w - .2, w, -.7, 2.72, -.2, .14, blk, .02)
+    ac(k, .62, 2.8, .0, .5, .52, .28); ac(k, 1.78, 2.74, -.05, .72, .42, .3); [k.pipe("plain", [(.12 + i * .05, 3.3, .16), (.12 + i * .05, 2.6 - i * .12, .17), (.45, 2.35 - i * .12, .12)], .012, 0x26272a, 5) for i in range(4)]
+    k.box("plain", .22, .5, .1, 2.72, -.9, -.4, blk); door(k, .5, .92, 2.2, -.42, 0x17181b, False, y=.1); k.box("plain", .22, 1.52, 2.3, 2.72, -.42, -.3, blk); k.box("plain", 1.42, 1.62, .1, 2.72, -.9, -.3, blk)
+    door(k, 1.62, .98, 2.2, -.62, 0x1b1c1f, True, y=.1); k.box("plain", 1.62, 2.6, 2.3, 2.72, -.62, -.4, blk); k.pic("sign", "stick2", 1.8, 2.2, 1.25, 2.0, -.584); k.pic("sign", "open", 2.24, 2.42, 1.62, 1.86, -.584)
+    k.box("plain", 2.6, 2.68, .1, 2.72, -.9, .04, blk); shopwin(k, 2.68, 4.95, .52, 2.72, .02, blk, 3, 1.42); k.box("plain", 2.6, 4.97, -.7, .52, -.12, .04, blk, .015); k.box("plain", 2.7, 4.9, .14, .42, .0, .065, 0x1b1c1f, .015); k.box("plain", 2.6, 4.97, .5, .56, -.1, .1, 0x1c1d20)
+    k.pic("sign", "open", 2.78, 3.36, .6, 1.38, .026); k.pic("sign", "food", 2.72, 2.99, 1.55, 2.0, -.55) ; k.pic("sign", "stick1", 4.45, 4.7, 1.5, 1.95, .026); k.box("plain", .2, w - .2, -.7, .1, -1.5, .02, 0x77736c, .02); ceiling_of_recess(k, .2, 2.68, 2.72, -.9, .02, 0x18191b); k.box("sign", 4.05, 4.15, 2.2, 2.62, .0, .02, 0x111111, 0)
+    k.pic("sign", "n405", .82, 1.1, 2.4, 2.53, -.297)
+    def room(k):
+        k.box("room", 2.0, 4.6, .1, 1.05, -2.7, -2.25, 0x4d2a1c, .01, True); k.box("room", 1.95, 4.65, 1.05, 1.11, -2.75, -2.18, 0x8a6a48, .01, True)
+        for i in range(3): x = 2.95 + i * .68; k.tube("room", (x, .1, -1.05), (x, .72, -1.05), .025, 0x8c8f92, 6); k.tube("room", (x, .72, -1.05), (x, .78, -1.05), .17, 0xa22c20, 10)
+        k.box("room", 2.75, 4.85, .98, 1.02, -.6, -.22, 0x6d4a30, .008, True); [k.box("room", .9 + i * 1.0, 1.75 + i * 1.0, 1.75, 2.45, -3.02, -2.97, c, 0) for i, c in enumerate((0x1c1c1c, 0xe8b23c, 0x1c1c1c, 0xc23424))]
+        for i in range(22): t = i / 21; k.ball("room", 2.8 + t * 2.0, 2.5 - .16 * abs(math.sin(t * 9.4)), -.14, .018, 0x3cff70, 4); GLOW.append((k.x + 2.8 + t * 2.0, 2.5))
+    interior(k, .24, w - .22, 2.72, -.64, 2.4, 0x6e2b22, 0x38302b, 0x4a4543, [(2.95, 2.05, -1.0, 0xffa050, 7), (3.62, 2.05, -1.0, 0xffa050, 7), (4.3, 2.05, -1.0, 0xffa050, 7), (2.6, 2.66, -2.0, 0xffe0b8, 22)], room)
+GLOW = []
+
+# ------------------------------------------------------------------------------------------------ 403 and 401: brick painted dark blue-grey
+def upper_blue(k, w, H, col, HO, curs, frame):
+    k.wear = .05; k.wall("brick", 0, w, 4.4, H - .1, 0, HO, col, .24, lin(col, .7), "brick")
+    for a, b in ((0, .3), (w - .3, w)): k.box("brick", a, b, 4.4, H - .62, -.02, .14, col, .016)
+    a, b = .3, w - .3; [k.box("brick", a, b, 7.32 + i * .1, 7.42 + i * .1, -.02, .04 + i * .045, col, .01) for i in range(3)]; [k.box("brick", x, x + .11, 7.12, 7.32, -.02, .07, col, 0, skip=("top",)) for x in np.arange(a + .06, b - .1, .27)]
+    k.box("brick", a, b, 7.95, 8.1, -.02, .1, col); cornice(k, w, H, col, lin(col, .6)); k.wear = 0
+    for i, (x0, x1, y0, y1) in enumerate(HO): k.window(x0, x1, y0, y1, -.24, frame, [curs[i]], .26, (), .06, 1); sill(k, x0, x1, y0, lin(col, .85)); k.course("brick", x0 - .08, x1 + .08, y1, .24, -.02, .04, col, round((x1 - x0 + .16) / .085), .06, R)
+def b403(k, w, H):
+    col = 0x35393f; upper_blue(k, w, H, col, [(.62, 2.12, 4.75, 6.75), (3.05, 4.55, 4.75, 6.75), (.62, 2.12, 8.4, 10.05), (3.05, 4.55, 8.4, 10.05)], ["shade", "room", "shade", "curtain3"], 0x2a2320)
+    blk, z = 0x15171a, -.02; k.box("plain", .1, w - .1, 3.2, 4.4, -.05, .2, 0x14161a, .02); k.pic("sign", "jhair", .4, w - .4, 3.3, 4.3, .203); k.box("plain", 0, w, 4.4, 4.5, -.05, .27, lin(col, .8), .02); [k.box("brick", a, b, -.7, 4.4, -.05, .16, col, .016) for a, b in ((0, .3), (w - .34, w))]
+    x0, x1 = .34, 3.3; k.box("plain", x0, x1, -.7, .1, -.3, .06, 0x2b2f33, .015)                                                                                                                    # overhead glass door in a grid
+    for i in range(4): shopwin(k, x0, x1, .1 + i * .72, .1 + (i + 1) * .72, z, blk, 3, None, .06)
+    k.box("plain", .3, w - .34, 2.98, 3.2, -.1, .1, blk); k.box("plain", x1, x1 + .16, -.7, 3., -.9, .08, blk); door(k, x1 + .2, .98, 2.3, -.72, 0x1f2226, True); k.box("plain", x1 + .16, w - .34, 2.4, 3., -.75, -.6, blk); ceiling_of_recess(k, x1 + .1, w - .34, 2.98, -.75, .1, 0x202327); k.box("plain", x1 + .16, w - .34, -.7, .1, -1.6, .02, 0x84817a, .015); k.box("plain", 4.66, w - .34, .1, 2.4, -.75, -.6, blk)
+    k.box("plain", w - .46, w - .34, .1, 2.98, -.02, .12, 0xc9bfae, .015); [k.box("plain", w - .455, w - .345, .3 + i * .55, .7 + i * .55, .11, .135, 0xe6decf, .01) for i in range(5)]; k.pic("sign", "open", .5, .86, 1.62, 2.12, z + .004); k.pic("sign", "stick1", 3.72, 4.05, 1.3, 1.85, -.685)
+    def room(k):
+        for i in range(3): x = .75 + i * .95; k.box("room", x - .3, x + .3, 1.05, 2.2, -2.93, -2.9, 0xc9dbe4, .01); k.box("room", x - .34, x + .34, .85, .9, -2.93, -2.55, 0xece8e0, .01, True); k.tube("room", (x, .1, -2.0), (x, .5, -2.0), .05, 0xb0b4b8, 8); k.box("room", x - .25, x + .25, .5, .62, -2.25, -1.75, 0x1d1f23, .03, True); k.box("room", x - .25, x + .25, .62, 1.2, -1.83, -1.73, 0x1d1f23, .03, True)
+    interior(k, .32, w - .36, 2.98, -.3, 2.65, 0xc6ccce, 0x55585a, 0xdadcdc, [(1.2, 2.92, -1.4, 0xf2f6ff, 26), (3.0, 2.92, -1.4, 0xf2f6ff, 26)], room)
+def b401(k, w, H):
+    col = 0x4d545c; upper_blue(k, w, H, col, [(.42, 2.08, 4.68, 6.72), (3.0, 4.55, 4.68, 6.72), (.6, 2.1, 8.4, 10.05), (3.05, 4.5, 8.4, 10.05)], ["shade", "blinds", "curtain", "shade"], 0x2a2320)
+    br = 0x3a302d; k.box("plain", 0, w, 2.96, 4.42, -.05, .08, lin(br, .7), .02); n = 9                                                                                                              # quarter-round awning
+    prof = [(math.sin(i / n * math.pi / 2) * .95 + .08, 3.42 + math.cos(i / n * math.pi / 2) * .86) for i in range(n + 1)]
+    for (z0, y0), (z1, y1) in zip(prof, prof[1:]): k.quad("plain", (.06, y1, z1), (w - .06, y1, z1), (w - .06, y0, z0), (.06, y0, z0), br)
+    k.quad("plain", (.06, 2.86, 1.03), (w - .06, 2.86, 1.03), (w - .06, 3.42, 1.03), (.06, 3.42, 1.03), br); k.pic("sign", "golden", .55, w - .55, 2.84, 3.42, 1.034); k.quad("plain", (.06, 2.86, .08), (.06, 2.86, 1.03), (.06, 3.42, 1.03), (.06, 3.42, .08), br); k.quad("plain", (w - .06, 2.86, 1.03), (w - .06, 2.86, .08), (w - .06, 3.42, .08), (w - .06, 3.42, 1.03), br)
+    for x, s in ((.06, 1), (w - .06, -1)):
+        for (z0, y0), (z1, y1) in zip(prof, prof[1:]): P = [(x, 3.42, .08), (x, y1, z1), (x, y0, z0)]; P = P if s > 0 else P[::-1]; k.quad("plain", P[0], P[1], P[2], P[2], lin(br, .8))
+    k.quad("plain", (.06, 2.87, .08), (.06, 3.4, 1.02), (w - .06, 3.4, 1.02), (w - .06, 2.87, .08), lin(br, .5)); 
+    for x in (1.35, 2.55): k.pipe("plain", [(x, 4.75, .1), (x, 5.0, .3), (x + .25, 5.06, .62), (x + .5, 4.86, .78)], .018, 0x2b2d30, 6); k.tube("plain", (x + .5, 4.86, .78), (x + .55, 4.7, .82), .08, 0x2b2d30, 8)
+    x0, x1 = 1.32, w - .22; k.box("plain", x1, w, -.7, 2.96, -.05, .16, col, .02); k.box("plain", 0, .24, -.7, 2.96, -.05, .16, col, .02); k.box("plain", x0 - .16, x0, -.7, 2.96, -.9, .14, 0x2c333b, .02)
+    k.box("plain", x0, x1, 2.62, 2.96, -.1, .1, 0x8a8173, .02); y = .12
+    while y < 2.6:                                                                                                                                                                                  # slats of the roller shutter
+        c = lin(0xa89c88, .92 + R.random() * .12); k.solid("plain", [(x0, y, -.06), (x1, y, -.06), (x1, y + .088, -.06), (x0, y + .088, -.06), (x0, y + .012, -.0), (x1, y + .012, -.0), (x1, y + .07, .012), (x0, y + .07, .012)], [(4, 5, 6, 7), (0, 1, 5, 4), (3, 7, 6, 2)], c, 0); y += .09
+    k.box("plain", x0, x1, .02, .13, -.08, .04, 0x8a8071, .015); k.box("plain", x0, x0 + .07, .05, 2.62, -.1, .05, 0x7c7466, .01); k.box("plain", x1 - .07, x1, .05, 2.62, -.1, .05, 0x7c7466, .01); k.box("plain", 0, w, -.7, .05, -1.2, .02, 0x85827a, .015)
+    door(k, .3, .82, 2.15, -.75, 0x20242a, False, y=.05); k.box("plain", .24, x0, 2.2, 2.96, -.78, -.65, 0x23282e); ceiling_of_recess(k, .2, x0, 2.96, -.78, .1, 0x23282e); k.box("plain", 1.12, x0, .05, 2.2, -.78, -.65, 0x23282e); k.pic("sign", "n401", .55, .88, 2.35, 2.5, -.647); k.quad("plain", (.24, 0, -.75), (.24, 0, .16), (.24, 2.96, .16), (.24, 2.96, -.75), 0x2c333b)
+
+JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
+for (n, x, w, H), fn in JOBS: R.seed(int(n)); k = KITS[n] = Kit(); k.x = x; k.uv = UV; fn(k, w, H)
+
+# ================================================================ materials for baking and previews
+def emat(name, build): m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new("ShaderNodeOutputMaterial"); t.links.new(build(t.nodes, t.links), o.inputs[0]); return m
+img = bpy.data.images.load(str(W / "atlas.png"))
+def bsdf(rough, tex=False, metal=0., scale=None, glow=0.):
+    def f(N, L):
+        b = N.new("ShaderNodeBsdfPrincipled"); b.inputs["Roughness"].default_value = rough; c = N.new("ShaderNodeVertexColor"); c.layer_name = "Col"; q = c.outputs[0]
+        if tex: t = N.new("ShaderNodeTexImage"); t.image = img; m = N.new("ShaderNodeMix"); m.data_type = "RGBA"; m.blend_type = "MULTIPLY"; m.inputs[0].default_value = 1; L.new(q, m.inputs[6]); L.new(t.outputs[0], m.inputs[7]); q = m.outputs[2]
+        if scale: t = N.new("ShaderNodeTexBrick"); u = N.new("ShaderNodeUVMap"); L.new(u.outputs[0], t.inputs[0]); t.inputs["Scale"].default_value = 1; t.inputs["Brick Width"].default_value = .215; t.inputs["Row Height"].default_value = .075; t.inputs["Mortar Size"].default_value = .006; t.inputs["Color1"].default_value = (1, 1, 1, 1); t.inputs["Color2"].default_value = (.72, .72, .72, 1); t.inputs["Mortar"].default_value = (.5, .47, .45, 1); m = N.new("ShaderNodeMix"); m.data_type = "RGBA"; m.blend_type = "MULTIPLY"; m.inputs[0].default_value = 1; L.new(q, m.inputs[6]); L.new(t.outputs[0], m.inputs[7]); q = m.outputs[2]
+        L.new(q, b.inputs["Base Color"]); return b.outputs[0]
+    return f
+def glassm(N, L): m = N.new("ShaderNodeMixShader"); m.inputs[0].default_value = .14; a = N.new("ShaderNodeBsdfTransparent"); g = N.new("ShaderNodeBsdfGlossy"); g.inputs["Roughness"].default_value = .02; L.new(a.outputs[0], m.inputs[1]); L.new(g.outputs[0], m.inputs[2]); return m.outputs[0]
+MATS = dict(plain=emat("plain", bsdf(.6)), brick=emat("brick", bsdf(.8, scale=1)), bred=emat("bred", bsdf(.85, scale=1)), sign=emat("sign", bsdf(.45, True)), pane=emat("pane", bsdf(.08, True)), room=emat("room", bsdf(.7)), glass=emat("glass", glassm))
+OBJ = {}
+for n, x, w, H in B:
+    for m, p in KITS[n].parts.items():
+        if p["f"]: OBJ[n, m] = finish(f"{n}_{m}", p, MATS[m])
+tris = {m: sum(sum(len(f.vertices) - 2 for f in o.data.polygons) for (a, b), o in OBJ.items() if b == m) for m in MATS}; print("triangles", tris, sum(tris.values()))
+sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.render.threads_mode = "FIXED"; sc.render.threads = 3; sc.cycles.use_denoising = True
+wd = sc.world = bpy.data.worlds.new("w"); wd.use_nodes = True; bg = wd.node_tree.nodes["Background"] if "Background" in wd.node_tree.nodes else wd.node_tree.nodes.new("ShaderNodeBackground"); bg.inputs[0].default_value = (.62, .74, .95, 1); bg.inputs[1].default_value = .8
+for i, (x, y, z, c, e) in enumerate(LAMPS): l = bpy.data.lights.new(f"l{i}", "POINT"); l.energy = e * 1.0; l.color = lin(c); l.shadow_soft_size = .12; o = bpy.data.objects.new(f"l{i}", l); o.location = (x, -(z + .02), y - .13); bpy.context.collection.objects.link(o)
+sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 3.2; sun.angle = .01; so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(48), 0, math.radians(-38)); bpy.context.collection.objects.link(so)
+def camera(ortho, loc, rot, res, name, spp):
+    c = bpy.data.cameras.new("c"); o = bpy.data.objects.new("c", c); bpy.context.collection.objects.link(o); o.location = loc; o.rotation_euler = rot; sc.camera = o; c.clip_end = 200
+    if ortho: c.type = "ORTHO"; c.ortho_scale = ortho
+    else: c.lens = 26
+    sc.render.resolution_x, sc.render.resolution_y = res; sc.cycles.samples = spp; sc.render.filepath = str(W / name); sc.render.image_settings.file_format = "PNG"; bpy.ops.render.render(write_still=True)
+if __name__ == "__main__":
+    if PREVIEW:
+        g = bpy.data.meshes.new("g"); g.from_pydata([(-20, .3, 0), (50, .3, 0), (50, -40, 0), (-20, -40, 0)], [], [(0, 3, 2, 1)]); go = bpy.data.objects.new("g", g); bpy.context.collection.objects.link(go)
+        sc.view_settings.view_transform = "AgX"; sc.render.resolution_percentage = 100; camera(0, (13, -13.5, 2.6), (math.radians(99), 0, 0), (1400, 800), "prev0.png", 20); camera(0, (17.6, -5.2, 1.7), (math.radians(103), 0, math.radians(38)), (1100, 800), "prev1.png", 20)
+    else: import export; [export.run(globals(), q) for q in B]

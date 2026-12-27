@@ -1,0 +1,67 @@
+/* Buildings modelled in Blender (pipeline/blender): 401-409 Spadina Avenue, one entry in LOTS per finished building. Every vertex carries the kind of its surface, so the opaque parts of the whole
+   row are one draw and the shop windows another. Contact shadows, rain streaks and paint wear were baked in Blender and are laid on from the front; the rooms behind the glass carry their own baked light. */
+import { HB, THREE, plain, flatRoof, terrainFor } from './_hoods_lib.js';
+/* id: [north end of the front, south end, then the rest of the surveyed outline of the main block] */
+const LOTS = {
+  405: [[-1018.1, -1555.65], [-1019.63, -1560.57], [[-1018.1, -1555.65], [-1004.85, -1559.75], [-1005.13, -1560.65], [-1003.7, -1561.1], [-1004.95, -1565.1], [-1019.63, -1560.57]], 0x8e5a48],
+  407: [[-1019.63, -1560.57], [-1021.22, -1565.7], [[-1019.63, -1560.57], [-1001.6, -1566.13], [-1002.75, -1569.88], [-1007.8, -1568.32], [-1008.17, -1569.6], [-1021.22, -1565.7]], 0x9a8c80],
+  409: [[-1021.22, -1565.7], [-1022.72, -1570.55], [[-1021.22, -1565.7], [-1006.77, -1570.05], [-1008.3, -1575], [-1022.72, -1570.55]], 0x8c5c4a],
+  403: [[-1016.52, -1550.57], [-1018.1, -1555.65], [[-1016.52, -1550.57], [-986.7, -1559.8], [-988.13, -1564.38], [-1004.7, -1559.25], [-1004.85, -1559.75], [-1018.1, -1555.65]], 0x7a7068],
+  401: [[-1015, -1545.67], [-1016.52, -1550.57], [[-1015, -1545.67], [-999.92, -1550.35], [-1001.42, -1555.25], [-1016.52, -1550.57]], 0x7a7068],
+};
+export const DONE = [401, 403, 405, 407, 409];
+const X = -1018.9, Z = -1558.1, tmp = {};
+const lots = DONE.map(id => { const [s, n, poly, back] = LOTS[id], dx = s[0] - n[0], dz = s[1] - n[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w; return { id: String(id), n, s, poly, back, w, ux, uz, nx: -uz * (-uz < 0 ? 1 : -1), nz: ux * (-uz < 0 ? 1 : -1) }; });
+const at = (l, a, o) => [l.n[0] + l.ux * a + l.nx * o, l.n[1] + l.uz * a + l.nz * o];
+const undiff = (a, n) => { for (let k = 0; k < a.length; k += n) for (let i = k + 1; i < k + n; i++) a[i] += a[i - 1]; return a; };
+const image = (ctx, name, srgb) => tmp[name] ||= fetch(ctx.url('data/built/' + name + '.webp')).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(bmp => { const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; t.onUpdate = () => { bmp.close?.(); t.onUpdate = null; }; return t; });
+
+function solidMat(ctx, light, atlas) {
+  const painted = ctx.assets.pbr('brick_painted'), red = ctx.assets.pbr('brick_red'), m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: painted.normalMap, normalScale: new THREE.Vector2(.8, .8), roughness: .7, vertexColors: true }); m.name = 'built'; const U = { tLight: { value: light }, tPaint: { value: painted.map }, tRed: { value: red.map }, uNB: ctx.env.uniforms.uNight };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aLight; varying vec3 vL;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvL=aLight;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLight,tPaint,tRed; uniform float uNB; varying vec3 vL; float bK; vec3 bL,bRoom;')
+      .replace('#include <map_fragment>', `bK=floor(vL.z+.5); bL=texture2D(tLight,vL.xy).rgb; vec4 pic=vec4(1.); vec2 bUv=vMapUv; vec3 pP=texture2D(tPaint,bUv).rgb, pR=texture2D(tRed,bUv).rgb, pA=texture2D(map,bUv).rgb; float aA=texture2D(map,bUv).a;
+ if(bK==3.&&aA<.5)discard; diffuseColor.rgb*= bK==1.?vec3(dot(pP,vec3(.333))*1.8): bK==2.?mix(vec3(dot(pR,vec3(.2126,.7152,.0722))/.128),pR/vec3(.202,.111,.078),.3): (bK==3.||bK==4.)?pA: vec3(1.);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+ bRoom=vec3(0.); if(bK==5.){ bRoom=vColor.rgb*2.5; diffuseColor.rgb=vec3(.02); } else {
+  if(bK==1.){ float wear=smoothstep(1.-vColor.a*.62,1.06-vColor.a*.62,bL.b+.12*(pP.r-.5)); diffuseColor.rgb=mix(diffuseColor.rgb,pR*vec3(1.5,1.25,1.15),wear*.85); }
+  float ao=bL.r; diffuseColor.rgb*=mix(1.,ao,bK==4.?.35:.6); if(bK<3.) diffuseColor.rgb*=mix(1.,.72+.5*bL.g,.55); }`)
+      .replace('#include <normal_fragment_maps>', 'if(bK==1.||bK==2.){\n#include <normal_fragment_maps>\n}')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor= bK==4.?.06: bK==3.?.58: bK==1.?.78: bK==2.?.9: .62;')
+      .replace('#include <emissivemap_fragment>', 'if(bK==5.) totalEmissiveRadiance+=bRoom*(.85+.35*uNB); else if(bK==3.) totalEmissiveRadiance+=diffuseColor.rgb*uNB*.8; else if(bK==4.) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.52)*uNB*step(.45,fract(vL.x*37.))*.9;')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif(bK==5.){ reflectedLight.indirectDiffuse*=0.; reflectedLight.indirectSpecular*=0.; reflectedLight.directDiffuse*=0.; reflectedLight.directSpecular*=0.; } else { reflectedLight.indirectDiffuse*=mix(.35,1.,bL.r); reflectedLight.indirectSpecular*=mix(.4,1.,bL.r); }'); };
+  m.customProgramCacheKey = () => 'built'; return ctx.materials.register(m);
+}
+function glassMat(ctx) { const m = new THREE.MeshStandardMaterial({ color: 0x9fb0b4, roughness: .05, metalness: 0, transparent: true, opacity: .16, depthWrite: false, envMapIntensity: 1.6 }); m.name = 'builtGlass'; return ctx.materials.register(m, { snow: false }); }
+const base = (ctx, l) => { let y = 1e9; for (const a of [.1, .3, .5, .7, .9]) y = Math.min(y, ctx.heightAt(...at(l, l.w * a, .35))); return y; };
+
+async function build(lib, ctx) {
+  await terrainFor(ctx, [[X, Z], [X + 40, Z]]); const [P, atlas, light] = await Promise.all([ctx.loadPack('data/built/built.bin'), image(ctx, 'atlas', true), image(ctx, 'light', false)]), Y = ctx.heightAt(X, Z), g = new THREE.Group(), b = new HB();
+  const part = [[], []], sum = [0, 0]; let nv = 0; const vs = [];
+  for (const l of lots) {
+    const k = P.meta.b.findIndex(q => q.id === l.id), q = P.meta.b[k]; if (!q) continue; const n = P['m' + k].length, y0 = base(ctx, l) - Y, p = undiff(P['p' + k].slice(), n), u = undiff(P['u' + k].slice(), n), i = undiff(P['i' + k].slice(), P['i' + k].length); vs.push({ l, q, n, y0, p, N: P['n' + k], u, c: P['c' + k], m: P['m' + k], i, off: nv }); nv += n;
+    // sides, back and roof of the surveyed block
+    const poly = l.poly.map(a => [a[0] - X, a[1] - Z]); b.col(l.back); const F = poly.length; for (let j = 0; j < F; j++) { const a = poly[j], c = poly[(j + 1) % F]; if (j === F - 1) continue; b.quad('plain', [a[0], y0 - 1.4, a[1]], [c[0], y0 - 1.4, c[1]], [c[0], y0 + q.h, c[1]], [a[0], y0 + q.h, a[1]]); } b.col(0x8a8680); b.cap('roof', poly, y0 + q.h);
+  }
+  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), uv = new Float32Array(nv * 2), col = new Uint16Array(nv * 4), al = new Float32Array(nv * 3);
+  for (const { l, q, n, y0, p, N, u, c, m, i, off } of vs) {
+    for (let v = 0; v < n; v++) { const o = off + v, x = p[v] / 1000, y = p[n + v] / 1000, z = p[2 * n + v] / 1000, w = at(l, x, z); pos[o * 3] = w[0] - X; pos[o * 3 + 1] = y + y0; pos[o * 3 + 2] = w[1] - Z; const a = N[v], d = N[2 * n + v]; nor[o * 4] = Math.round(a * l.ux + d * l.nx); nor[o * 4 + 1] = N[n + v]; nor[o * 4 + 2] = Math.round(a * l.uz + d * l.nz);
+      const t = m[v] === 3 || m[v] === 4; uv[o * 2] = t ? u[v] / 65535 : u[v] / 2000 - 4; uv[o * 2 + 1] = t ? u[n + v] / 65535 : u[n + v] / 2000 - 4; if (m[v] === 1 || m[v] === 2) { uv[o * 2] /= 2; uv[o * 2 + 1] /= 2; }
+      for (let j = 0; j < 3; j++) { const e = c[j * n + v] / 255; col[o * 4 + j] = Math.round(e * e * 65535); } col[o * 4 + 3] = c[3 * n + v] * 257; al[o * 3] = q.light[0] + q.light[1] * Math.min(.998, Math.max(.002, (x + q.m) / (q.w + 2 * q.m))); al[o * 3 + 1] = q.light[2] * Math.min(.998, Math.max(.002, 1 - (y - q.y0) / q.hy)); al[o * 3 + 2] = m[v]; }
+    const s = q.solid; for (const [k, a, e] of [[0, 0, s], [1, s, i.length]]) { const r = new Uint32Array(e - a); for (let j = a; j < e; j++) r[j - a] = i[j] + off; part[k].push(r); sum[k] += r.length; }
+  }
+  const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), uv: new THREE.BufferAttribute(uv, 2), color: new THREE.BufferAttribute(col, 4, true), aLight: new THREE.BufferAttribute(al, 3) };
+  part.forEach((r, k) => { const G = new THREE.BufferGeometry(), I = new (nv > 65535 ? Uint32Array : Uint16Array)(sum[k]); let o = 0; for (const a of r) { I.set(a, o); o += a.length; } for (const n in A) G.setAttribute(n, A[n]); G.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(G, k ? glassMat(ctx) : solidMat(ctx, light, atlas)); m.name = k ? 'built-glass' : 'built'; m.castShadow = !k; m.receiveShadow = true; if (k) m.renderOrder = 2; g.add(m); });
+  g.add(b.build({ plain: plain(lib), roof: flatRoof(lib) })); return g;
+}
+/** beyond 160 m: the same fronts as pictures baked in Blender on the plain blocks */
+async function buildFar(lib, ctx) {
+  await terrainFor(ctx, [[X, Z], [X + 40, Z]]); const [P, far] = await Promise.all([ctx.loadPack('data/built/built.bin'), image(ctx, 'far', true)]), Y = ctx.heightAt(X, Z), b = new HB();
+  for (const l of lots) { const q = P.meta.b.find(e => e.id === l.id); if (!q) continue; const y0 = base(ctx, l) - Y, a = at(l, 0, .1), c = at(l, l.w, .1), v = (y) => q.far[2] * (1 - (y - q.y0) / q.hy), u0 = q.far[0] + q.far[1] * q.m / (q.w + 2 * q.m), u1 = q.far[0] + q.far[1] * (1 - q.m / (q.w + 2 * q.m)); b.col(0xffffff); b.quad('far', [a[0] - X, y0 - .6, a[1] - Z], [c[0] - X, y0 - .6, c[1] - Z], [c[0] - X, y0 + q.h, c[1] - Z], [a[0] - X, y0 + q.h, a[1] - Z], [[u0, v(-.6)], [u1, v(-.6)], [u1, v(q.h)], [u0, v(q.h)]]); const poly = l.poly.map(e => [e[0] - X, e[1] - Z]); b.col(l.back); b.prism('plain', poly, y0 - 1.4, y0 + q.h, { cap: false }); b.col(0x8a8680); b.cap('plain', poly, y0 + q.h); }
+  const m = tmp.farM ||= ctx.materials.register(new THREE.MeshStandardMaterial({ map: far, roughness: .7, vertexColors: true })); return b.build({ far: m, plain: plain(lib) });
+}
+export default {
+  id: 'spadina-row', name: 'Spadina Avenue', x: X, z: Z, near: 160, far: 2500,
+  hide: { building: lots.map(l => l.poly), sign: lots.map(l => [at(l, 0, -1.2), at(l, l.w, -1.2), at(l, l.w, 1.2), at(l, 0, 1.2)]) },
+  solids: lots.map(l => ({ poly: l.poly, y0: 20, y1: 39 })), build, buildFar,
+};
