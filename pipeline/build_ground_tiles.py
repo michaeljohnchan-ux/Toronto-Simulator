@@ -126,6 +126,7 @@ def tile(tx, tz, stats=None):
                 if swT is None or sum(len(swT.query(g.interpolate(q, normalized=True), predicate="dwithin", distance=4)) > 0 for q in (.15, .5, .85)) < (2 if core else 1): add(ribbon(c, .95, .3), "WALK")
                 continue
             un = sf in ("unpaved", "dirt", "gravel") or (cl in ("path", "track", "bridleway") and sf != "paved")
+            if nm and nm.startswith(("Waterfront Recreational Trail", "Martin Goodman")): add(ribbon(c, 1.75, .4), "BIKE", st.ref(c, [1.75, cumlen(c)[-1], 0])); continue          # the two-way asphalt trail with its yellow centre line
             if cl == "pedestrian": add(ribbon(c, min(w / 2, 4)), "PLAZA")
             elif un: add(ribbon(c, 1.4 if cl == "track" else .8, .2), "PATHG")
             elif sf == "paving_stones": add(ribbon(c, 1.1, .3), "PLAZA")
@@ -159,9 +160,12 @@ def tile(tx, tz, stats=None):
     if not Ucurb.is_empty:
         cut = [] if not core else [ribbon(O[i][0], {"alley": 2.6, "driveway": 2.0}.get(O[i][3], 3.4), 1.2) for i in svc if road_near(L[i], 2.5)] + list(eg[lane]) + st.key.get("drv", [])
         b1 = band(1.05); add(shapely.intersection(shapely.union_all(lit(cut)), b1) if cut else [], "APRON"); X = [(c, v) for c, v in P.get("X", []) if near(LineString(c))]
-        if X: add(shapely.intersection(lit([ribbon(c, .95, 2.5) for c, _ in X]), b1), "APRON", [st.ref(c, [.95, cumlen(c)[-1]]) for c, _ in X], var=1)
+        if X:                                           # curb ramp of plain concrete with a 0.6 m deep cast-iron tactile plate just behind the curb
+            q = lit([ribbon(c, 1.35, 2.5) for c, _ in X]); add(shapely.intersection(shapely.union_all(q), band(1.45)), "APRON"); bp_ = shapely.difference(band(.8), shapely.buffer(Ucurb, .2, quad_segs=3))
+            pl_ = shapely.intersection(lit([ribbon(c, .75, 2.5) for c, _ in X]), bp_); k = shapely.area(pl_) > .25; add(pl_[k], "APRON", [st.ref(c, [.75, cumlen(c)[-1]]) for (c, _), j in zip(X, k) if j], var=1)
     add(polys(Ug), "JUNCTION"); add(eg[hwy & ~bridge], "JUNCTION", var=1); add([ribbon(s["line"], s["wide"], .4) if s["clip"] is None else shapely.intersection(ribbon(s["line"], s["wide"], 1.5), s["clip"]) for s in S], "ROAD", [refS[id(s)] for s in S], var=[int(s["ty"] == 4) for s in S])
     if tram: add([shapely.intersection(L[i].buffer(1.68, cap_style="flat"), Ug) for i in tram], "TRACK", [st.ref(O[i][0], [1.3, cumlen(O[i][0])[-1]], key=("tr", i)) for i in tram])
+    if tram: add(specialwork([L[i] for i in tram], Ug), "TRACK", var=1)
     for i in oi:
         if O[i][2] == "cycleway" and shapely.intersects(Ug, L[i]): add(shapely.intersection(ribbon(O[i][0], 1.0 if O[i][7] else 1.5), Ug), "BIKE", st.key[("bk", i)], var=1)
     X = [(c, v) for c, v in P.get("X", []) if v and near(LineString(c))]; XT = STRtree([LineString(c) for c, _ in X]) if X else None
@@ -175,6 +179,40 @@ def tile(tx, tz, stats=None):
     rib = [(ribbon(s["line"], s["p"][0] + 10, 13), refS[id(s)]) for s in S if s["ty"] < 4]
     rails = [(O[i][0], 0) for i in tram]                # street tram rails only: structures draws railway and LRT track
     return partition(st, rib, bb, x0, z0, rails, stats)
+
+def specialwork(L, Ug):
+    """where tracks cross or branch the City pours one slab: the pieces of track bed around every crossing, with the asphalt wedges between the rails' beds closed"""
+    rb = lit_([l.buffer(1.68, cap_style="flat") for l in L]); T = STRtree(rb); a, b = T.query(rb, predicate="intersects"); hit = []
+    def head(l, p): t = l.project(p); u = np.array(l.interpolate(min(t + .7, l.length)).coords[0]) - np.array(l.interpolate(max(t - .7, 0)).coords[0]); return u / (np.hypot(*u) + 1e-9)
+    for i, j in zip(a.tolist(), b.tolist()):
+        if i >= j: continue
+        for g in shapely.get_parts(shapely.intersection(rb[i], rb[j])):
+            if g.geom_type != "Polygon" or g.area < 1.2: continue
+            c = g.centroid; u, v = head(L[i], c), head(L[j], c)
+            if abs(u[0] * v[1] - u[1] * v[0]) > .16: hit.append(g)
+    if not hit: return lit_([])
+    z = shapely.union_all(shapely.buffer(lit_(hit), 3.2, quad_segs=2)); bed = shapely.buffer(shapely.buffer(shapely.intersection(shapely.union_all(rb), shapely.buffer(z, 4)), 1.3, quad_segs=2, join_style="mitre", mitre_limit=2), -1.3, quad_segs=2, join_style="mitre", mitre_limit=2)
+    return polys(shapely.intersection(shapely.intersection(bed, z), Ug))
+def lit_(g): return np.array(g, object)
+
+def treepits(F, key, P, x0, z0):
+    """street trees standing in pavement get a pit: x, z (1/32 m), quarter-turn angle (1/64), kind 0 soil 1 cast-iron grate"""
+    from build_buildings_enc import unpack
+    f = DATA / "vegetation" / f"{x0 // TILE}_{z0 // TILE}.bin"
+    if not f.exists(): return {}
+    m, a = unpack(f)
+    if m["n"] == 0 or m["s"] == 1: return {}
+    c = np.repeat(np.arange(1024), a["cnt"]); q = np.c_[c % 32 * 32 + (a["x"][:len(c)] + .5) / m["s"], (c >> 5) * 32 + (a["z"][:len(c)] + .5) / m["s"]]; q = q[(a["h"][:len(c)] > 4) & (q > 1).all(1) & (q < TILE - 1).all(1)]
+    if not len(q): return {}
+    S = [s for s in P.get("S", []) if s["ty"] < 4]; SL = lit_([LineString(s["line"]) for s in S]); 
+    if not len(S): return {}
+    si, d = STRtree(SL).query_nearest(shapely.points(q + [x0, z0]), max_distance=24, return_distance=True, all_matches=False); q = q[si[0]]; cls = (key >> 40).astype(int); out = []; T = STRtree(F)
+    ok = np.isin(cls, [C[k] for k in ("SIDEWALK", "PAVE", "MEDIAN", "PLAZA", "TRACKROW")]); th = np.empty(len(q)); kd = np.zeros(len(q), int)
+    for i, (p, j) in enumerate(zip(q, si[1])):
+        l = SL[j]; t = l.project(Point(p + [x0, z0])); u = np.array(l.interpolate(min(t + 1, l.length)).coords[0]) - np.array(l.interpolate(max(t - 1, 0)).coords[0]); th[i] = math.atan2(u[1], u[0]) % (math.pi / 2); kd[i] = int(S[j]["ty"] >= 2 and int(S[j]["p"][14]) % 5 < 2)
+    e = np.stack([q + np.c_[np.cos(th + r), np.sin(th + r)] * .92 for r in np.arange(4) * math.pi / 2 + math.pi / 4] + [q], 1); a_, b_ = T.query(shapely.points(e.reshape(-1, 2)), predicate="intersects"); good = np.zeros(len(e) * 5, bool); good[a_[ok[b_]]] = True; good = good.reshape(-1, 5).all(1)
+    q, th, kd = q[good], th[good], kd[good]; o = np.lexsort((q[:, 0], q[:, 1] // 32)); q, th, kd = q[o], th[o], kd[o]; r = np.round(q * 32).astype(np.uint16)
+    return dict(px=r[:, 0], pz=r[:, 1], pa=np.clip(np.round(th / (math.pi / 2) * 64), 0, 63).astype(np.uint8) | (kd << 7).astype(np.uint8))
 
 _carved = None
 def carved():
@@ -293,10 +331,12 @@ def trails(A):
             out.append((l, c)); nx = [k for k in ends[cur] if not used[k]]; j = max(nx, key=lambda k: len(set(A[k][0]) & set(l))) if nx else None
     return out
 
-def encode(res):
+def res_faces(r): return r[5]
+
+def encode(res, trees=None):
     """-> bytes for lod0 and lod1.
     meta {q:32}; labels: lc class, lv variant, lr ref index (i16, -1 none); arcs: an point count, al/ar left/right label (65535 = outside), xl xh zl zh = low/high bytes of zigzag deltas (first point relative to the previous arc's end);
-    refs: rn point count, rx rz (int16 delta coded, 1/16 m, relative to the tile corner), rs start arc length (1/16 m, i32), rp 16 params each * 32 (i16); rails: tn, tk kind (0 tram 1 railway 2 lrt), tx tz (like refs, 1/32 m)."""
+    refs: rn point count, rx rz (int16 delta coded, 1/16 m, relative to the tile corner), rs start arc length (1/16 m, i32), rp 16 params each * 32 (i16); rails: tn, tk kind (0 tram 1 railway 2 lrt), tx tz (like refs, 1/32 m); tree pits: px pz (1/32 m), pa angle 0..63 of a quarter turn | 128 = iron grate."""
     out, refs, rails, x0, z0, _, dq = res; blobs = []
     for lod in (0, 1):
         A = out[lod]; keys = np.unique([k for lab, _ in A for k in lab if k >= 0]); kid = {int(k): i for i, k in enumerate(keys)}; kid[-1] = 65535; lr = ((keys >> 8) & 0xffffffff) - 1; used = np.unique(lr[lr >= 0]) if not lod else np.zeros(0, int); lr = np.where(lr >= 0, np.searchsorted(used, np.maximum(lr, 0)), -1) if not lod else np.full(len(keys), -1)
@@ -324,6 +364,7 @@ def encode(res):
             q0, q1 = np.array([d[0] for d in dq]), np.array([d[1] for d in dq]); a = np.clip(np.round((q0 - [x0, z0]) * 8), 0, 8191).astype(np.int64); left = np.ones(len(a), bool); o = [0]; left[0] = False
             for _ in range(len(a) - 1): r = np.abs(a - a[o[-1]]).max(1) + 1e9 * ~left; o.append(int(r.argmin())); left[o[-1]] = False      # nearest-neighbour walk keeps the deltas in one byte
             o = np.array(o); a = np.diff(np.vstack([[0, 0], a[o]]), axis=0); a = np.where(a < 0, -2 * a - 1, 2 * a); e = np.clip(np.round((q1 - q0)[o] * 4), -127, 127).astype(np.int8); arr.update(dx=(a[:, 0] & 255).astype(np.uint8), dxh=(a[:, 0] >> 8).astype(np.uint8), dz=(a[:, 1] & 255).astype(np.uint8), dzh=(a[:, 1] >> 8).astype(np.uint8), dex=e[:, 0], dez=e[:, 1], dk=np.array([d[2] for d in dq], np.uint8)[o])
+        if not lod and trees: arr.update(trees)
         blobs.append(pack_arrays({"q": q_, "sa": sa, "sb": sb, "arcs": len(A)}, {k: np.ascontiguousarray(v) for k, v in arr.items()}))
     return blobs
 
@@ -339,7 +380,7 @@ def run(t):
     if r is None:
         for q in (OUT, OUT / "l1"): (q / f"{tx}_{tz}.bin").unlink(missing_ok=True)
         return t, 0, 0, round(time.time() - t0, 1)
-    a, b = encode(r); p, p1 = OUT / f"{tx}_{tz}.bin", OUT / "l1" / f"{tx}_{tz}.bin"; write_gz(p, a); write_gz(p1, b); np.savez_compressed(TMP / f"c{tx}_{tz}.npz", c=classgrid(r)); return t, p.stat().st_size, p1.stat().st_size, round(time.time() - t0, 1)
+    PK_ = TMP / f"t{tx}_{tz}.pkl"; a, b = encode(r, treepits(*res_faces(r), pickle.load(open(PK_, "rb")) if PK_.exists() else {}, tx * TILE, tz * TILE)); p, p1 = OUT / f"{tx}_{tz}.bin", OUT / "l1" / f"{tx}_{tz}.bin"; write_gz(p, a); write_gz(p1, b); np.savez_compressed(TMP / f"c{tx}_{tz}.npz", c=classgrid(r)); return t, p.stat().st_size, p1.stat().st_size, round(time.time() - t0, 1)
 
 def main(cmd, args):
     if cmd == "far": import build_ground_far as f; return f.main()
