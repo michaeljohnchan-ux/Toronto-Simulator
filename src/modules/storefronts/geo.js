@@ -19,8 +19,14 @@ function awning(b, s, d, l) {
 }
 function chair(b, x, z, rot, col) { const c = Math.cos(rot), s = Math.sin(rot), t = (px, pz) => [x + px * c - pz * s, z + px * s + pz * c], w = .2, e = (a0, a1, y0, y1, c0, c1) => { const [xa, za] = t(a0, c0), [xb, zb] = t(a1, c1); b.box(Math.min(xa, xb), Math.max(xa, xb), y0, y1, Math.min(za, zb), Math.max(za, zb), col, M.METAL); };
   e(-w, w, .43, .46, -w, w); e(-w, w, .6, .85, w - .03, w); e(-w, -w + .03, .43, .6, w - .03, w); e(w - .03, w, .43, .6, w - .03, w); for (const q of [-w, w - .03]) for (const k of [-w, w - .03]) e(q, q + .03, 0, .43, k, k + .03); }
+/** where the patio of a unit stands: [width, from, to] in front of it, on the kerb lane or the pavement; null = none */
+export function patioAt(s, l, summer) { const curb = !!(s.flags & F.CURB); if (!summer || !curb && !(s.flags & F.PATIO && s.walk > 2.6)) return null; const z0 = curb ? s.walk + .35 : Math.max(1.2, s.walk - 2.7), z1 = curb ? z0 + 2.1 : Math.max(z0 + 1.3, s.walk - .7); return z1 - z0 < 1.2 ? null : [Math.max(3.4, l.W - .4), z0, z1, curb]; }
+/** what you bump into at a unit: its front (glass, sills and pilasters stand proud of the building's wall) and its patio. s in world metres */
+export function frontSolids(s, l, summer) {
+  const Q = (x, z) => [s.x + s.nz * x + s.nx * z, s.z - s.nx * x + s.nz * z], box = (w, a, b) => [Q(-w / 2, a), Q(w / 2, a), Q(w / 2, b), Q(-w / 2, b)], out = [{ poly: box(l.W, -.7, .32), y0: s.y - 1.5, y1: s.y + l.top, front: s }]; const p = patioAt(s, l, summer); if (p) out.push({ poly: box(p[0] + .04, p[1], p[2] + .02), y0: s.y - .8, y1: s.y + (p[3] ? 1.2 : .95), noTop: true }); return out;
+}
 function patio(b, s, d, l, curb) {
-  const r = (k) => hash(s.seed, k), W = Math.max(3.4, l.W - .4), z0 = curb ? s.walk + .35 : Math.max(1.2, s.walk - 2.7), z1 = curb ? z0 + 2.1 : Math.max(z0 + 1.3, s.walk - .7); if (z1 - z0 < 1.2) return; const metal = [22, 22, 24], wood = [120, 78, 44], um = rgb(['#b3151d', '#1f4a33', '#e9e2d0', '#1f2f55', '#d9a62f'][r(70) * 5 | 0]), ch = r(71) < .5 ? metal : [150, 60, 30]; let yb = 0;
+  const r = (k) => hash(s.seed, k), [W, z0, z1] = patioAt(s, l, true); const metal = [22, 22, 24], wood = [120, 78, 44], um = rgb(['#b3151d', '#1f4a33', '#e9e2d0', '#1f2f55', '#d9a62f'][r(70) * 5 | 0]), ch = r(71) < .5 ? metal : [150, 60, 30]; let yb = 0;
   if (curb) { b.box(-W / 2, W / 2, -.1, .14, z0, z1, wood, M.WOOD); yb = .14; b.box(-W / 2, W / 2, .14, .95, z1 - .3, z1, mul(wood, .8), M.WOOD); for (let i = 0; i < W / .4; i++) b.box(-W / 2 + .06 + i * .4, -W / 2 + .36 + i * .4, .95, 1.2 + .2 * r(80 + i), z1 - .27, z1 - .03, [22, 52 + 20 * r(90 + i), 16], M.FABRIC); }
   else for (let x = -W / 2; x <= W / 2 + .01; x += W / Math.max(1, Math.round(W / 1.6))) b.box(x - .02, x + .02, 0, .95, z1 - .02, z1 + .02, metal, M.METAL);
   if (!curb) { b.box(-W / 2, W / 2, .9, .94, z1 - .02, z1 + .02, metal, M.METAL); b.box(-W / 2, W / 2, .2, .23, z1 - .012, z1 + .012, metal, M.METAL); for (const x of [-W / 2, W / 2]) b.box(x - .02, x + .02, .9, .94, z0, z1, metal, M.METAL); for (let i = 0; i < W / .13; i++) b.box(-W / 2 + i * .13, -W / 2 + i * .13 + .012, .2, .9, z1 - .006, z1 + .006, metal, M.METAL, false); }
@@ -46,7 +52,7 @@ export function build(slots, summer) {
     if (d.shutter) b.box(l.x0, l.x1, l.fb - .3, l.fb, G, G + .24, [96, 97, 98], M.METAL);
     const aw = d.awning && !(s.flags & F.SIDE && hash(s.seed, 65) < .4); if (aw) awning(b, s, d, l);
     if (d.style === 2 && !aw) { const n = Math.max(2, Math.round(W / 1.7)); for (let i = 0; i < n; i++) { const x = -h2 + W * (i + .5) / n, y = l.top - l.cor + .02; b.box(x - .012, x + .012, y, y + .2, .3, .33, [10, 10, 10], M.METAL); b.box(x - .012, x + .012, y + .18, y + .205, .3, .85, [10, 10, 10], M.METAL); b.box(x - .09, x + .09, y + .03, y + .15, .78, .96, [10, 10, 10], M.METAL); } }
-    if (s.flags & F.CURB && summer) patio(b, s, d, l, true); else if (s.flags & F.PATIO && summer && s.walk > 2.6) patio(b, s, d, l, false);
+    const pa = patioAt(s, l, summer); if (pa) patio(b, s, d, l, pa[3]);
   }
   const n = b.p.length / 3; return { position: new Float32Array(b.p), normal: new Int8Array(b.n), color: new Uint8Array(b.c.map(Math.round)), uv: new Float32Array(b.u), index: n > 65535 ? new Uint32Array(b.i) : new Uint16Array(b.i) };
 }

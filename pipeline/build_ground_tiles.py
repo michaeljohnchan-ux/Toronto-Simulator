@@ -9,6 +9,7 @@ from rasterio import features
 from rasterio.transform import from_origin, Affine
 from common import *
 from build_ground import C, OUT, TMP, Q, ribbon, extend, cumlen, sub, simp, smooth
+import build_ground_tracks as TRK
 R = {v: k for k, v in C.items()}
 _S2 = None
 def s2grid(key, X, Z):
@@ -71,11 +72,11 @@ def tile(tx, tz, stats=None):
     if shapely.area(shapely.difference(bb, wet)) < 30: return None
     res, green, paved, woods = base_layers(st, P, tx, tz, core); rp = lambda m, **k: raster_polys(m, x0 - 64, z0 - 64, 8, **k)
     add(bp, "LAWN"); add(rp(green), "GRASS"); add(rp(paved), "PAVE" if core else "LOT", var=0 if core else 1)
-    S = [s for s in P.get("S", []) if near(LineString(s["line"]).buffer(s["wide"] + 10))]; E = P.get("E", []); ec = np.array([c for c, _ in E], str); eg = lit([g for _, g in E]) if E else lit([])
+    S = [s for s in P.get("S", []) if near(LineString(s["line"]).buffer(s["wide"] + 10))]; S = TRK.crescent_sections(S) if (tx, tz) == (-2, -2) else S; E = P.get("E", []); ec = np.array([c for c, _ in E], str); eg = lit([g for _, g in E]) if E else lit([])
     k = shapely.intersects(eg, bp) if len(eg) else np.zeros(0, bool); ec, eg = ec[k], eg[k]; bridge = np.isin(ec, ["Road Bridge", "Highway Bridge"]); lane = ec == "Lane Edge"; hwy = np.char.startswith(ec, "Highway"); J = lit(P.get("J", [])); fb = [s for s in S if s["clip"] is None]
     fbg = lit([ribbon(s["line"], s["p"][0], .3) for s in fb]); fbh = np.array([s["ty"] == 4 for s in fb], bool); u = lambda *a: shapely.union_all(shapely.intersection(np.concatenate([lit(x) for x in a]), bp), grid_size=.01) if sum(map(len, a)) else Polygon()
     Ug = u(eg[~bridge & ~lane], J, fbg); Ucurb = u(eg[~bridge & ~lane & ~hwy], J, fbg[~fbh] if len(fb) else []); Uall = shapely.union_all([Ug, u(eg[bridge])])
-    refS = {id(s): st.ref(s["line"], s["p"], 0) for s in S}; O = P.get("O", []); L = [LineString(o[0]) for o in O]; oi = [i for i in range(len(O)) if near(L[i])]
+    refS = {id(s): st.ref(s["line"], s["p"], 0) for s in S}; O = P.get("O", []); L = [LineString(o[0]) for o in O]; oi = [i for i in range(len(O)) if near(L[i])]; oi = TRK.smooth_lines(O, L, oi) if core else oi
     # medians, concrete boulevards downtown
     H = P.get("H", []); BA = np.array(P.get("B", []), object)
     if H and len(BA): BT = STRtree(BA); H = [(g, w) for g, w in H if w < 3 or (w < 16 and len(BT.query(g, predicate="intersects")) == 0)]
@@ -150,7 +151,9 @@ def tile(tx, tz, stats=None):
         h = [g for g in carved() if near(g)]; bl = shapely.union_all([L[i].buffer(4, cap_style="flat") for i in gauge])
         if h: add(shapely.intersection(shapely.make_valid(lit(h)), bl), "SIDEWALK")
     if len(water): add(water, "BED", var=np.array([c == "swimming_pool" for s, c, t, g in P["A"] if c != "wastewater"], int))
-    if tram or lrt: add([L[i].buffer(1.9, cap_style="flat") for i in tram + lrt], "TRACKROW", [st.ref(O[i][0], [1.3, cumlen(O[i][0])[-1]], key=("tr", i)) for i in tram + lrt])
+    upT, dnT = TRK.split_beds(L, tram, Ug, bp) if core else (Polygon(), Polygon()); bed = lambda i: L[i].buffer(1.9, cap_style="flat")
+    if tram or lrt: add([shapely.intersection(bed(i), upT) if core and i in tram else bed(i) for i in tram + lrt], "TRACKROW", [st.ref(O[i][0], [1.3, cumlen(O[i][0])[-1]], key=("tr", i)) for i in tram + lrt])
+    if core and tram: add(dnT, "TRACK", var=1)
     add([g for s, c, t, g in P.get("I", []) if c == "platform" and g.geom_type != "LineString" and not str(t.get("level", "0")).startswith("-") and t.get("location") != "underground"], "PLATFORM")
     for i in oi:
         if O[i][2] == "cycleway": g = ribbon(O[i][0], 1.7 if not O[i][7] else 1.2, .3); add(g, "BIKE", st.ref(O[i][0], [1.7 if not O[i][7] else 1.2, cumlen(O[i][0])[-1], O[i][7]], key=("bk", i)))
@@ -166,6 +169,8 @@ def tile(tx, tz, stats=None):
     add(polys(Ug), "JUNCTION"); add(eg[hwy & ~bridge], "JUNCTION", var=1); add([ribbon(s["line"], s["wide"], .4) if s["clip"] is None else shapely.intersection(ribbon(s["line"], s["wide"], 1.5), s["clip"]) for s in S], "ROAD", [refS[id(s)] for s in S], var=[int(s["ty"] == 4) for s in S])
     if tram: add([shapely.intersection(L[i].buffer(1.68, cap_style="flat"), Ug) for i in tram], "TRACK", [st.ref(O[i][0], [1.3, cumlen(O[i][0])[-1]], key=("tr", i)) for i in tram])
     if tram: add(specialwork([L[i] for i in tram], Ug), "TRACK", var=1)
+    if (tx, tz) == (-2, -2): upT = shapely.union(shapely.difference(upT, shapely.box(*TRK.CRES)), TRK.crescent(st, Ug, P.get("X", [])))
+    if core and tram: TRK.finish(st, upT, Ug, (tx * TILE, tz * TILE, (tx + 1) * TILE, (tz + 1) * TILE), [L[i] for i in tram])
     for i in oi:
         if O[i][2] == "cycleway" and shapely.intersects(Ug, L[i]): add(shapely.intersection(ribbon(O[i][0], 1.0 if O[i][7] else 1.5), Ug), "BIKE", st.key[("bk", i)], var=1)
     X = [(c, v) for c, v in P.get("X", []) if v and near(LineString(c))]; XT = STRtree([LineString(c) for c, _ in X]) if X else None
@@ -177,7 +182,7 @@ def tile(tx, tz, stats=None):
             m = q[-1] + d * 2.4; h = s["p"][0] + 1.2; X.append((np.array([m - n * h, m + n * h]), 2))
     if X: add([shapely.intersection(ribbon(c, 1.6 if v == 2 else 1.45, 1.5), Ug) for c, v in X], "CROSSWALK", [st.ref(c, [1.6 if v == 2 else 1.45, cumlen(c)[-1], v, i % 89]) for i, (c, v) in enumerate(X)], var=[v for _, v in X])
     rib = [(ribbon(s["line"], s["p"][0] + 10, 13), refS[id(s)]) for s in S if s["ty"] < 4]
-    rails = [(O[i][0], 0) for i in tram]                # street tram rails only: structures draws railway and LRT track
+    rails = [(shapely.get_coordinates(shapely.simplify(L[i], .012)), 0) for i in tram]                # street tram rails only: structures draws railway and LRT track
     return partition(st, rib, bb, x0, z0, rails, stats)
 
 def specialwork(L, Ug):

@@ -1,10 +1,10 @@
-// Parked cars of a tile, and how they stand on the ground.
+// Parked cars of a tile, and how they stand on the ground. x = z = 0: taken out by pipeline/clear_track_objects.mjs (it keeps its place, the colours of the others depend on it).
 import { TILE, hash2, rng } from '../../core/util.js';
 import { TYPES, pickParked, pickColor } from './types.js';
 export function parkedCars(ctx, T) {
   const d = T.parked, n = d?.x.length || 0, out = [], r = rng(T.tx * 7919 + T.tz * 104729 + 5), x0 = T.tx * TILE, z0 = T.tz * TILE;
   for (let i = 0; i < n; i++) {
-    const x = x0 + d.x[i] / 64, z = z0 + d.z[i] / 64, yaw = d.h[i] / 256 * Math.PI * 2, type = pickParked(r(), d.k[i] / 80), D = TYPES[type], color = pickColor(type, r), seed = r(); if (T.gone?.has(i) || ctx.exclusions.has('furniture', x, z) || ctx.exclusions.has('building', x, z)) continue;
+    const x = x0 + d.x[i] / 64, z = z0 + d.z[i] / 64, yaw = d.h[i] / 256 * Math.PI * 2, type = pickParked(r(), d.k[i] / 80), D = TYPES[type], color = pickColor(type, r), seed = r(); if (!(d.x[i] | d.z[i]) || T.gone?.has(i) || ctx.exclusions.has('furniture', x, z) || ctx.exclusions.has('building', x, z)) continue;
     const s = Math.sin(yaw), c = Math.cos(yaw), wb = D.wheelbase / 2, a = ctx.heightAt(x + s * wb, z - c * wb), b = ctx.heightAt(x - s * wb, z + c * wb), y = (a + b) / 2 + 0.08, hw = D.width / 2, hl = D.length / 2;
     out.push({ T, solid: { poly: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => [x + c * hw * p + s * hl * q, z + s * hw * p - c * hl * q]), y0: y - 0.5, y1: y + D.height }, x, y, z, yaw, pitch: Math.atan2(a - b, D.wheelbase), roll: 0, fit: -1, type, color, D, code: seed * 0.999, steer: (hash2(i, T.tx) - 0.5) * 0.5 });
   } return out;

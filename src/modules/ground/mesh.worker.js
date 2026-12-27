@@ -32,14 +32,14 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const S = new Map(); for (let a = 0; a < NA; a++) for (const l of [p.al[a], p.ar[a]]) { if (l === 65535) continue; const c = p.lc[l]; let b = LOW[c] || (c === BIKE && p.lv[l] === 1) ? 1 : HIGH[c] ? 2 : c === BED ? 16 : 32; if (DRV[c]) b |= 4; if (HARD[c]) b |= 8; if ((c === ROAD || c === JUNCTION) && p.lv[l]) b |= 64; for (let i = st[a]; i < st[a + 1]; i++) { const k = key(i); S.set(k, (S.get(k) | 0) | b); } }
   const kind = new Uint8Array(NL); for (let l = 0; l < NL; l++) { const c = p.lc[l]; kind[l] = c === BED ? 3 : LOW[c] || (c === BIKE && p.lv[l] === 1) ? 0 : HIGH[c] ? 1 : 2; }
   const inner = (l) => lod ? (kind[l] === 3 ? -2 : .08) : kind[l] === 1 ? .15 : kind[l] === 3 ? -2 : 0;
-  const off = (l, b) => { const k = kind[l]; if (k === 3) return p.lv[l] ? -1.4 : (b & 8) ? -2.2 : -.75; if (lod) return .08; if (k === 0) return 0; if (k === 1) return (b & 1) && (b & 4) ? .02 : .15; return (b & 1) ? ((b & 68) ? .015 : .15) : (b & 2) ? .15 : 0; };
+  const off = (l, b, i = -1) => { const k = kind[l]; if (ramp[l] && i >= 0) return rampY(l, X[i] / Q, Z[i] / Q); if (k === 3) return p.lv[l] ? -1.4 : (b & 8) ? -2.2 : -.75; if (lod) return .08; if (k === 0) return 0; if (k === 1) return (b & 1) && (b & 4) ? .02 : .15; return (b & 1) ? ((b & 68) ? .015 : .15) : (b & 2) ? .15 : 0; };
   // --- output
   let cap = 60000, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 4), sta = new Float32Array(cap * 2), mat = new Uint32Array(cap); let tri = new Uint32Array(300000), tc = new Uint16Array(100000), nt = 0;
   const need = () => { if (nv + 8 < cap) return; cap *= 2; const g = (A, n, C) => { const b = new C(cap * n); b.set(A); return b; }; pos = g(pos, 3, Float32Array); nrm = g(nrm, 4, Int8Array); sta = g(sta, 2, Float32Array); mat = g(mat, 1, Uint32Array); };
   const face = (a, b, c, cell) => { if (nt * 3 + 3 > tri.length) { const t = new Uint32Array(tri.length * 2); t.set(tri); tri = t; const u = new Uint16Array(tc.length * 2); u.set(tc); tc = u; } tri[nt * 3] = a; tri[nt * 3 + 1] = b; tri[nt * 3 + 2] = c; tc[nt++] = cell; };
   const vert = (x, y, z, nx, ny, nz, s, t, m) => { need(); const i = nv++; pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; nrm[i * 4] = nx * 127; nrm[i * 4 + 1] = ny * 127; nrm[i * 4 + 2] = nz * 127; sta[i * 2] = s; sta[i * 2 + 1] = t; mat[i] = m; return i; };
   const cellOf = (x, z) => Math.min(127, Math.max(0, x >> 3)) + 128 * Math.min(127, Math.max(0, z >> 3));
-  const yAt = (l, x, z, o) => { const h = H(x, z); if (kind[l] !== 3) return h + o; const y = h + o; return h < 1.3 ? Math.min(y, o < -1.9 ? -1.8 : -.9) : y; };
+  const yAt = (l, x, z, o) => { const h = H(x, z); if (ramp[l]) return h + rampY(l, x, z); if (kind[l] !== 3) return h + o; const y = h + o; return h < 1.3 ? Math.min(y, o < -1.9 ? -1.8 : -.9) : y; };
   // --- reference lines
   const RN = p.rn ? p.rn.length : 0, rs = [], rX = p.rx ? new Float64Array(p.rx.length >> 1) : null, rZ = rX && new Float64Array(rX.length), rL = rX && new Float64Array(rX.length), r0 = new Uint32Array(RN + 1);
   if (RN) { let x = 0, z = 0; const sx = (v) => ((v + 32768) & 65535) - 32768; for (let i = 0; i < rX.length; i++) { const n = rX.length; x = sx(x + (p.rx[i] | p.rx[i + n] << 8)); z = sx(z + (p.rz[i] | p.rz[i + n] << 8)); rX[i] = x / 16; rZ[i] = z / 16; } for (let r = 0; r < RN; r++) { r0[r + 1] = r0[r] + p.rn[r]; let L = p.rs[r] / 16; for (let i = r0[r]; i < r0[r + 1]; i++) { if (i > r0[r]) L += Math.hypot(rX[i] - rX[i - 1], rZ[i] - rZ[i - 1]); rL[i] = L; } } }
@@ -51,6 +51,8 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
       if (q < best - 1e-6) { best = q; if (s < 0 && i > a) s = 0; if (s > L && i < e - 1) s = L; out2[0] = rL[i] + s; out2[1] = (s === c && s >= 0 && s <= L) || (i === a && s < 0) || (i === e - 1 && s > L) ? t : Math.sign(t) * q; }
     }
   };
+  // raised track beds slope down to a crossing: their reference line starts at the low end (pipeline/build_ground_tracks.py)
+  const ramp = new Uint8Array(NL); if (!lod) for (let l = 0; l < NL; l++) if (p.lc[l] === TRACKROW && p.lv[l] === 3 && p.lr[l] >= 0) ramp[l] = 1; const rampY = (l, x, z) => { const r = p.lr[l]; proj(r, x, z); const f = out2[0] / (rL[r0[r + 1] - 1] || 1); return f <= 0 ? 0 : f >= 1 ? .15 : .15 * f * f * (3 - 2 * f); };
   // --- loops per label. flat arrays [x, z, offset, isArc, ...]
   const loopsOf = Array.from({ length: NL }, () => []); {
     const by = Array.from({ length: NL }, () => []); for (let a = 0; a < NA; a++) { if (p.al[a] !== 65535) by[p.al[a]].push(a * 2); if (p.ar[a] !== 65535) by[p.ar[a]].push(a * 2 + 1); }
@@ -58,7 +60,7 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
       const start = new Map(); for (const h of by[l]) { const a = h >> 1, k = key(h & 1 ? st[a + 1] - 1 : st[a]); const q = start.get(k); q ? q.push(h) : start.set(k, [h]); }
       const used = new Set(); for (const h0 of by[l]) {
         if (used.has(h0)) continue; const L = []; let h = h0, k0 = key(h & 1 ? st[(h >> 1) + 1] - 1 : st[h >> 1]), guard = 0, ok = false;
-        while (guard++ < 100000) { used.add(h); const a = h >> 1, i0 = st[a], i1 = st[a + 1] - 1; if (h & 1) for (let i = i1; i > i0; i--) L.push(X[i], Z[i], off(l, S.get(key(i))), 1); else for (let i = i0; i < i1; i++) L.push(X[i], Z[i], off(l, S.get(key(i))), 1);
+        while (guard++ < 100000) { used.add(h); const a = h >> 1, i0 = st[a], i1 = st[a + 1] - 1; if (h & 1) for (let i = i1; i > i0; i--) L.push(X[i], Z[i], off(l, S.get(key(i)), i), 1); else for (let i = i0; i < i1; i++) L.push(X[i], Z[i], off(l, S.get(key(i)), i), 1);
           const k = key(h & 1 ? i0 : i1); if (k === k0) { ok = true; break; } const q = start.get(k); const n = q && q.find(v => !used.has(v)); if (n === undefined) break; h = n; }
         if (ok && L.length >= 12) loopsOf[l].push(L);
       }
@@ -126,9 +128,9 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   for (lab = 0; lab < NL; lab++) { vm = new Map(); ref = p.lr[lab]; M = p.lc[lab] | (p.lv[lab] & 63) << 8 | (ref >= 0 ? refBase + ref + 1 : 0) << 14; rec(loopsOf[lab], 0, 0, W); loopsOf[lab] = null; }
   const strips = [];        // [arc, side, width, material, lift, long edges only]: cast curbs and gutter pans, laid on the finished surface further down
   /** a strip along an arc that hugs the drawn triangles: a row of vertices at every bend and every 8 m cell line, the only places where the pavement edge itself bends */
-  function strip(a, sd, wd, m, lift) {
+  function strip(a, sd, wd, m, lift, rl) {
     const i0 = st[a], i1 = st[a + 1] - 1, closed = key(i0) === key(i1), cut = []; let run = 0, pa = -1, pb = -1; const nrmAt = (i) => { const j = Math.min(i, i1 - 1), dx = X[j + 1] - X[j], dz = Z[j + 1] - Z[j], l = Math.hypot(dx, dz) || 1; return [dz / l * sd, -dx / l * sd]; }, cl = (v) => v < .02 ? .02 : v > 1023.98 ? 1023.98 : v;
-    const put = (x, z, nx, nz) => { const xo = cl(x + nx * wd), zo = cl(z + nz * wd); let ya = yq(cl(x + nx * .03), cl(z + nz * .03)), yb = yq(cl(x + nx * (wd - .02)), cl(z + nz * (wd - .02))); if (Math.abs(ya - yb) > .1) yb = ya = Math.min(ya, yb); const va = vert(x, ya + lift, z, 0, 1, 0, run, 0, m), vb = vert(xo, yb + lift, zo, 0, 1, 0, run, wd, m); if (pa >= 0) { const c = cellOf(x, z); sd < 0 ? (face(pa, vb, va, c), face(pa, pb, vb, c)) : (face(pa, va, vb, c), face(pa, vb, pb, c)); } pa = va; pb = vb; };
+    const put = (x, z, nx, nz) => { if (rl >= 0 && ramp[rl] && rampY(rl, x, z) < .03) { pa = -1; return; } const xo = cl(x + nx * wd), zo = cl(z + nz * wd); let ya = yq(cl(x + nx * .03), cl(z + nz * .03)), yb = yq(cl(x + nx * (wd - .02)), cl(z + nz * (wd - .02))); if (Math.abs(ya - yb) > .1) yb = ya = Math.min(ya, yb); const va = vert(x, ya + lift, z, 0, 1, 0, run, 0, m), vb = vert(xo, yb + lift, zo, 0, 1, 0, run, wd, m); if (pa >= 0) { const c = cellOf(x, z); sd < 0 ? (face(pa, vb, va, c), face(pa, pb, vb, c)) : (face(pa, va, vb, c), face(pa, vb, pb, c)); } pa = va; pb = vb; };
     for (let i = i0; i <= i1; i++) {
       const n1 = i === i0 ? (closed ? nrmAt(i1 - 1) : nrmAt(i0)) : nrmAt(i - 1), n2 = i === i1 ? (closed ? nrmAt(i0) : nrmAt(i1 - 1)) : nrmAt(i); let nx = n1[0] + n2[0], nz = n1[1] + n2[1]; const q = Math.max(.6, (nx * nx + nz * nz) / 2); nx /= q; nz /= q;
       if (i > i0) { const x0 = X[i - 1] / Q, z0 = Z[i - 1] / Q, dx = X[i] / Q - x0, dz = Z[i] / Q - z0, L = Math.hypot(dx, dz), r0_ = run; cut.length = 0;
@@ -140,10 +142,10 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   for (let a = 0; a < NA; a++) {
     const L = p.al[a], R = p.ar[a], bL = L === 65535, bR = R === 65535; if (!bL && !bR && kind[L] === kind[R] && kind[L] !== 1) continue;
     // curb: a 17 cm cast strip laid on the raised side of every kerbed road edge
-    if (!lod && !bL && !bR && (kind[L] === 0) !== (kind[R] === 0)) { const lo = kind[L] === 0 ? L : R, up = lo === L ? R : L; if (kind[up] !== 3 && !((p.lc[lo] === ROAD || p.lc[lo] === JUNCTION) && p.lv[lo])) { if (!DRV[p.lc[up]]) strips.push([a, up === R ? 1 : -1, .17, CURB, .002]); if (p.lc[lo] !== TRACK && p.lc[up] !== TRACKROW && p.lc[up] !== PLATFORM) strips.push([a, up === R ? -1 : 1, .36, CURB | 1 << 8, .004, DRV[p.lc[up]]]); } }
+    if (!lod && !bL && !bR && (kind[L] === 0) !== (kind[R] === 0)) { const lo = kind[L] === 0 ? L : R, up = lo === L ? R : L; if (kind[up] !== 3 && !((p.lc[lo] === ROAD || p.lc[lo] === JUNCTION) && p.lv[lo])) { if (!DRV[p.lc[up]]) strips.push([a, up === R ? 1 : -1, .17, CURB, .002, 0, up]); if (p.lc[lo] !== TRACK && p.lc[up] !== TRACKROW && p.lc[up] !== PLATFORM) strips.push([a, up === R ? -1 : 1, .36, CURB | 1 << 8, .004, DRV[p.lc[up]]]); } }
     if (lod && !bL && !bR && kind[L] !== 3 && kind[R] !== 3) continue; let run = 0;
     for (let i = st[a]; i < st[a + 1] - 1; i++) {
-      const A = [X[i], Z[i], off(bL ? R : L, S.get(key(i))), 0], B = [X[i + 1], Z[i + 1], off(bL ? R : L, S.get(key(i + 1))), 0], A2 = [X[i], Z[i], bR || bL ? 0 : off(R, S.get(key(i))), 0], B2 = [X[i + 1], Z[i + 1], bR || bL ? 0 : off(R, S.get(key(i + 1))), 0];
+      const A = [X[i], Z[i], off(bL ? R : L, S.get(key(i)), i), 0], B = [X[i + 1], Z[i + 1], off(bL ? R : L, S.get(key(i + 1)), i + 1), 0], A2 = [X[i], Z[i], bR || bL ? 0 : off(R, S.get(key(i)), i), 0], B2 = [X[i + 1], Z[i + 1], bR || bL ? 0 : off(R, S.get(key(i + 1)), i + 1), 0];
       if (!bL && !bR && Math.abs(A[2] - A2[2]) < .004 && Math.abs(B[2] - B2[2]) < .004) { run += Math.hypot(B[0] - A[0], B[1] - A[1]) / Q; continue; }
       const cut = [0, 1], f = (v0, v1) => { if (v0 === v1) return; const m = Math.min(v0, v1), M_ = Math.max(v0, v1); for (let c = (Math.floor(m / CELL) + 1) * CELL; c < M_; c += CELL) cut.push((c - v0) / (v1 - v0)); }; f(A[0], B[0]); f(A[1], B[1]); cut.sort((x, y) => x - y);
       const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz) || 1, nx = dz / len, nz = -dx / len;     // right of a->b in (x,z): the RIGHT label's side is (−? ) resolved below
@@ -161,30 +163,37 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   const cs = new Uint32Array(128 * 128 + 1); for (let i = 0; i < nt; i++) cs[tc[i] + 1]++; for (let i = 0; i < 16384; i++) cs[i + 1] += cs[i]; let idx = new Uint32Array(nt * 3); { const w = cs.slice(); for (let i = 0; i < nt; i++) { const k = w[tc[i]]++ * 3; idx[k] = tri[i * 3]; idx[k + 1] = tri[i * 3 + 1]; idx[k + 2] = tri[i * 3 + 2]; } }
   let yc = -1; const yq = (x, z) => { const c = cellOf(x, z); let b = null; yc = -1; for (let i = cs[c]; i < cs[c + 1]; i++) { const A = idx[i * 3] * 3, B = idx[i * 3 + 1] * 3, C = idx[i * 3 + 2] * 3, ax = pos[A], az = pos[A + 2], v0x = pos[B] - ax, v0z = pos[B + 2] - az, v1x = pos[C] - ax, v1z = pos[C + 2] - az, d = v0x * v1z - v1x * v0z; if (Math.abs(d) < 1e-6) continue; const px = x - ax, pz = z - az, u = (px * v1z - v1x * pz) / d, v = (v0x * pz - px * v0z) / d; if (u >= -1e-3 && v >= -1e-3 && u + v <= 1.002) { const y = pos[A + 1] + u * (pos[B + 1] - pos[A + 1]) + v * (pos[C + 1] - pos[A + 1]); if (b === null || y > b) { b = y; yc = mat[idx[i * 3]] & 255; } } } return b === null ? H(x, z) : b; };
   // --- rails (drawn from the shared network so vehicles sit on them)
-  const extra0 = nt; if (!lod && p.tn && p.tn.length) {
+  const extra0 = nt, cast = []; if (!lod && p.tn && p.tn.length) {      // cast: steel laid with the rails, [x, z, ux, uz, a0, a1, b0, b1, material]
+    const seg = new Map(), LN = [];
     let x = 0, z = 0, i = 0; const sx = (v) => ((v + 32768) & 65535) - 32768; for (let k = 0; k < p.tn.length; k++) {
       const P = []; for (let j = 0; j < p.tn[k]; j++, i++) { x = sx(x + p.tx[i]); z = sx(z + p.tz[i]); P.push([(x & 65535) / 32, (z & 65535) / 32]); }
       if (p.tk[k]) continue;                             // railway and LRT rails belong to the structures module
       // Each rail lies on the drawn surface: a point wherever it crosses a terrain grid line or cell diagonal (the surface bends there), at most 2 m apart.
-      const st = T.step, cut = [];
+      LN.push(P); const st = T.step, cut = [];
       for (const g of [-.7475, .7475]) {
         const R = []; for (let j = 0; j < P.length; j++) { const a = P[Math.max(0, j - 1)], b = P[Math.min(P.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; R.push([P[j][0] - (b[1] - a[1]) / l * g, P[j][1] + (b[0] - a[0]) / l * g]); }
         const m = RAIL | (g < 0 ? 0 : 3) << 8; let pa = -1, pb = -1, L = 0; const put = (x, z, rx, rz) => { const y = yq(Math.max(0, Math.min(1023.9, x)), Math.max(0, Math.min(1023.9, z))) + .012, va = vert(x + rx * .09, y, z + rz * .09, 0, 1, 0, L, g + .09, m), vb = vert(x - rx * .09, y, z - rz * .09, 0, 1, 0, L, g - .09, m); if (pa >= 0) { const cc = cellOf(x, z); face(pa, va, vb, cc); face(pa, vb, pb, cc); } pa = va; pb = vb; };
         for (let j = 1; j < R.length; j++) {
-          const a = R[j - 1], b = R[j], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .01) continue; const rx = -dz / l, rz = dx / l; cut.length = 0; const n = Math.ceil(l / 2); for (let q = j === 1 ? 0 : 1; q <= n; q++) cut.push(q / n);
+          const a = R[j - 1], b = R[j], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .01) continue; const rx = -dz / l, rz = dx / l; { const n = LN.length, e = [a[0], a[1], dx, dz, l, n]; for (let i = Math.floor(Math.min(a[0], b[0]) / 4); i <= Math.floor(Math.max(a[0], b[0]) / 4); i++) for (let q = Math.floor(Math.min(a[1], b[1]) / 4); q <= Math.floor(Math.max(a[1], b[1]) / 4); q++) { const c = i * 512 + q, S_ = seg.get(c); S_ ? S_.push(e) : seg.set(c, [e]); } } cut.length = 0; const n = Math.ceil(l / 2); for (let q = j === 1 ? 0 : 1; q <= n; q++) cut.push(q / n);
           for (const [u, v] of [[a[0], b[0]], [a[1], b[1]], [a[0] + a[1], b[0] + b[1]], [a[0] - a[1], b[0] - b[1]]]) { const d = v - u; if (Math.abs(d) < 1e-3) continue; for (let q = Math.ceil(Math.min(u, v) / st); q * st < Math.max(u, v); q++) cut.push((q * st - u) / d); }
           cut.sort((x, y) => x - y); let last = -1; const l0 = L; for (const t of cut) { if ((t - last) * l < .08 && t < 1) continue; last = t; L = l0 + l * t; put(a[0] + dx * t, a[1] + dz * t, rx, rz); }
         }
       }
     }
+    // crossing frogs: a casting under every place where two rails cross; switches: point castings along both rails and the cover of the switch machine between them
+    const seen = new Set(); for (const S_ of seg.values()) for (let i = 0; i < S_.length; i++) for (let j = i + 1; j < S_.length; j++) { const a = S_[i], b = S_[j]; if (a[5] === b[5]) continue; const d = a[2] * b[3] - a[3] * b[2]; if (Math.abs(d) < .03 * a[4] * b[4]) continue; const rx = b[0] - a[0], rz = b[1] - a[1], u = (rx * b[3] - rz * b[2]) / d, v = (rx * a[3] - rz * a[2]) / d; if (u < 0 || v < 0 || u > 1 || v > 1) continue; const x = a[0] + a[2] * u, z = a[1] + a[3] * u, c = Math.round(x * 4) * 8192 + Math.round(z * 4); if (seen.has(c) || x < 1 || z < 1 || x > 1023 || z > 1023) continue; seen.add(c); const h = Math.min(1.1, .14 / (Math.abs(d) / a[4] / b[4]) + .32); for (const q of [a, b]) cast.push([x, z, q[2] / q[4], q[3] / q[4], -h, h, -.105, .105, RAIL | 1 << 8]); }
+    for (const P of LN) for (const e of [0, 1]) { const a = P[e ? P.length - 1 : 0]; if (a[0] < 6 || a[1] < 6 || a[0] > 1018 || a[1] > 1018) continue; let hit = null; for (const M_ of LN) { if (M_ === P) continue; for (let j = 1; j < M_.length && !hit; j++) { const b = M_[j - 1], dx = M_[j][0] - b[0], dz = M_[j][1] - b[1], l = Math.hypot(dx, dz) || 1, t = ((a[0] - b[0]) * dx + (a[1] - b[1]) * dz) / l; if (t < (j === 1 ? .5 : 0) || t > l - (j === M_.length - 1 ? .5 : 0)) continue; if (Math.abs((a[0] - b[0]) * dz - (a[1] - b[1]) * dx) / l < .12) hit = [dx / l, dz / l]; } if (hit) break; } if (!hit) continue;
+      let q = e ? P.length - 2 : 1, vx = P[q][0] - a[0], vz = P[q][1] - a[1]; const s = vx * hit[0] + vz * hit[1] < 0 ? -1 : 1, ux = hit[0] * s, uz = hit[1] * s; for (const g of [-1, 1]) cast.push([a[0], a[1], ux, uz, .4, 4.6, g > 0 ? .54 : -.7, g > 0 ? .7 : -.54, RAIL | 1 << 8]); cast.push([a[0], a[1], ux, uz, .5, 1.35, -.26, .26, RAIL | 2 << 8]); }
     const n = new Uint32Array(nt * 3); n.set(idx); for (let q = extra0 * 3; q < nt * 3; q++) n[q] = tri[q]; idx = n;
   }
+  const bars = [];      // the one exception: tops of the cycle-track curbs [x, z, ux, uz, y], wheels and feet meet them
   // --- street furniture of the road itself, drawn only (never part of the queries): gutter pans, catch-basin grates at the low points, tree pits, cycle-track curbs and posts
   if (!lod) {
     const e0 = nt, inEx = (x, z) => exBB.some((b, e) => x * Q >= b[0] && x * Q <= b[2] && z * Q >= b[1] && z * Q <= b[3] && TR[e].some(t => { let ok = true; for (let k = 0; k < 3; k++) { const A = t[k], B = t[(k + 1) % 3]; if ((B[0] - A[0]) * (z * Q - A[1]) - (B[1] - A[1]) * (x * Q - A[0]) < 0) ok = false; } return ok; }));
     const flat = (x, z, ux, uz, a0, a1, b0, b1, dy, m) => { const w = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([a, b]) => { const X_ = Math.min(1023.95, Math.max(.05, x + ux * a - uz * b)), Z_ = Math.min(1023.95, Math.max(.05, z + uz * a + ux * b)); return vert(X_, yq(X_, Z_) + dy, Z_, 0, 1, 0, a, b, m); }), c = cellOf(x, z); face(w[0], w[2], w[1], c); face(w[0], w[3], w[2], c); };
-    for (const [a, sd, wd, m, lift, drv] of strips) {
-      const i0 = st[a], i1 = st[a + 1] - 1; if (EX.length && inEx(X[i0] / Q, Z[i0] / Q) && inEx(X[i1] / Q, Z[i1] / Q)) continue; strip(a, sd, wd, m, lift); if (m === CURB || drv) continue;
+    for (const [x, z, ux, uz, a0, a1, b0, b1, m] of cast) flat(x, z, ux, uz, a0, a1, b0, b1, .008, m);
+    for (const [a, sd, wd, m, lift, drv, up] of strips) {
+      const i0 = st[a], i1 = st[a + 1] - 1; if (EX.length && inEx(X[i0] / Q, Z[i0] / Q) && inEx(X[i1] / Q, Z[i1] / Q)) continue; strip(a, sd, wd, m, lift, up); if (m === CURB || drv) continue;
       let L = 0; for (let i = i0; i < i1; i++) L += Math.hypot(X[i + 1] - X[i], Z[i + 1] - Z[i]) / Q; if (L < 12) continue; const nG = Math.max(1, Math.round(L / 48));     // one grate per ~48 m, at the lowest spot of its stretch
       let g = 0, by = 1e9, bx = null, run = 0; const flush = () => { if (bx) { const [x, z, ux, uz] = bx; flat(x, z, ux * -sd, uz * -sd, -.31, .31, .03, .4, .009, CURB | 2 << 8); } bx = null; by = 1e9; };
       for (let i = i0; i < i1; i++) { const ax = X[i] / Q, az = Z[i] / Q, dx = X[i + 1] / Q - ax, dz = Z[i + 1] / Q - az, l = Math.hypot(dx, dz) || 1, n = Math.ceil(l / 3); for (let k = 0; k < n; k++) { const f = (k + .5) / n, r = run + l * f; if (r < 2.5 || r > L - 2.5 || l < .8) continue; const gi = Math.min(nG - 1, Math.floor(r / L * nG)); if (gi !== g) { flush(); g = gi; } const x = ax + dx * f, z = az + dz * f, y = H(x, z) + Math.abs(r / L * nG - gi - .5) * .15; if (y < by) { by = y; bx = [x, z, dx / l, dz / l]; } } run += l; } flush();
@@ -195,7 +204,7 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
       const t = q.map(v => vert(v[0] + (x - v[0]) * k, y0 + h, v[1] + (z - v[1]) * k, 0, 1, 0, v[2], h, m)); face(t[0], t[2], t[1], c); face(t[0], t[3], t[2], c); };
     for (let r = 0; r < RN; r++) { const P = (k) => p.rp[k * RN + r] / 32, bR = P(8); if (bR < 2.1 || P(13) > 3.5 || P(13) < .5) continue; const off_ = P(0) - bR + .28, a = Math.max(P(2), 0) + 10, b = P(3) - 10; let n = Math.ceil(a / 3);
       for (let i = r0[r]; i < r0[r + 1] - 1; i++) { const dx = rX[i + 1] - rX[i], dz = rZ[i + 1] - rZ[i], l = Math.hypot(dx, dz); if (l < .05) continue; const ux = dx / l, uz = dz / l; for (; n * 3 < rL[i + 1]; n++) { const s = n * 3; if (s < rL[i] || s < a || s > b) continue; const x = rX[i] + ux * (s - rL[i]) - uz * off_, z = rZ[i] + uz * (s - rL[i]) + ux * off_; if (x < .5 || z < .5 || x > 1023.5 || z > 1023.5 || inEx(x, z)) continue;
-        yq(x - uz * (bR + .5), z + ux * (bR + .5)); if (DRV[yc]) continue; const y = yq(x, z); if (yc !== ROAD) continue; if (n % 3 === 2) box(x, z, ux, uz, .045, .045, y, .86, FACE | 5 << 8, .25); else box(x, z, ux, uz, .9, .11, y, .13, FACE | 4 << 8, .08); } } }
+        yq(x - uz * (bR + .5), z + ux * (bR + .5)); if (DRV[yc]) continue; const y = yq(x, z); if (yc !== ROAD) continue; if (n % 3 === 2) box(x, z, ux, uz, .045, .045, y, .86, FACE | 5 << 8, .25); else { box(x, z, ux, uz, .9, .11, y, .13, FACE | 4 << 8, .08); bars.push(x, z, ux, uz, y + .13); } } } }
     const n = new Uint32Array(nt * 3); n.set(idx); for (let q = e0 * 3; q < nt * 3; q++) n[q] = tri[q]; idx = n;
   }
   // --- suburban driveways: strips laid on the finished surface, with a small ramp over the curb
@@ -209,5 +218,5 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   }
   let y0 = 1e9, y1 = -1e9; for (let i = 1; i < nv * 3; i += 3) { if (pos[i] < y0) y0 = pos[i]; if (pos[i] > y1) y1 = pos[i]; }
   let prm = null; if (RN) { prm = new Float32Array(RN * 16); for (let r = 0; r < RN; r++) for (let k = 0; k < 16; k++) prm[r * 16 + k] = p.rp[k * RN + r] / 32; }
-  const r = { id, pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 4), sta: sta.slice(0, nv * 2), mat: mat.slice(0, nv), idx, cs, prm, y0, y1, nt }; { const c = chunk(r.pos, idx, 128, 8); r.draw = c.idx; r.cells = c.cells; } r.transfer = [r.draw.buffer, r.pos.buffer, r.nrm.buffer, r.sta.buffer, r.mat.buffer, r.idx.buffer, r.cs.buffer]; if (prm) r.transfer.push(prm.buffer); return r;
+  const r = { id, pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 4), sta: sta.slice(0, nv * 2), mat: mat.slice(0, nv), idx, cs, prm, y0, y1, nt, bars: new Float32Array(bars) }; { const c = chunk(r.pos, idx, 128, 8); r.draw = c.idx; r.cells = c.cells; } r.transfer = [r.draw.buffer, r.pos.buffer, r.nrm.buffer, r.sta.buffer, r.mat.buffer, r.idx.buffer, r.cs.buffer]; if (prm) r.transfer.push(prm.buffer); return r;
 }

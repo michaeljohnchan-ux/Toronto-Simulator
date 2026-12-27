@@ -58,7 +58,7 @@ def main():
         if (d > 3).any():                    # tracks pass below: no fill, and no girders where they would hang into the train
             t_ = thi[q][d > 3].max(); mode[j] = max(mode[j], 1); ng[0] += 1; skip[j] &= False
             if mode[j] == 2 and y - THICK_JS.get(int(kind[i]), 1.0) < t_: mode[j] = 1; ng[1] += 1
-        elif not rail and ((d > -.5) & (d < 3)).any(): skip[j] = True; ng[2] += 1             # a bridge lying in the train's way is a bad height, not a bridge
+        elif not rail and kind[i] != KIND["bloor"] and ((d > -.5) & (d < 3)).any(): skip[j] = True; ng[2] += 1             # a bridge lying in the train's way is a bad height, not a bridge
     # walks: no slab at bumper height across a street, no ramp that ends in the air
     fj = es[np.isin(base[O[es]], [4])]; st = [r for r in roads() if r["subtype"] == "road" and r["cls"] in MOTOR and len(r["xz"]) > 1 and not r["tunnel"].all()]; sg_ = np.array([shapely.LineString(r["xz"]) for r in st], object); stt = STRtree(sg_); nw_ = nh_ = 0
     for j in fj:
@@ -320,7 +320,8 @@ def main():
                 on = shapely.distance(jt.geometries[k], shapely.points(m)) < 2.6           # the open end the train comes through
                 for u in np.flatnonzero(~on & (top_ - by > .3) & (ln > .2)):
                     t = T_(*m[u]); w = T[t]; o = np.array(t) * TILE - 128; a, b = (d[u], d[u + 1]) if sg_[u] < 0 else (d[u + 1], d[u]); w["wx"] += [round((a[0] - o[0]) * XQ), round((b[0] - o[0]) * XQ)]; w["wz"] += [round((a[1] - o[1]) * XQ), round((b[1] - o[1]) * XQ)]; w["wy"] += [round((by[u] - .6) * YQ), round((float(top_[u]) + .12) * YQ)]; w["wk"].append(1)
-    (OUT / "trenches.json").write_text(json.dumps([q[0] for q in hp], separators=(",", ":"))); tick("trenches", len(hp), "segments", len(j), [tuple(np.mean(q[0], 0).astype(int).tolist()) for q in hp[:12]])
+    portals = DATA / "transit" / "portals.json"; ramps = [q["poly"] for q in json.load(open(portals))] if portals.exists() else []       # the streetcar ramps (tools/build-portals.mjs) keep their openings
+    (OUT / "trenches.json").write_text(json.dumps([q[0] for q in hp] + ramps, separators=(",", ":"))); tick("trenches", len(hp), "segments", len(j), [tuple(np.mean(q[0], 0).astype(int).tolist()) for q in hp[:12]])
     # ------------------------------------------------------------ buildings over the tracks: a tunnel portal where a train goes through a wall, and a plinth where the lowered ground left a wall short
     lm = RAW / "landmark_footprints.json"; lb = [shapely.Polygon(e["p"]).buffer(0) for e in (json.load(open(lm)) if lm.exists() else []) if "building" in e["k"]]; jt = STRtree(shapely.linestrings(np.stack([P[jr], P[jr + 1]], 1))); npo = npl = 0; bak = RAW / "terrain_before_railbeds"
     def put(a, b, y0, y1, k):

@@ -3,6 +3,7 @@ import earcut from 'earcut';
 import { K, THICK, XQ, YQ, SHARED, FREE, FILL, GIRDERS, strips } from './consts.js';
 import { Geo } from './geo.js';
 import { special } from './special.js';
+import { railside } from './railside.js';
 import { chunk } from '../../core/chunk.js';
 const CONC = [.80, .79, .76], CONC_D = [.60, .59, .56], CONC_L = [.92, .91, .88], WALK = [.95, .94, .91], ASPH = [1, 1, 1], WHITE = [.80, .80, .78], YELL = [.74, .50, .07], GALV = [.45, .47, .48, .25], RUST = [.11, .055, .032, .1], HEAD = [.50, .50, .50, .5], BLACK = [.035, .035, .038, .1];
 const GIRD = { [K.GARDINER]: [.235, .262, .245, .06], [K.RAIL]: [.075, .068, .062, .08], [K.TRACK]: [.085, .075, .066, .08], [K.SUBWAY]: [.2, .2, .2, .08], [K.QUEEN]: [.12, .17, .13, .06] };
@@ -169,7 +170,7 @@ onmessage = (ev) => {
     else {
       const G = type === 'special' || full ? { conc: new Geo(), road: new Geo(), ball: new Geo(), plain: new Geo() } : (() => { const conc = new Geo(), plain = new Geo(), ball = new Geo(); return { conc, plain, ball, road: new Geo() }; })(), lights = [], solids = full ? [] : null;
       if (type === 'special') special(G, pack, lights);
-      else { for (const s of strips(pack)) strip(G, s, full, full ? lights : null, solids); bents(G, pack, full, solids, lights); misc(G, pack, full, solids, lights); }
+      else { for (const s of strips(pack)) strip(G, s, full, full ? lights : null, solids); bents(G, pack, full, solids, lights); misc(G, pack, full, solids, lights); if (full) railside(G, pack, solids); }
       out = { solids, lights: new Float32Array(lights) }; for (const k in G) { out[k] = G[k].out(); if (out[k] && type !== 'special') { const c = chunk(out[k].p, out[k].i, 128, 8); out[k].i = c.idx; out[k].cells = c.cells; } if (out[k]) tr.push(out[k].p.buffer, out[k].no.buffer, out[k].uv.buffer, out[k].c.buffer, out[k].i.buffer); }
     }
     postMessage({ id, out }, tr);

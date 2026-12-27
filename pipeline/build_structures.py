@@ -184,3 +184,5 @@ if __name__ == "__main__":
     if "2" not in sys.argv[1:]: main()
     if "1" not in sys.argv[1:] and "rails" not in sys.argv[1:]:
         import build_structures_emit; build_structures_emit.main()
+        import subprocess, fix_rail_grades; fix_rail_grades.main()              # grades of the tracks, viaduct, platform heights
+        subprocess.run(["node", str(DATA.parents[1] / "tools" / "fix-rail-net.mjs")], check=True)      # the trains follow; then: fix_railbeds --apply, smooth_roads, clear_tracks

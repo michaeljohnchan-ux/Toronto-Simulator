@@ -5,6 +5,8 @@ import { TYPES, section } from './types.js';
 import { Signs, makeMaterials } from './material.js';
 import { hash2, clamp } from '../../core/util.js';
 import { createStations } from './stations.js';
+import { tramFrames } from './tram.js';
+import { createPortals } from './portals.js';
 import { edgeDist, fade } from '../../core/edge.js';
 export const order = 46;
 const MAXI = 900, NEAR = 650, O = () => ({ x: 0, y: 0, z: 0, dx: 0, dz: -1, f: 0 });
@@ -33,10 +35,10 @@ export default async function create(ctx) {
   const put = (mesh, cap, k, geo, mx, col) => { if (k >= cap) { mesh.addInstance(geo); } else { mesh.setGeometryIdAt(k, geo); mesh.setVisibleAt(k, true); } mesh.setMatrixAt(k, mx); mesh.setColorAt(k, col); };
 
   // ---------------------------------------------------------------- ground height under a wheel
-  // heavy rail and open-air subway: top of ballast from the structures module (it knows the real grade under the Union train shed, where the lidar under y dips by up to 5 m)
+  // heavy rail and open-air subway: the network carries the height of the drawn track (tools/fix-rail-net.mjs), ballast = that + 0.16 m, rail head = ballast + 0.18 m. ballast(): the track bed near a point beside a track
+  const ballast = (x, z, y) => { const D = services.get('structures'), d = D?.deckAt?.(x, z, y - 1) ?? null; return d != null && Math.abs(d - y) < 1.5 ? d : y + 0.16; };
   const HEAVY = new Set(['subway', 'go', 'up', 'via', 'freight']);
-  const ballast = (x, z, y) => { const D = services.get('structures'); let d = D?.deckAt?.(x, z, y + 1) ?? D?.deckAt?.(x, z, y + 3) ?? null; if (d != null && Math.abs(d - y) < 5) return d; if (x > 330 && x < 830) { d = D?.deckAt?.(x, z, y + 4) ?? null; if (d != null && Math.abs(d - y) <= 6) return d; } return y + 0.16; };
-  const surf = (x, z, y, f, m) => { if (f === 2) return y; if (HEAVY.has(m)) return ballast(x, z, y); const T = ctx.terrain.tiles.get(Math.floor(x / 1024) + '_' + Math.floor(z / 1024)); if (f === 1) { const d = services.get('structures')?.deckAt?.(x, z, y); return Number.isFinite(d) && Math.abs(d - y) < 3 ? d : y; } if (!T) return y; const g = services.get('ground')?.surfaceY?.(x, z), h = Number.isFinite(g) ? g : ctx.heightAt(x, z); return Math.abs(h - y) < 2.5 ? h : y; };
+  const surf = (x, z, y, f, m) => { if (f === 2) return y; if (HEAVY.has(m)) return y + 0.16; const T = ctx.terrain.tiles.get(Math.floor(x / 1024) + '_' + Math.floor(z / 1024)); if (f === 1) { const d = services.get('structures')?.deckAt?.(x, z, y); return Number.isFinite(d) && Math.abs(d - y) < 3 ? d : y; } if (!T) return y; const g = services.get('ground')?.surfaceY?.(x, z), h = Number.isFinite(g) ? g : ctx.heightAt(x, z); if (h < y - 0.35) { const d = services.get('structures')?.deckAt?.(x, z, y); if (Number.isFinite(d) && Math.abs(d - y) < 0.6) return d; } return Math.abs(h - y) < 2.5 ? h : y; };      // the first metres of a bridge: the ground already falls away under the deck
   const rideH = { streetcar: 0.02, lrt: 0.02, bus: 0, subway: 0.18, go: 0.18, up: 0.18, via: 0.18, freight: 0.18 };
 
   // ---------------------------------------------------------------- driving a near vehicle
@@ -63,10 +65,11 @@ export default async function create(ctx) {
   const dynamic = (v) => v.mode === 'streetcar' || v.mode === 'bus';
 
   // ---------------------------------------------------------------- poses
+  const PT = createPortals(ctx, group, await Promise.resolve(ctx.loadJSON?.('data/transit/portals.json')).catch(() => null));
   function pose(v) { // section frames along the path (a train standing still keeps its frames; they are refreshed now and then because decks stream in)
     if (v.ps === v.s && v.pl === v.leg && v.sec.length && v.pt > now() && v.pt < now() + 1.6) return; v.ps = v.s; v.pl = v.leg; v.pt = now() + 1 + (v.n % 7) * 0.08;
-    const T = v.type, L = v.route.legs[v.leg], flip = T.push && v.leg === 1, n = T.parts.length, up = rideH[v.mode] || 0; for (let k = 0; k < n; k++) { const pi = flip ? n - 1 - k : k, p = T.parts[pi], q = v.sec[k] || (v.sec[k] = { m: new THREE.Matrix4(), L: 0, x: 0, y: 0, z: 0, f: 0 }), o = flip ? T.length - T.off[pi] - p.L : T.off[k]; const rail = T.parts.length > 1 || v.mode !== 'bus'; const g = T.gap / 2, a = v.s - o + (k ? g : 0), b = v.s - o - p.L - (k < n - 1 ? g : 0);
-      L.at(a, A); L.at(b, B); const ya = surf(A.x, A.z, A.y, A.f, v.mode) + up, yb = surf(B.x, B.z, B.y, B.f, v.mode) + up; Zv.set(B.x - A.x, yb - ya, B.z - A.z); if (Zv.lengthSq() < 0.01) Zv.set(-A.dx, 0, -A.dz); Zv.normalize(); if (v.sway) Zv.y += v.sway; X.set(0, 1, 0).cross(Zv).normalize(); Yv.copy(Zv).cross(X); const c = k === 0 && n > 1 ? p.L / 2 : k === n - 1 && n > 1 ? p.L / 2 + g : p.L / 2 + (k ? g : 0); q.x = A.x + Zv.x * c; q.y = ya + (yb - ya) * 0.5; q.z = A.z + Zv.z * c; q.L = p.L; q.f = A.f; q.p = p; if (flip) { X.negate(); Zv.negate(); } q.m.makeBasis(X, Yv, Zv); q.X = q.X || new THREE.Vector3(); q.m.setPosition(q.x, q.y, q.z); } v.sec.length = n; }
+    const T = v.type, L = v.route.legs[v.leg], flip = T.push && v.leg === 1, n = T.parts.length, up = rideH[v.mode] || 0; if (v.mode === 'streetcar') { tramFrames(T, L, v.s, (x, z, y, f) => (PT.floor(x, z) ?? surf(x, z, y, f, 'streetcar')) + up, v.sec, v.sway); return; } for (let k = 0; k < n; k++) { const pi = flip ? n - 1 - k : k, p = T.parts[pi], q = v.sec[k] || (v.sec[k] = { m: new THREE.Matrix4(), L: 0, x: 0, y: 0, z: 0, f: 0 }), o = flip ? T.length - T.off[pi] - p.L : T.off[k]; const rail = T.parts.length > 1 || v.mode !== 'bus'; const g = T.gap / 2, a = v.s - o + (k ? g : 0), b = v.s - o - p.L - (k < n - 1 ? g : 0);
+      L.at(a, A); L.at(b, B); const ya = surf(A.x, A.z, A.y, A.f, v.mode) + up, yb = surf(B.x, B.z, B.y, B.f, v.mode) + up; Zv.set(B.x - A.x, yb - ya, B.z - A.z); if (Zv.lengthSq() < 0.01) Zv.set(-A.dx, 0, -A.dz); Zv.normalize(); if (v.sway) Zv.y += v.sway; X.set(0, 1, 0).cross(Zv).normalize(); Yv.copy(Zv).cross(X); const c = k === 0 && n > 1 ? p.L / 2 : k === n - 1 && n > 1 ? p.L / 2 + g : p.L / 2 + (k ? g : 0); q.x = A.x + Zv.x * c; q.y = ya + (yb - ya) * 0.5; q.z = A.z + Zv.z * c; q.L = p.L; q.f = A.f === 2 && B.f !== 2 ? B.f : A.f; q.p = p;      /* in the tunnel once all of it is in */  if (flip) { X.negate(); Zv.negate(); } q.m.makeBasis(X, Yv, Zv); q.X = q.X || new THREE.Vector3(); q.m.setPosition(q.x, q.y, q.z); } v.sec.length = n; }
 
   // ---------------------------------------------------------------- riding
   const ride = { v: null, k: 0, obj: new THREE.Object3D(), t: 0, said: -1 }; ride.obj.matrixAutoUpdate = false; group.add(ride.obj);

@@ -12,8 +12,12 @@ export class World {
     this.kind = 'terrain'; this.ref = null;                   // floorAt()
     this.px = 0; this.pz = 0; this.nx = 0; this.nz = 0; this.depth = 0; this.deep = false; this.hitRef = null;   // push()
     this.rnx = 0; this.rny = 0; this.rnz = 0;                 // raycast() normal
+    this.okx = this.okz = NaN; this.waits = this.asked = 0;
   }
-  async init() { this.wd = await this.ctx.loadPack('data/player/world.bin').catch(() => null); }
+  async init() {
+    this.wd = await this.ctx.loadPack('data/player/world.bin').catch(() => null);
+    this.ctx.services.when('landmarks').then(() => this.ctx.loadPack('data/player/walls.bin')).then(d => { if (!d) return; const k = d.meta.scale, out = []; let v = 0, x = 0, z = 0; for (let i = 0; i < d.n.length; i++) { const poly = []; for (let j = 0; j < d.n[i]; j++, v++) { x += d.xz[v * 2]; z += d.xz[v * 2 + 1]; poly.push([x / k + d.meta.x0, z / k + d.meta.z0]); } out.push({ poly, y0: d.y[i * 2] / k, y1: d.y[i * 2 + 1] / k }); } this.ctx.collision.addSolids('lm+', out); }).catch(e => console.warn('player: walls of the landmarks', e));      // tools/build-wall-solids.mjs
+  }
   /** raw 4 m water mask */
   wet(x, z) {
     const d = this.wd; if (!d) return this.ctx.terrain.heightAt(x, z) < 0.02;
@@ -85,17 +89,33 @@ export class World {
     }
     this.px = x; this.pz = z; return hit;
   }
-  /** A building volume that a street runs through (bridge over a road, covered lane): the carriageway and its sidewalks stay open. */
+  /** A building that is drawn open over the street that runs through below it (buildings/under.js): the carriageway and its sidewalks stay open, nothing else does. */
   passage(s, x, z, y) {
     if (this.open(s, x, z, y)) return true;
-    if (typeof s.key !== 'string' || !s.key.startsWith('b:')) return false; const R = this.ctx.services.get('roads'); if (!R?.nearest) return false; const c = s._pc || (s._pc = { x: 1e9, z: 0, r: null });
-    if (Math.abs(c.x - x) > 0.4 || Math.abs(c.z - z) > 0.4) { c.x = x; c.z = z; c.r = R.nearest(x, z, { maxDist: 14, y }); } const r = c.r; return !!r && r.dist < r.width / 2 + 3 && Math.abs(r.y - y) < 2.2 && inside(r.x, r.z, s.poly);
+    if (!s.under || y > s.y0 - 0.9) return false; for (const [ax, az, bx, bz, hw] of s.under) { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)); if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < hw * hw) return true; } return false;
   }
   /** Rooms you can walk into (src/modules/shops) stand inside a building's solid: collision.holes lists where only the room's own solids ('shop:...') count. */
   open(s, x, z, y) { const H = this.ctx.collision.holes; if (!H?.length || typeof s.key === 'string' && s.key.startsWith('shop:')) return false; for (const h of H) if (h.has(x, y, z)) return true; return false; }
   /** lowest solid underside above y0 and below y1 over the circle centre, or Infinity */
   ceiling(x, z, y0, y1) { const c = this.ctx.collision; let m = Infinity; for (const s of c.at(c.grid, x, z)) if (s.y0 >= y0 && s.y0 < y1 && s.y0 < m && inside(x, z, s.poly) && !this.open(s, x, z, s.y0)) m = s.y0; return m; }
   blocked(x, z, r, y0, y1) { return this.push(x, z, r, y0, y1, 1); }
+  /** the solid whose inside holds the point x,z anywhere between y0 and y1, or null */
+  within(x, z, y0, y1, skip = null) { const c = this.ctx.collision; for (const s of c.at(c.grid, x, z)) { if (s.y1 <= y0 || s.y0 >= y1 || s.key === skip) continue; const b = s.bb; if (x < b[0] || x > b[2] || z < b[1] || z > b[3] || !inside(x, z, s.poly) || this.passage(s, x, z, y0)) continue; return s; } return null; }
+  /** is there a wall between two places, for a body from y0 to y1? vehicles do not count when `cars` is false */
+  crosses(ax, az, bx, bz, y0, y1, cars = true) {
+    const out = this.tmp2 ||= [], n = this._gather(this.ctx.collision.grid, Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), out), dx = bx - ax, dz = bz - az;
+    for (let k = 0; k < n; k++) { const s = out[k]; if (s.y1 <= y0 || s.y0 >= y1 || !cars && typeof s.key === 'string' && (s.key.startsWith('parked:') || s.key.startsWith('player:'))) continue; const p = s.poly;
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const ux = p[i][0] - p[j][0], uz = p[i][1] - p[j][1], D = dx * uz - dz * ux; if (Math.abs(D) < 1e-12) continue; const wx = p[j][0] - ax, wz = p[j][1] - az, T = (wx * uz - wz * ux) / D, U = (wx * dz - wz * dx) / D; if (T >= 0 && T <= 1 && U >= 0 && U <= 1 && !this.passage(s, ax + dx * T, az + dz * T, y0)) return true; } }
+    return false;
+  }
+  /** keep a camera out of the walls it brushes along (what is thinner than a metre may stay between) */
+  eye(p, r = 0.2) {
+    const out = this.tmp2 ||= [], n = this._gather(this.ctx.collision.grid, p.x - r, p.z - r, p.x + r, p.z + r, out);
+    for (let it = 0; it < 3; it++) { let D = 1e-3, bx = 0, bz = 0; for (let k = 0; k < n; k++) { const s = out[k], b = s.bb; if (s.y1 <= p.y - 0.12 || s.y0 >= p.y + 0.12 || b[2] - b[0] < 1 && b[3] - b[1] < 1 || p.x + r < b[0] || p.x - r > b[2] || p.z + r < b[1] || p.z - r > b[3] || this.passage(s, p.x, p.z, p.y)) continue; const q = s.poly; let m = 1e18, mx = 0, mz = 0, c = false;
+        for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const ax = q[j][0], az = q[j][1], ux = q[i][0] - ax, uz = q[i][1] - az; if ((q[i][1] > p.z) !== (az > p.z) && p.x < (ax - q[i][0]) * (p.z - q[i][1]) / (az - q[i][1]) + q[i][0]) c = !c; const L = ux * ux + uz * uz, t = L > 0 ? clamp(((p.x - ax) * ux + (p.z - az) * uz) / L) : 0, x = ax + ux * t, z = az + uz * t, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < m) { m = d; mx = x; mz = z; } }
+        const d = Math.sqrt(m), pen = c ? d + r : r - d; if (pen > D && d > 1e-5) { D = pen; bx = (p.x - mx) * (c ? -1 : 1) / d; bz = (p.z - mz) * (c ? -1 : 1) / d; } }
+      if (D <= 1e-3) return; p.x += bx * D; p.z += bz * D; }
+  }
   /** 3D ray against solids (walls, tops, undersides) -> distance or max. Direction must be unit length. */
   raycast(ox, oy, oz, dx, dy, dz, max, skip = null) {
     const col = this.ctx.collision, S = col.cell, q = ++this.qid, h = Math.hypot(dx, dz); let best = max, i = Math.floor(ox / S), j = Math.floor(oz / S);
@@ -116,13 +136,23 @@ export class World {
     }
     return best;
   }
+  /** ground and walls around x,z are in place: nobody moves to where they are not. Looked up again only 6 m on; after 25 s without an answer (a file that does not load) the way is free */
+  ready(x, z) {
+    if (Math.abs(x - this.okx) < 6 && Math.abs(z - this.okz) < 6) return true; const ok = this.solidGround(x, z) && this.ctx.collision.ready(x, z), now = performance.now(); if (!ok) { if (!this.waits || now - this.asked > 2000) this.waits = now; this.asked = now; if (now - this.waits < 25000) return false; }
+    this.waits = 0; this.okx = x; this.okz = z; return true;
+  }
   /** Terrain for the tile is decoded (or the tile does not exist). Starts loading it when it is not. */
-  ready(x, z) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), T = this.ctx.terrain; if (!inRange(tx, tz) || T.tiles.has(tx + '_' + tz)) return true; T.load(tx, tz); return false; }
+  solidGround(x, z) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), T = this.ctx.terrain; if (!inRange(tx, tz) || T.tiles.has(tx + '_' + tz)) return true; T.load(tx, tz); return false; }
   prefetch(x, z) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), T = this.ctx.terrain; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (inRange(tx + i, tz + j) && !T.tiles.has((tx + i) + '_' + (tz + j))) T.load(tx + i, tz + j); }
   /** nearest spot (spiral) where a body of radius r, height h stands clear of solids and out of the water. Returns [x,z] or null */
+  /** a free spot next to a vehicle at x,z that no wall separates from it: [x, y, z] */
+  beside(x, z, y) {
+    for (let R = 1; R <= 9; R += 0.7) for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, qx = x + Math.cos(a) * R, qz = z + Math.sin(a) * R, g = this.floorAt(qx, qz, y, 0.8); if (Math.abs(g - y) < 1.5 && !(this.wy > g) && !this.blocked(qx, qz, 0.35, g + 0.45, g + 1.78) && !this.crosses(x, z, qx, qz, g + 0.6, g + 1.6, false)) return [qx, g, qz]; }
+    const q = this.findFree(x, z, y, 0.4, 1.8, 40) || [x, z]; return [q[0], this.floorAt(q[0], q[1], y, 1.2), q[1]];
+  }
   findFree(x, z, y, r = 0.45, h = 1.8, far = 90, dry = true) {
     for (let R = 0; R <= far; R += R < 10 ? 1 : 2.5) { const n = R ? Math.max(8, Math.ceil(R * 1.6)) : 1;
-      for (let i = 0; i < n; i++) { const a = i / n * 6.2832, qx = x + Math.cos(a) * R, qz = z + Math.sin(a) * R, g = y == null ? this.ground(qx, qz) : this.floorAt(qx, qz, y, 1.5); if (dry && !Number.isNaN(this.wy) && g <= this.wy) continue; if (!this.blocked(qx, qz, r, g + 0.45, g + h)) return [qx, qz]; } }
+      for (let i = 0; i < n; i++) { const a = i / n * 6.2832, qx = x + Math.cos(a) * R, qz = z + Math.sin(a) * R, g = y == null ? this.ground(qx, qz) : this.floorAt(qx, qz, y, 1.2); if (y != null && this.kind === 'solid' && g > y + 0.46) continue;      /* not onto a garage or a canopy */ if (dry && !Number.isNaN(this.wy) && g <= this.wy) continue; if (!this.blocked(qx, qz, r, g + 0.45, g + h)) return [qx, qz]; } }
     return null;
   }
 }

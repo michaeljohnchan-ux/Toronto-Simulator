@@ -19,7 +19,7 @@ export class Walk {
     const k = 1 - Math.exp(-(this.swim ? 2.5 : this.grounded ? (mv > 0.05 ? 10 : 13) : mv > 0.05 ? 5.5 : 0.8) * dt); this.vx += (wx - this.vx) * k; this.vz += (wz - this.vz) * k; if (!mv && this.grounded && Math.hypot(this.vx, this.vz) < 0.03) this.vx = this.vz = 0;
     this.buffer = I.hit('jump') || (I.touch.jump && this.grounded && !this.tj) ? 0.13 : this.buffer - dt; this.tj = I.touch.jump; this.coyote = this.grounded ? 0.1 : this.coyote - dt;
     if (this.buffer > 0 && this.coyote > 0 && !this.swim) { this.vy = 4.75; this.grounded = false; this.coyote = this.buffer = 0; P.emit('jump', { surface: this.surface }); }
-    this.climb = I.jump; const n = clamp(Math.ceil(dt * Math.max(this.speed, Math.abs(this.vy) * 0.5, 1) / 0.12), 1, 16), h = dt / n; for (let i = 0; i < n; i++) this.step(h);
+    this.climb = I.jump; const n = clamp(Math.ceil(dt * Math.max(this.speed, Math.abs(this.vy) * 0.5, 1) / 0.12), 1, 80), h = dt / n; for (let i = 0; i < n; i++) this.step(h);
     this.feel(dt, mv);
   }
   slopeK() { return this.slope > 0.45 ? clamp(1.35 - this.slope * 0.78, 0.35, 1) : 1; }
@@ -30,6 +30,8 @@ export class Walk {
     if (w.push(x, z, R, oy + up, oy + this.height)) {
       if (w.deep && w.depth > R + 1.2) { P.unstick(); return; }
       if (!w.clear && w.push(w.px, w.pz, R, oy + up, oy + this.height)) { w.px = ox; w.pz = oz; }         // wedged in a corner
+      else if (w.crosses(ox, oz, w.px, w.pz, oy + up, oy + this.height) && !w.within(ox, oz, oy + up, oy + this.height)) { w.px = ox; w.pz = oz; }   // pushed out on the far side of something thin
+      const px = w.px, pz = w.pz, nx = w.nx, nz = w.nz; if ((px - ox) * this.vx + (pz - oz) * this.vz < 0 && !w.blocked(ox, oz, R - 0.1, oy + up, oy + this.height)) { w.px = ox; w.pz = oz; this.vx *= 0.5; this.vz *= 0.5; } else { w.px = px; w.pz = pz; } w.nx = nx; w.nz = nz;      // wedged between two things: stand still instead of trembling
       const vn = this.vx * w.nx + this.vz * w.nz; if (vn < 0) { this.vx -= vn * w.nx; this.vz -= vn * w.nz; } x = w.px; z = w.pz;
     }
     p.x = x; p.z = z; const f = w.floorAt(x, z, oy, up), kind = w.kind, ref = w.ref, wy = w.wy, d = Math.hypot(x - ox, z - oz);
@@ -62,9 +64,9 @@ export class Walk {
     this.arm += (tp - this.arm) * (1 - Math.exp(-8 * dt)); if (Math.abs(tp - this.arm) < 0.003) this.arm = tp;
     let x = p.x + cs * side, z = p.z + sn * side, ey = p.y + eye;
     if (this.arm > 0.001) {     // shoulder camera on a sprung arm
-      const D = (S.thirdDistance + 2.6 * (P.body.seq?.cam || 0)) * this.arm, cp = Math.cos(P.camPitch), dx = -sn * cp, dy = -Math.sin(P.camPitch), dz = cs * cp, o = 0.42 * this.arm; let px = p.x + cs * o, pz = p.z + sn * o; if (P.world.push(px, pz, 0.2, ey - 0.2, ey + 0.2)) { px = P.world.px; pz = P.world.pz; }
+      const D = (S.thirdDistance + 2.6 * (P.body.seq?.cam || 0)) * this.arm, cp = Math.cos(P.camPitch), dx = -sn * cp, dy = -Math.sin(P.camPitch), dz = cs * cp, o = 0.42 * this.arm; let px = p.x + cs * o, pz = p.z + sn * o; if (P.world.push(px, pz, 0.2, ey - 0.2, ey + 0.2)) { px = P.world.px; pz = P.world.pz; } if (P.world.crosses(p.x, p.z, px, pz, ey - 0.1, ey + 0.1)) { px = p.x; pz = p.z; }
       const m = Math.min(D, P.world.raycast(px, ey, pz, dx, dy, dz, D + 0.3) - 0.3); this.armD = this.armD === undefined || m < this.armD ? Math.max(0.2, m) : this.armD + (m - this.armD) * (1 - Math.exp(-5 * dt));
-      x = px + dx * this.armD; z = pz + dz * this.armD; ey = Math.max(ey + dy * this.armD, P.world.floorAt(x, z, ey, 0.3) + 0.25);
+      x = px + dx * this.armD; z = pz + dz * this.armD; const ce = this.ce ||= { x: 0, y: 0, z: 0 }; ce.x = x; ce.y = ey + dy * this.armD; ce.z = z; P.world.eye(ce); if (!P.world.crosses(px, pz, ce.x, ce.z, ce.y - 0.05, ce.y + 0.05)) { x = ce.x; z = ce.z; } ey = Math.max(ce.y, P.world.floorAt(x, z, ey, 0.3) + 0.25);
     } else this.armD = undefined;
     cam.position.set(x, ey, z); const roll = S.headBob ? Math.cos(a) * 0.0022 * bob * (1 + amp) : 0; cam.rotation.set(P.camPitch, -P.camYaw, roll);
     return S.fov + (S.motionFx ? clamp((sp - 3.5) / 5) * 7 : 0);

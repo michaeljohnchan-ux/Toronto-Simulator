@@ -38,7 +38,7 @@ export class Car {
     const to = I ? I.steer : 0, si = this.si, back = to * si < 0 || Math.abs(to) < Math.abs(si), sr = (back ? 6 : 3.3 / (1 + av * 0.02) * (0.75 + 0.6 * Math.abs(si))) * dt; this.si += clamp(to - si, -sr, sr);
     const lim = Math.min(0.62, Math.atan(this.L * this.mu * G * 0.92 / Math.max(14, vf * vf)) + 0.014), beta = av > 4 ? clamp(this.slip, -0.5, 0.5) : 0, want = this.si * lim + (vf > 0 ? beta * 0.55 : 0), rate = (1.5 + 3 / (1 + av * 0.12)) * dt;   // + light countersteer help
     this.steer += clamp(want - this.steer, -rate, rate);
-    const n = clamp(Math.ceil(dt * 120), 1, 14), h = dt / n; for (let i = 0; i < n; i++) this.step(h);
+    const n = clamp(Math.ceil(dt * Math.max(120, av * 3.3)), 1, 40), h = dt / n; for (let i = 0; i < n; i++) this.step(h);
     this.audio(dt); this.visual(dt, I);
   }
   drive(vf) {
@@ -61,6 +61,8 @@ export class Car {
     this.x += this.vx * h; this.z += this.vz * h; this.yaw += this.r * h;
     if (!this.w.ready(this.x, this.z)) { this.x = ox; this.z = oz; this.yaw = oyaw; this.vx *= 0.9; this.vz *= 0.9; return; }
     this.collide(); this.dist += vf * h;
+    // no circle of it may have got to the other side of a wall, whatever pushed it (another car, a corner)
+    for (const o of this.ci) { const a = ox + Math.sin(oyaw) * o, b = oz - Math.cos(oyaw) * o, y0 = this.y + 0.42, y1 = this.y + Math.min(1.7, this.dims.height); if (this.w.crosses(a, b, this.x + Math.sin(this.yaw) * o, this.z - Math.cos(this.yaw) * o, y0, y1) && !this.w.within(a, b, y0, y1)) { this.x = ox; this.z = oz; this.yaw = oyaw; this.vx *= 0.2; this.vz *= 0.2; this.r = 0; break; } }
     // vertical: follow the road, leave it over crests and drops
     this.sample(); let t = (this.h[0] + this.h[1] + this.h[2] + this.h[3]) / 4; if (this.sink > 1) t = Math.max(t, this.wl - 1.25);
     this.vy -= G * h; let y = this.y + this.vy * h;
@@ -113,7 +115,7 @@ export class Car {
       const vd = sp > 3 && this.vf > 0 ? Math.atan2(this.vx, -this.vz) : this.yaw, want = this.yaw + clamp(Math.atan2(Math.sin(vd - this.yaw), Math.cos(vd - this.yaw)), -0.7, 0.7) * 0.6 + this.lead; this.lead += (clamp(this.r * (this.vf > 0 ? 0.45 : 0), -0.42, 0.42) - this.lead) * (1 - Math.exp(-3.5 * dt)); if (this.camYaw === undefined) this.camYaw = want; this.camYaw += Math.atan2(Math.sin(want - this.camYaw), Math.cos(want - this.camYaw)) * (1 - Math.exp(-(3.2 + sp * 0.06) * dt));
       this.lookP = clamp(this.lookP, -1.2, 0.5); const y = this.camYaw + this.lookY, el = clamp(0.2 + (this.back = lerp(this.back || 0, this.rev && this.vf < -0.4 ? 0.16 : 0, 1 - Math.exp(-2.5 * dt))) - this.lookP * 0.9 - this.pT * 0.5, -0.05, 1.35), D = d.length * 1.02 + 1.9 + clamp(sp / 40) * 1.6, H = d.height * 0.82, px = this.x, py = this.y + H + this.hv, pz = this.z, ce = Math.cos(el), dx = -Math.sin(y) * ce, dy = Math.sin(el), dz = Math.cos(y) * ce;
       const back = d.length / 2 + 1.8, tr = this.trafficRay(px, py, pz, dx, dy, dz, D + 0.4) - 0.4, close = tr < back; this.over = lerp(this.over || 0, close ? Math.max(0, this.rayTop + 0.45 - py) : 0, 1 - Math.exp(-(close ? 9 : 1.5) * dt));      // right in front of another vehicle: look over it, never from inside the own car
-      const m = clamp(Math.min(W.raycast(px, py, pz, dx, dy, dz, D + 0.4, this.key) - 0.4, Math.max(tr, back)), 1.2, D); this.arm = this.arm === undefined || m < this.arm ? m : this.arm + (m - this.arm) * (1 - Math.exp(-3 * dt)); const X = px + dx * this.arm, Z = pz + dz * this.arm, Y0 = py + dy * this.arm; let Y = Math.max(Y0, W.floorAt(X, Z, Y0, 0.6) + 0.45, this.over > 0.02 ? py + this.over : -1e9); if (W.wy === W.wy) Y = Math.max(Y, W.wy + 0.5);
+      const m = clamp(Math.min(W.raycast(px, py, pz, dx, dy, dz, D + 0.4, this.key) - 0.4, Math.max(tr, back)), 1.2, D); this.arm = this.arm === undefined || m < this.arm ? m : this.arm + (m - this.arm) * (1 - Math.exp(-3 * dt)); const ey = this.ey ||= { x: 0, y: 0, z: 0 }; ey.x = px + dx * this.arm; ey.y = py + dy * this.arm; ey.z = pz + dz * this.arm; W.eye(ey, 0.25); const X = ey.x, Z = ey.z, Y0 = ey.y; let Y = Math.max(Y0, W.floorAt(X, Z, Y0, 0.6) + 0.45, this.over > 0.02 ? py + this.over : -1e9); if (W.wy === W.wy) Y = Math.max(Y, W.wy + 0.5);
       const lx = this.x + Math.sin(y) * 1.4 - X, ly = this.y + H * 0.95 - Y + clamp(sp / 40) * 0.3, lz = this.z - Math.cos(y) * 1.4 - Z; cam.position.set(X + jx, Y + jy, Z); cam.rotation.set(Math.atan2(ly, Math.hypot(lx, lz)), -Math.atan2(lx, -lz), S.motionFx ? clamp(-this.ay * 0.0022, -0.02, 0.02) : 0); P.nearHint = 0.15;
     } else {
       const ck = mode === 'cockpit', e = this.tv || (this.tv = new THREE.Vector3()), q = this.q1 || (this.q1 = new THREE.Quaternion()), E = this.e1 || (this.e1 = new THREE.Euler(0, 0, 0, 'YXZ')); this.lookP = clamp(this.lookP, -1.1, 1); this.lookY = clamp(this.lookY, -2.6, 2.6);
@@ -135,8 +137,8 @@ export class Car {
   /** a free place beside the car to step out: driver's side first */
   exitSpot() {
     const w = this.w, s = Math.sin(this.yaw), c = -Math.cos(this.yaw), D = this.dims.width / 2 + 0.55, l = this.dims.length / 2 + 0.7;
-    for (const [f, r] of [[0.2, -D], [0.2, D], [-l, 0], [l, 0], [0.2, -D - 1.2], [0.2, D + 1.2]]) { const x = this.x + s * f - c * r, z = this.z + c * f + s * r, y = w.floorAt(x, z, this.y, 0.8); if (Math.abs(y - this.y) < 1.2 && !w.blocked(x, z, 0.33, y + 0.45, y + 1.75)) return [x, y, z]; }
-    const q = w.findFree(this.x, this.z, this.y, 0.4, 1.8, 40) || [this.x, this.z]; return [q[0], w.floorAt(q[0], q[1], this.y + 1, 1), q[1]];
+    for (const [f, r] of [[0.2, -D], [0.2, D], [-l, 0], [l, 0], [0.2, -D - 1.2], [0.2, D + 1.2]]) { const x = this.x + s * f - c * r, z = this.z + c * f + s * r, y = w.floorAt(x, z, this.y, 0.8); if (Math.abs(y - this.y) < 1.2 && !w.blocked(x, z, 0.33, y + 0.45, y + 1.75) && !w.crosses(this.x, this.z, x, z, y + 0.6, y + 1.6, false)) return [x, y, z]; }
+    return w.beside(this.x, this.z, this.y);
   }
   dispose() { this.unpark(); this.veh.dispose?.(); this.obj.removeFromParent(); }
 }

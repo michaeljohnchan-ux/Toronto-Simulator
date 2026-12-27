@@ -30,6 +30,7 @@ export class Geo {
   }
   /** box in an edge frame: s0..s1 along the edge, y0..y1, out0..out1 outward. skip: string of faces to omit among 'l r t b f k' (k = back, omitted by default) */
   ebox(e, s0, s1, y0, y1, o0, o1, base = 0, skip = 'k') {
+    if (this.rec && (o1 > 0.16 || o0 < -0.1)) this.mark(e, s0, s1, y0, y1, o0, o1);
     const nx = -e.dz, nz = e.dx, P = (s, y, o) => [e.ax + e.dx * s + nx * o, y, e.az + e.dz * s + nz * o], C = this.cellsOverride || null;
     if (!skip.includes('f')) this.quad(P(s0, y0, o1), P(s1, y0, o1), P(s1, y1, o1), P(s0, y1, o1), s0, y0 - base, C);
     if (!skip.includes('l')) this.quad(P(s0, y0, o0), P(s0, y0, o1), P(s0, y1, o1), P(s0, y1, o0), o0, y0 - base, C);
@@ -38,6 +39,8 @@ export class Geo {
     if (!skip.includes('b')) this.quad(P(s0, y0, o0), P(s1, y0, o0), P(s1, y0, o1), P(s0, y0, o1), s0, o0, C);
     if (!skip.includes('k')) this.quad(P(s1, y0, o0), P(s0, y0, o0), P(s0, y1, o0), P(s1, y1, o0), s0, y0 - base, C);
   }
+  /** remember a box as something to bump into: four corners, bottom, top (this.rec: only for the relief cells, see worker.js) */
+  mark(e, s0, s1, y0, y1, o0, o1) { const nx = -e.dz, nz = e.dx, X = (s, o) => e.ax + e.dx * s + nx * o, Z = (s, o) => e.az + e.dz * s + nz * o; this.rec.push(X(s0, o0), Z(s0, o0), X(s1, o0), Z(s1, o0), X(s1, o1), Z(s1, o1), X(s0, o1), Z(s0, o1), y0, y1); }
   /** axis box centred at x,z with direction (ux,uz); y0 bottom */
   box(x, z, ux, uz, hl, hw, y0, y1, opt = {}) {
     const e = { ax: x - ux * hl - uz * hw * 1 * -1 * -1, az: z - uz * hl + ux * hw, dx: ux, dz: uz };   // front edge: outward normal (-uz, ux)
@@ -55,12 +58,13 @@ export class Geo {
   }
   /** vertical-axis cylinder / cone with n sides */
   cyl(x, z, y0, y1, r0, r1 = r0, n = 8, cap = true) {
+    if (this.rec) this.rec.push(x - r0, z - r0, x + r0, z - r0, x + r0, z + r0, x - r0, z + r0, y0, y1);
     this.room(n * 4 + n + 1, n * 9); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), ny = (r0 - r1) / Math.max(1e-3, y1 - y0);
       const k = this.v(x + cb * r0, y0, z + sb * r0, cb, ny, sb, (i + 1) / n * 6.283 * r0, 0, 0, 0); this.v(x + ca * r0, y0, z + sa * r0, ca, ny, sa, i / n * 6.283 * r0, 0, 1, 0); this.v(x + ca * r1, y1, z + sa * r1, ca, ny, sa, i / n * 6.283 * r0, y1 - y0, 1, 1); this.v(x + cb * r1, y1, z + sb * r1, cb, ny, sb, (i + 1) / n * 6.283 * r0, y1 - y0, 0, 1); this.tri(k, k + 1, k + 2); this.tri(k, k + 2, k + 3); }
     if (cap && r1 > 0.02) { const c = this.v(x, y1, z, 0, 1, 0, 0, 0, 0.5, 0.5); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; this.v(x + Math.cos(a) * r1, y1, z + Math.sin(a) * r1, 0, 1, 0, Math.cos(a) * r1, Math.sin(a) * r1, 0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)); } for (let i = 0; i < n; i++) this.tri(c, c + 1 + (i + 1) % n, c + 1 + i); }
   }
   /** thin square strut between two 3D points */
-  strut(a, b, w) { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, k = d.map(v => v / l); let s = Math.abs(k[1]) > 0.9 ? [1, 0, 0] : [-k[2], 0, k[0]]; const sl = Math.hypot(...s); s = s.map(v => v / sl * w / 2); const t = [k[1] * s[2] - k[2] * s[1], k[2] * s[0] - k[0] * s[2], k[0] * s[1] - k[1] * s[0]];
+  strut(a, b, w) { if (this.rec && Math.hypot(b[0] - a[0], b[2] - a[2]) < 0.4) { const x0 = Math.min(a[0], b[0]) - w / 2, x1 = Math.max(a[0], b[0]) + w / 2, z0 = Math.min(a[2], b[2]) - w / 2, z1 = Math.max(a[2], b[2]) + w / 2; this.rec.push(x0, z0, x1, z0, x1, z1, x0, z1, Math.min(a[1], b[1]), Math.max(a[1], b[1])); } const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, k = d.map(v => v / l); let s = Math.abs(k[1]) > 0.9 ? [1, 0, 0] : [-k[2], 0, k[0]]; const sl = Math.hypot(...s); s = s.map(v => v / sl * w / 2); const t = [k[1] * s[2] - k[2] * s[1], k[2] * s[0] - k[0] * s[2], k[0] * s[1] - k[1] * s[0]];
     const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => [s[0] * p + t[0] * q, s[1] * p + t[1] * q, s[2] * p + t[2] * q]); for (let i = 0; i < 4; i++) { const p = C[i], q = C[(i + 1) % 4]; this.quad([a[0] + q[0], a[1] + q[1], a[2] + q[2]], [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [b[0] + p[0], b[1] + p[1], b[2] + p[2]], [b[0] + q[0], b[1] + q[1], b[2] + q[2]]); } }
   /** trimmed copies for transfer */
   finish() { const n = this.nv; return { nv: n, ni: this.ni, pos: this.pos.slice(0, n * 3), nor: this.nor.slice(0, n * 4), uv: this.uv.slice(0, n * 2), cell: this.cell.slice(0, n * 2), size: this.size.slice(0, n * 2), win: this.wina.slice(0, n * 4), knd: this.knd.slice(0, n * 4), clr: this.clr.slice(0, n * 4), idx: n > 65535 ? this.idx.slice(0, this.ni) : Uint16Array.from(this.idx.subarray(0, this.ni)) }; }

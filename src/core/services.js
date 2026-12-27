@@ -19,7 +19,11 @@ export class Interact {
 /** Static collision, bucketed on a 32 m grid. Solids are vertical prisms {poly:[[x,z],...], y0, y1}. Walkable extra floors via addFloor.
  *  addSolids(key, solids) / removeKey(key) so tiles can stream in and out. The player module does the actual queries. */
 export class Collision {
-  constructor() { this.cell = 32; this.grid = new Map(); this.keys = new Map(); this.floors = new Map(); this.floorFns = new Set(); }
+  constructor() { this.cell = 32; this.grid = new Map(); this.keys = new Map(); this.floors = new Map(); this.floorFns = new Set(); this.gates = new Map(); this.near = new Map(); }
+  /** is everything solid around x,z in place? gates: name -> (x, z) => bool, set by modules that stream their solids in; nobody moves to where one of them says no */
+  ready(x, z) { for (const g of this.gates.values()) if (!g(x, z)) return false; return true; }
+  /** the same for the small things (near: name -> (x, z) => bool): worth waiting a moment for after a teleport */
+  settled(x, z) { for (const g of this.near.values()) if (!g(x, z)) return false; return true; }
   _ins(map, key, s) {
     let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z] of s.poly) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
     s.bb = [a, c, b, d]; s.key = key;

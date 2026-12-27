@@ -38,7 +38,7 @@ export class Body {
     s.u = clamp(s.u + (s.kind === 'in' ? 1 : -1) * dt / s.dur * hurry); const k = c.isBike ? 0 : doorAt(s.u); if (!c.isBike) { if (k > 0.02 && !s.op && s.kind === 'in' || s.op === undefined && s.kind === 'out' && k > 0.02) { s.op = true; P.emit('cardoor', { open: true, x: c.x, y: c.y + 1, z: c.z }); } if (s.op === true && k < 0.02) { s.op = false; P.emit('cardoor', { open: false, x: c.x, y: c.y + 1, z: c.z }); } c.veh.door?.(k); }
     else { c.parked = s.u < 0.35; c.lean = lerp(0, -0.09, 1); c.st *= 0.8; c.apply(); }
     const pose = c.isBike ? mountPose(c, s.u) : enterPose(c, s.u, k), w = this.world(c, pose.place[0], 0, pose.place[2]); this.vehicle(dt, c, pose, 1); const y0 = P.world.floorAt(w.x, w.z, c.y + 0.3, 0.6); p.set(w.x, Math.abs(y0 - c.y) < 0.7 ? y0 : c.y, w.z);
-    if (s.kind === 'in' && s.u >= 1) { this.seq = null; P.enterVehicle(c); } else if (s.kind === 'out' && s.u <= 0) { this.seq = null; c.veh?.door?.(0); this.yaw = c.yaw - (c.isBike ? 0 : -Math.PI / 2 - 0.1); c.park(); P.walk.enter(); if (P.world.push(p.x, p.z, 0.33, p.y + 0.5, p.y + 1.7)) { p.x = P.world.px; p.z = P.world.pz; } }
+    if (s.kind === 'in' && s.u >= 1) { this.seq = null; P.enterVehicle(c); } else if (s.kind === 'out' && s.u <= 0) { this.seq = null; c.veh?.door?.(0); this.yaw = c.yaw - (c.isBike ? 0 : -Math.PI / 2 - 0.1); c.park(); P.walk.enter(); if (P.world.push(p.x, p.z, 0.33, p.y + 0.5, p.y + 1.7)) { const w = P.world, x = w.px, z = w.pz; if (!w.clear || w.crosses(c.x, c.z, x, z, p.y + 0.6, p.y + 1.6, false)) { const q = w.beside(c.x, c.z, c.y); p.set(q[0], q[1], q[2]); } else { p.x = x; p.z = z; } } }
   }
 
   // ---- every frame

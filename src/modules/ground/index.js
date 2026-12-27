@@ -5,6 +5,7 @@ import { TILE, inRange, RANGE } from '../../core/util.js';
 import { patch, LAYERS } from './shader.js';
 import { createFar } from './far.js';
 import { RangeMesh } from '../../core/ranges.js';
+import { barTop } from './bars.js';
 export const order = 10;
 const NAMES = ['water', 'road', 'road', 'lane', 'service', 'driveway', 'parking', 'parking', 'sidewalk', 'paving', 'curb', 'median', 'plaza', 'grass', 'grass', 'pitch', 'court', 'sand', 'dirt', 'gravel', 'ballast', 'woods', 'path', 'gravel', 'road', 'crosswalk', 'bike', 'sidewalk', 'garden', 'platform', 'wood', 'rail', 'ballast', 'rubber', 'rock', 'runway', 'track', 'rubber', 'sidewalk', 'curb'];
 const SLOTS = 32, ROWS = 12;       // reference-parameter atlas: 32 tiles x 3072 references
@@ -39,9 +40,10 @@ export default async function create(ctx) {
   const out = { y: 0, c: -1 }; const query = (x, z) => {
     const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), e = live.get(tx + '_' + tz + ':0'); out.c = -1; if (!e) return false; const { pos, idx, cs, mat: M } = e.q, a = x - tx * TILE, b = z - tz * TILE, c = Math.min(127, a >> 3) + 128 * Math.min(127, b >> 3); let y = -1e9;
     for (let i = cs[c] * 3, n = cs[c + 1] * 3; i < n; i += 3) { const A = idx[i] * 3, B = idx[i + 1] * 3, C = idx[i + 2] * 3, ax = pos[A], az = pos[A + 2], px = pos[B] - ax, pz = pos[B + 2] - az, qx = pos[C] - ax, qz = pos[C + 2] - az, d = px * qz - qx * pz; if (d < 1e-6 && d > -1e-6) continue; const rx = a - ax, rz = b - az, u = (rx * qz - qx * rz) / d, v = (px * rz - rx * pz) / d; if (u < -1e-3 || v < -1e-3 || u + v > 1.002) continue; const h = pos[A + 1] + u * (pos[B + 1] - pos[A + 1]) + v * (pos[C + 1] - pos[A + 1]); if (h > y) { y = h; out.c = M[idx[i]] & 255; } }
+    y = barTop(e.q, c, a, b, y);
     out.y = y; return out.c >= 0;
   };
-  ctx.services.provide('ground', { classAt: (x, z) => query(x, z) ? NAMES[out.c] : far.water(x, z) ? 'water' : 'grass', codeAt: (x, z) => query(x, z) ? out.c : -1, surfaceY: (x, z) => query(x, z) ? out.y : ctx.heightAt(x, z), nameOf: (c) => NAMES[c], material: mat });
+  ctx.services.provide('ground', { classAt: (x, z) => query(x, z) ? NAMES[out.c] : far.water(x, z) ? 'water' : 'grass', codeAt: (x, z) => query(x, z) ? out.c : -1, surfaceY: (x, z) => query(x, z) ? out.y + 1e-5 /* cars take 'exactly the terrain height' for 'no detailed ground here yet' */ : ctx.heightAt(x, z), nameOf: (c) => NAMES[c], material: mat });
   const season = () => { const m = ctx.env.date.getMonth() + ctx.env.date.getDate() / 31, g = (a, b, c, d) => Math.max(0, Math.min(1, (m - a) / (b - a))) * Math.max(0, Math.min(1, (d - m) / (d - c))); const w = m < 3 ? 1 - Math.max(0, m - 2.3) : m > 10.5 ? Math.min(1, m - 10.5) : 0; uni.gSeason.value.set(Math.max(w * .75, .12 + .22 * g(6, 7.5, 8, 9.5)), g(8.8, 9.8, 10.6, 11.6), w, 0); };
   season(); let f = 0; return { get busy() { return jobs.size > 0; }, update() { if (f++ % 60 === 0) season(); far.update(); } };
 }
