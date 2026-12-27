@@ -65,7 +65,8 @@ export class Crowd {
   }
   show(i, look, lod) { this.look[i] = lod < 0 ? -1 : look; for (const b of this.meshes) { const g = b.lod[look]; if (lod < 0 || !g) { b.setVisibleAt(i, false); continue; } b.setGeometryIdAt(i, g[lod]); b.setVisibleAt(i, true); } }
   static(i, id, skin, cols) { const o = i * 24; this.id[i] = id; this.inst[o + 3] = id + 64 * 63; this.inst[o + 7] = skin; for (let k = 0; k < 5; k++) { const c = cols[k] || cols[0]; this.inst[o + 4 + k * 4] = c[0]; this.inst[o + 5 + k * 4] = c[1]; this.inst[o + 6 + k * 4] = c[2]; } }
-  pose(i, x, y, z, h, s, va, vb, w) { const c = Math.cos(h) * s, n = Math.sin(h) * s, M = this.M, o = i * 16, q = i * 24; M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = 0; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; this.inst[q] = va; this.inst[q + 1] = vb; this.inst[q + 2] = w; }
+  /** sl: slope of the ground the way they face; the figure is sheared by it, so both feet touch */
+  pose(i, x, y, z, h, s, va, vb, w, sl = 0) { const c = Math.cos(h) * s, n = Math.sin(h) * s, M = this.M, o = i * 16, q = i * 24; M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = sl * s; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; this.inst[q] = va; this.inst[q + 1] = vb; this.inst[q + 2] = w; }
   /** opacity 0..1 and metres the person is drawn nearer than they are */
   fx(i, fade, bias = 0) { this.dim[i] = +(fade < .5); this.inst[i * 24 + 3] = this.id[i] + 64 * (Math.round(Math.min(1, Math.max(0, fade)) * 63) + 64 * Math.round(Math.min(2.5, Math.max(0, bias)) * 10)); }
   flush() { this.meshes[0]._matricesTexture.needsUpdate = true; this.instTex.needsUpdate = true; }

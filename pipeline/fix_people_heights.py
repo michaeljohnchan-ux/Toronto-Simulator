@@ -1,5 +1,6 @@
 """Pedestrian paths on bridges store their height above the ground. After the ground was lowered under the railway (fix_railbeds.py) this puts those
 points back at their old absolute height.   python3 fix_people_heights.py OLD_TERRAIN_DIR [--apply]
+Hardly needed any more: the page (src/modules/people/footing.js) stands people on the live surface and only reads from these heights which level is meant, bridge or street.
 Run once per terrain change; not needed after a full build_people.py."""
 import gzip, json, struct, sys
 from pathlib import Path

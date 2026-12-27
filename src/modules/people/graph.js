@@ -20,8 +20,3 @@ export function along(e, dir, s, o) {
   let u = dir > 0 ? s : e.L - s; const c = Math.min(e.L, Math.max(0, u)); let i = 0; while (i < e.n - 2 && e.s[i + 1] < c) i++; const l = e.s[i + 1] - e.s[i] || 1, t = (c - e.s[i]) / l, p = e.p, k = i * 3, dx = (p[k + 3] - p[k]) / l, dz = (p[k + 4] - p[k + 1]) / l, x = u - c;
   o[0] = p[k] + (p[k + 3] - p[k]) * t + dx * x; o[1] = p[k + 1] + (p[k + 4] - p[k + 1]) * t + dz * x; o[2] = p[k + 2] + (p[k + 5] - p[k + 2]) * t; o[3] = dx * dir; o[4] = dz * dir; return o;
 }
-/** height of a bridge path at distance s: straight between its points, whatever the ground below does */
-export function level(e, dir, s, ctx) {
-  if (!e.y || (e.y0 && e.y0 < performance.now())) { let wait = false; e.y = new Float32Array(e.n); for (let k = 0; k < e.n; k++) { const x = e.p[k * 3], z = e.p[k * 3 + 1]; if (!ctx.terrain.tiles.has(Math.floor(x / T) + '_' + Math.floor(z / T))) wait = true; e.y[k] = ctx.heightAt(x, z) + e.p[k * 3 + 2]; } e.y0 = wait ? performance.now() + 2000 : 0; }
-  const c = Math.min(e.L, Math.max(0, dir > 0 ? s : e.L - s)); let i = 0; while (i < e.n - 2 && e.s[i + 1] < c) i++; return e.y[i] + (e.y[i + 1] - e.y[i]) * (c - e.s[i]) / (e.s[i + 1] - e.s[i] || 1);
-}

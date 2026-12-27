@@ -35,7 +35,7 @@ export class Life {
     L.sort((a, b) => a[0] - b[0]); for (const [d, e, s, X, Z] of L.slice(0, 6)) if (this.clear(x, z, X, Z, d)) return [e, s, X, Z]; return null;
   }
   clear(x0, z0, x1, z1, d = Math.hypot(x1 - x0, z1 - z0)) { const n = Math.ceil(d / .6), S = this.S; for (let i = 0; i <= n; i++) { const t = i / (n || 1), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; if (d * (1 - t) > 1.2 ? !S.standable(x, z) : S.solid(x, z, this.ctx.heightAt(x, z))) return false; } return true; }
-  attach(d) { const fx = d.x + d.nx * 1.15, fz = d.z + d.nz * 1.15; d.ok = false; d.e = undefined; if (!this.S.standable(fx, fz)) return; const h = this.reach(fx, fz, 9); if (!h) return; [d.e, d.s, d.ex, d.ez] = h; d.ok = true; }
+  attach(d) { const fx = d.x + d.nx * 1.15, fz = d.z + d.nz * 1.15; d.ok = false; d.e = null; if (!this.S.act.length || this.S.F.left) return; d.e = undefined; if (!this.S.standable(fx, fz)) return; const h = this.reach(fx, fz, 9); if (!h) return; [d.e, d.s, d.ex, d.ez] = h; d.ok = true; }
   // ---------------------------------------------------------------- errands
   send(a, path, then, o) { a.st = 'go'; a.path = path; a.pi = 0; a.then = then; a.tgo = 0; a.ghost = false; a.held = false; a.next = null; a.hold = null; a.face = undefined; a.goWant = a.look.old ? .95 : 1.15 + (a.i % 7) * .04; if (o) Object.assign(a, o); if (a.then !== 'in' && a.then !== 'aboard') a.life = 1e9; }
   stand(a, life, face, base) { a.st = 'stand'; a.path = null; a.ghost = false; a.vx = a.vz = a.v = 0; a.life = life; a.face = face; a.base = base || a.rest; this.S.api.clip(a, a.base); }
@@ -82,7 +82,7 @@ export class Life {
     let go = 0; for (const a of S.list) if (a.st === 'go' && a.door) go++; if (go > 12) return;
     for (const d of this.shops) {
       if (!d.ok || this.t < d.t) continue; const f = d.f, open = (h > f.open && h < f.close) || h + 24 < f.close; if (!open) continue; if (!d.due) { d.due = r() < .4 ? 'out' : 'in'; d.t = this.t + r() * 40 / (RATE[f.type] || .3); continue; }
-      if (d.e.dead) { d.ok = false; d.e = null; continue; } if (S.busy(d.x + d.nx * .6, d.z + d.nz * .6, .8)) { d.t = this.t + 1.5; continue; }
+      if (d.e.dead || d.e.lost) { d.ok = false; d.e = null; continue; } if (S.busy(d.x + d.nx * .6, d.z + d.nz * .6, .8)) { d.t = this.t + 1.5; continue; }
       let ok = false; if (d.due === 'out') ok = this.comeOut(d); else { const a = this.passer(d.e, d.s, .6, 16); if (a) { ok = true; if (d.due === 'in') this.goIn(a, d); else this.look(a, d, d.due === 'wait'); } }
       if (ok) { const q = r(); d.due = q < .44 ? 'in' : q < .88 ? 'out' : q < .95 ? 'look' : 'wait'; d.t = this.t + (.35 + r() * 1.3) * 30 / ((RATE[f.type] || .3) * busy); if (++go > 12) return; } else d.t = this.t + .8 + r();
     }
@@ -108,7 +108,7 @@ export class Life {
     const S = this.S, r = this.r, C = this.ctx.camera.position, w = S.W, hot = w ? clamp(Math.max(w[0], w[1], w[2])) : 0; if (!w) return; let fresh = 0; for (const p of this.ctx.services.get('transit')?.stops || []) {
       if ((p.mode !== 'streetcar' && p.mode !== 'bus') || p.f === 2) continue; const D = Math.hypot(p.x - C.x, p.z - C.z); if (D > Math.min(S.api.R, 95) || (!first && r() < .4)) continue; if (!p.spots && fresh++) continue; const L = this.places(p); if (!L.length) continue; let n = this.waiting(p); const want = Math.min(L.length, Math.round((p.mode === 'bus' ? 4 : 6.5) * hot * Math.min(1, S.api.limit / 120) + .6)); if (n >= want) continue;
       for (const q of L) { if (n >= want || S.list.length >= S.api.cap - 6) break; if (S.busy(q[0], q[1], .7) || (!first && (D < 25 || S.api.visible(q[0], C.y - .6, q[1])))) continue; if (r() < .15) continue; const a = S.make((this.ctx.env.rain || 0) > .15 ? 'rain' : r() < .3 ? 'biz' : 'casual'); if (!a) return; a.e = S.NOWHERE; a.dir = 1; a.s = 0; a.x = q[0]; a.z = q[1]; a.y = NaN; a.h = q[2] + (r() - .5) * .9; a.dist = D; a.stop = p; this.stand(a, 90 + r() * 200); S.api.clip(a, a.rest, true); S.settle(a); n++; }
-      if (n >= want || first || D > 60) continue; if (p.link === undefined || p.link?.[0].dead) p.link = this.reach(L[0][0], L[0][1], 12) || this.reach(L[0][0], L[0][1], 45, true); if (!p.link) continue; const a = this.passer(p.link[0], p.link[1], .3, 22, true); if (!a) continue; const s = L.find(q => !S.busy(q[0], q[1], .7)); if (s) this.send(a, p.link[0].k === 1 ? [[p.link[2], p.link[3], .8], [s[0], s[1]]] : [[s[0], s[1]]], 'wait', { stop: p, fc: s[2] + (r() - .5) * .9 });
+      if (n >= want || first || D > 60) continue; if (!p.link || p.link[0].dead || p.link[0].lost) p.link = this.reach(L[0][0], L[0][1], 12) || this.reach(L[0][0], L[0][1], 45, true); if (!p.link) continue; const a = this.passer(p.link[0], p.link[1], .3, 22, true); if (!a) continue; const s = L.find(q => !S.busy(q[0], q[1], .7)); if (s) this.send(a, p.link[0].k === 1 ? [[p.link[2], p.link[3], .8], [s[0], s[1]]] : [[s[0], s[1]]], 'wait', { stop: p, fc: s[2] + (r() - .5) * .9 });
     }
   }
   // ---------------------------------------------------------------- platforms: people standing on every platform near the viewer

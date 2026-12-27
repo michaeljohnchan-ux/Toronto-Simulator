@@ -10,7 +10,7 @@ function frame(u0, n0, u, n, out) { t4.crossVectors(u0, n0).normalize(); t5.cros
 export class Rig {
   constructor(B, bake, id) {
     this.B = B; this.bake = bake; this.id = id; this.par = B.m.parent; const J = this.J = Array.from({ length: NB }, (_, b) => V(B.J(id, b, 0), B.J(id, b, 1), B.J(id, b, 2))), b = B.bone; this.b = b; this.off = J.map((j, i) => this.par[i] < 0 ? j.clone() : j.clone().sub(J[this.par[i]]));
-    this.lq = J.map(Q); this.wq = J.map(Q); this.wp = J.map(() => V()); this.hipY = J[b.thighL].y; this.w = { idle: 1, walk: 0, run: 0, sit: 0 }; this.ph = { idle: 0, walk: 0, run: 0, sit: 0 }; this.root = V();
+    this.lq = J.map(Q); this.wq = J.map(Q); this.wp = J.map(() => V()); this.hipY = J[b.thighL].y; this.w = { idle: 1, walk: 0, run: 0, sit: 0 }; this.ph = { idle: 0, walk: 0, run: 0, sit: 0 }; this.root = V(); this.fl = [0, 0]; this.drop = 0;
     const limb = (u, m, e, pole) => { const u0 = J[m].clone().sub(J[u]), f0 = J[e].clone().sub(J[m]), line = J[e].clone().sub(J[u]).normalize(), n0 = pole ? pole.clone().cross(line).normalize() : u0.clone().cross(f0).normalize(); return { u, m, e, l1: u0.length(), l2: f0.length(), u0: u0.normalize(), f0: f0.normalize(), n0, on: 0 }; };
     this.limbs = { footL: limb(b.thighL, b.shinL, b.footL, Z), footR: limb(b.thighR, b.shinR, b.footR, Z), handL: limb(b.armL, b.foreL, b.handL), handR: limb(b.armR, b.foreR, b.handR) };
     this.grip = [12, 17].map(k => this.clipQ('push', 0, k, Q())); this.fdir = { handL: J[b.fingL].clone().sub(J[b.handL]).normalize(), handR: J[b.fingR].clone().sub(J[b.handR]).normalize() }; this.lookY = this.lookP = 0;
@@ -29,9 +29,12 @@ export class Rig {
     const b = this.b, L = this.lq, lean = (p?.lean || 0) * k + (s.swim ? 1.1 : 0) + (s.crouch || 0) * .55, tw = (p?.twist || 0) * k; if (lean || tw) { q1.setFromAxisAngle(X, lean * .4); q2.setFromAxisAngle(Y, tw * .3); L[0].premultiply(q1); q1.setFromAxisAngle(X, lean * .2); for (const i of [b.spine1, b.spine2, b.chest]) L[i].premultiply(q1).premultiply(q2); q1.setFromAxisAngle(X, -lean * .42); L[b.neck].premultiply(q1); L[b.head].premultiply(q1); }
     const ly = clamp(p?.look ? p.look[0] * k : s.look || 0, -1.1, 1.1), lp = p?.look ? p.look[1] * k : 0, ke = 1 - Math.exp(-6 * dt); this.lookY += (ly - this.lookY) * ke; this.lookP += (lp - this.lookP) * ke; q1.setFromAxisAngle(Y, this.lookY * .4); L[b.neck].premultiply(q1); q1.setFromAxisAngle(Y, this.lookY * .5); L[b.head].premultiply(q1).multiply(q2.setFromAxisAngle(X, this.lookP));
     // body placement: feet origin (place) and the hip point
-    const pl = p?.place, yaw = pl ? pl[3] : 0, wq = this.wq, wp = this.wp; q1.setFromAxisAngle(Y, yaw); wq[0].copy(q1).multiply(L[0]); wp[0].copy(this.J[0]).add(this.root); wp[0].y -= (s.crouch || 0) * .42; wp[0].applyQuaternion(q1); if (pl) wp[0].add(t1.set(pl[0], pl[1], pl[2]));
+    const pl = p?.place, yaw = pl ? pl[3] : 0, wq = this.wq, wp = this.wp; q1.setFromAxisAngle(Y, yaw); wq[0].copy(q1).multiply(L[0]); wp[0].copy(this.J[0]).add(this.root); wp[0].y -= (s.crouch || 0) * .42 - this.drop; wp[0].applyQuaternion(q1); if (pl) wp[0].add(t1.set(pl[0], pl[1], pl[2]));
     if (p?.hips) { t2.copy(this.J[b.thighL]).add(this.J[b.thighR]).multiplyScalar(.5).sub(this.J[0]).applyQuaternion(wq[0]); t1.set(...p.hips).sub(t2); wp[0].lerp(t1, k * (p.hipsW ?? 1)); }
     for (let i = 1; i < NB; i++) { const r = this.par[i]; wq[i].copy(wq[r]).multiply(L[i]); wp[i].copy(this.off[i]).applyQuaternion(wq[r]).add(wp[r]); }
+    // each foot on the ground under it (stairs, curbs, slopes), the hips as low as the lower one needs. plant(x, z) -> height there above the body's origin
+    { const f = this.fl, k2 = 1 - Math.exp(-16 * dt); let i = 0; for (const n of ['footL', 'footR']) { const q = wp[this.limbs[n].e], d = s.plant && !p ? s.plant(q.x, q.z) : 0; f[i] += (d - f[i]) * (d > f[i] ? 1 - Math.exp(-40 * dt) : k2); if (Math.abs(f[i]) < .002) f[i] = 0; i++; }
+      if (f[0] || f[1] || this.drop) { const d0 = this.drop; i = 0; for (const n of ['footL', 'footR']) { const l = this.limbs[n], q = wp[l.e]; this.reach(l, t3.set(q.x, q.y - d0 + f[i++], q.z), .999, q1.setFromAxisAngle(Y, yaw), 0, KEEP); } } this.drop = Math.min(0, f[0], f[1]) * (s.plant && !p ? 1 : 0); if (this.drop > -.004) this.drop = 0; }
     if (s.crouch > .02) for (const n of ['footL', 'footR']) { const l = this.limbs[n], y = wp[l.e].y; this.reach(l, t3.set(wp[l.e].x, y + s.crouch * .42, wp[l.e].z), s.crouch, q1.setFromAxisAngle(Y, yaw), 0); }
     if (p) for (const n of ['footL', 'footR', 'handL', 'handR']) { const T = p[n]; if (!T) continue; const w = k * (T.w ?? 1); if (w < .001) continue; this.reach(this.limbs[n], t3.set(T.p[0], T.p[1], T.p[2]), w, q1.setFromAxisAngle(Y, T.yaw ?? yaw), T.out || 0, T, n); }
     return this;
@@ -43,7 +46,7 @@ export class Rig {
     pole.addScaledVector(u, -pole.dot(u)).normalize(); const c = clamp((l.l1 * l.l1 + D * D - l.l2 * l.l2) / (2 * l.l1 * D), -1, 1), h = Math.sqrt(1 - c * c) * l.l1; const mid = wp[l.m]; mid.copy(a).addScaledVector(u, c * l.l1).addScaledVector(pole, h); wp[l.e].copy(a).add(d);
     const n = pole.clone().cross(u).normalize(), e = l.e, tip = e + 1; frame(l.u0, l.n0, t2.subVectors(mid, a).normalize(), n, wq[l.u]); const was = q2.copy(wq[e]); frame(l.f0, l.n0, t2.subVectors(wp[e], mid).normalize(), n, wq[l.m]);
     if (hand) { wq[e].copy(wq[l.m]); if (o.dir) { t2.copy(this.fdir[name]).applyQuaternion(wq[e]); q2.setFromUnitVectors(t2, t3.set(...o.dir).normalize()); wq[e].premultiply(q2); } if (w < 1) wq[e].slerp(was, (1 - w) * .5); q1.copy(this.lq[tip]); if (o.grip !== 0) q1.slerp(this.grip[name === 'handL' ? 0 : 1], w); wq[tip].copy(wq[e]).multiply(q1); }
-    else { q1.copy(face).multiply(t6.setFromAxisAngle(X, o?.pitch || 0)); wq[e].copy(was).slerp(q1, w); wq[tip].copy(wq[e]).multiply(this.lq[tip]); }
+    else { q1.copy(face).multiply(t6.setFromAxisAngle(X, o?.pitch || 0)); wq[e].copy(was); if (!o?.keep) wq[e].slerp(q1, w); wq[tip].copy(wq[e]).multiply(this.lq[tip]); }
     wp[tip].copy(this.off[tip]).applyQuaternion(wq[e]).add(wp[e]);
   }
   /** writes the pose to row `row` of the bone texture; tilt: rotation about the origin (leaning bike, sloping street) */
@@ -56,6 +59,6 @@ export class Rig {
     this.bake.tex.addUpdateRange(s, NB * 12); this.bake.tex.needsUpdate = true;
   }
 }
-const t6 = Q();
+const t6 = Q(), KEEP = { keep: true };
 /** yaw (about y, model convention) and the remaining tilt of an object that faces -z */
 export function split(q, tilt) { t1.set(0, 0, -1).applyQuaternion(q); const h = Math.atan2(-t1.x, -t1.z) + Math.PI; tilt.setFromAxisAngle(Y, -h).multiply(q).multiply(HALF); return h; }
