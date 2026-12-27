@@ -5,8 +5,10 @@ from mathutils import Vector
 def lin(h, k=1.):
     if isinstance(h, tuple): return h
     return tuple(min(1., (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) * k) for c in ((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255))
+import random; RG = random.Random(7)
 class Kit:
     def __init__(s): s.parts = {}; s.x = 0.; s.wear = 0.; s.uv = {}
+    glow = None
     def part(s, mat): return s.parts.setdefault(mat, dict(v=[], f=[], c=[], u=[]))
     def _add(s, mat, bm, col, uvf=None):
         p = s.part(mat); o = len(p["v"]); c = (*lin(col), s.wear); bm.verts.index_update()
@@ -29,7 +31,7 @@ class Kit:
     def plan(s, mat, poly, y0, y1, col, bev=.012, skip=()):                                      # plan outline (x, z) raised from y0 to y1; skip = side indices
         n = len(poly); s.solid(mat, [(x, y0, z) for x, z in poly] + [(x, y1, z) for x, z in poly], [list(range(n))[::-1], list(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], col, bev, [2 + i for i in skip])
     def quad(s, mat, a, b, c, d, col=0xffffff, uv=None):
-        bm = bmesh.new(); V = [bm.verts.new(p) for p in (a, b, c, d)]; bm.faces.new(V); p = s.part(mat); o = len(p["v"]); p["v"] += [(q[0] + s.x, q[1], q[2]) for q in (a, b, c, d)]; p["f"].append([o, o + 1, o + 2, o + 3]); p["c"].append((*lin(col), s.wear))
+        bm = bmesh.new(); V = [bm.verts.new(p) for p in (a, b, c, d)]; bm.faces.new(V); p = s.part(mat); o = len(p["v"]); p["v"] += [(q[0] + s.x, q[1], q[2]) for q in (a, b, c, d)]; p["f"].append([o, o + 1, o + 2, o + 3]); p["c"].append((*lin(col), s.wear if mat != "pane" else s.glow if s.glow is not None else RG.random()))      # panes: how early this window is lit at night
         if uv: u0, v0, u1, v1 = uv; p["u"].append([(u0, v1), (u1, v1), (u1, v0), (u0, v0)])
         else: p["u"].append(None)
         bm.free()

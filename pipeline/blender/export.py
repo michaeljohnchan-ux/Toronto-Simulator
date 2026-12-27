@@ -8,7 +8,9 @@ def run(g, b):
     g["so"].hide_render = True; bgn.inputs[0].default_value = (.62, .74, .95, 1); bgn.inputs[1].default_value = .35; sc.cycles.samples = 40; bpy.context.view_layer.material_override = None; sc.view_settings.view_transform = "Standard"
     if "room" in mine: o = mine["room"]; ca = o.data.color_attributes.new("Bake", "FLOAT_COLOR", "CORNER"); o.data.color_attributes.active_color = ca; bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type="COMBINED", target="VERTEX_COLORS")
     wx = w + 2 * M; at, rot, res = (x + w / 2, -30, Y0 + HY / 2), (math.pi / 2, 0, 0), lambda k: (round(wx * k), round(HY * k)); sc_ = max(wx, HY)
-    bgn.inputs[0].default_value = (1, 1, 1, 1); bgn.inputs[1].default_value = .95; camera(sc_, at, rot, res(PX // 2), f"{n}_far.png", 16)
+    bgn.inputs[0].default_value = (1, 1, 1, 1); bgn.inputs[1].default_value = .95; n.startswith("600") or camera(sc_, at, rot, res(PX // 2), f"{n}_far.png", 16)
+    big = n.startswith("600")                                                                        # seen from all sides: no picture of the front fits it, contact shadows come from the simulator
+    if big: from PIL import Image; [Image.new("RGB", (8, 8), c).save(W / f"{n}_{q}.png") for q, c in (("light", (255, 143, 100)), ("far", (150, 146, 138)))]
     m = bpy.data.materials.get("ao")
     if not m:
         m = bpy.data.materials.new("ao"); m.use_nodes = True; t = m.node_tree; N, L = t.nodes, t.links; N.clear(); o = N.new("ShaderNodeOutputMaterial"); e = N.new("ShaderNodeEmission"); L.new(e.outputs[0], o.inputs[0]); a = N.new("ShaderNodeAmbientOcclusion"); a.inputs["Distance"].default_value = .75; a.samples = 16; c = N.new("ShaderNodeCombineColor"); L.new(a.outputs["AO"], c.inputs[0]); p = N.new("ShaderNodeNewGeometry")
@@ -17,7 +19,7 @@ def run(g, b):
     bpy.context.view_layer.material_override = m; sc.view_settings.view_transform = "Raw"; bgn.inputs[1].default_value = 1
     for k in ("glass", "room"):
         if k in mine: mine[k].hide_render = True
-    camera(sc_, at, rot, res(PX), f"{n}_light.png", 16); bpy.context.view_layer.material_override = None
+    big or camera(sc_, at, rot, res(PX), f"{n}_light.png", 16); bpy.context.view_layer.material_override = None
     dg = bpy.context.evaluated_depsgraph_get(); V, T, base, cnt = [], [], 0, {}
     for mat, ob in mine.items():
         me = ob.evaluated_get(dg).to_mesh(); me.calc_loop_triangles(); nl = len(me.loops)
