@@ -11,6 +11,7 @@ export class Path {
   /** out = [x, z, y, dx, dz] ; extrapolates past the ends. (S.length, not this.n: a Lane's n is its lane count) */
   at(s, o) { const S = this.S, n = S.length, p = this.p; let i = this.h; if (i > n - 2 || S[i] > s) i = 0; while (i < n - 2 && S[i + 1] < s) i++; this.h = i; const a = i * 3, L = S[i + 1] - S[i] || 1e-6, t = (s - S[i]) / L, dx = p[a + 3] - p[a], dz = p[a + 4] - p[a + 1], tc = t < 0 ? 0 : t > 1 ? 1 : t; o[0] = p[a] + dx * t; o[1] = p[a + 1] + dz * t; o[2] = p[a + 2] + (p[a + 5] - p[a + 2]) * tc; o[3] = dx / L; o[4] = dz / L; return o; }
 }
+const SAME = { 3403: 3409 };      // two node numbers for one place in the data (Spadina southbound at King): without this the lanes end in the junction, on the streetcar tracks
 class Lane extends Path { constructor(p, o) { super(p); Object.assign(this, o); this.cars = []; this.nexts = null; this.into = []; this.sbm = 0; this.gh = []; this.tw = null; } }
 const GRIP = 2.3;       // comfortable sideways acceleration in bends, m/s2
 /** drop points that hardly matter, then round every corner with the largest arc that fits (radius by speed). p = [x,z,y]* */
@@ -49,7 +50,7 @@ export class Network {
     const T = { tx, tz, edges: [], e0: d.meta.e0, parked: pk, gone: this.gone?.get(tx + '_' + tz) }, x0 = tx * TILE, z0 = tz * TILE, X = undelta(d.px, 0.05, d.px.length), Z = undelta(d.pz, 0.05, d.pz.length), Y = undelta(d.py, 0.02, d.py.length); let o = 0;
     for (let i = 0; i < d.ep.length; i++) {
       const n = d.ep[i], p = new Float64Array(n * 3); for (let k = 0; k < n; k++) { p[k * 3] = x0 + X[o + k]; p[k * 3 + 1] = z0 + Z[o + k]; p[k * 3 + 2] = Y[o + k]; } o += n;
-      const e = new Path(p); Object.assign(e, { gid: d.meta.e0 + i, a: d.nid[d.ea[i]], b: d.nid[d.eb[i]], cls: d.ec[i], lf: d.el[i] >> 4, lb: d.el[i] & 15, fl: d.ef[i], spd: d.es[i] / 3.6, name: d.meta.names[d.en[i]], hw: d.ew[i] * 0.05, sh: d.eh[i] * 0.05, trim: [d.et[i * 2] * 0.2, d.et[i * 2 + 1] * 0.2], ctl: [d.ek[i] & 15, d.ek[i] >> 4], pk: pk?.pk[i] || 0, n0: d.el[i] >> 4, stops: null, lanes: null, T, dead: false, seen: 0 });
+      const e = new Path(p); Object.assign(e, { gid: d.meta.e0 + i, a: SAME[d.nid[d.ea[i]]] ?? d.nid[d.ea[i]], b: SAME[d.nid[d.eb[i]]] ?? d.nid[d.eb[i]], cls: d.ec[i], lf: d.el[i] >> 4, lb: d.el[i] & 15, fl: d.ef[i], spd: d.es[i] / 3.6, name: d.meta.names[d.en[i]], hw: d.ew[i] * 0.05, sh: d.eh[i] * 0.05, trim: [d.et[i * 2] * 0.2, d.et[i * 2 + 1] * 0.2], ctl: [d.ek[i] & 15, d.ek[i] >> 4], pk: pk?.pk[i] || 0, n0: d.el[i] >> 4, stops: null, lanes: null, T, dead: false, seen: 0 });
       if (e.pk && e.cls >= 2 && e.cls <= 3) { if (e.pk & 1 && e.lf > 1) e.lf--; if (e.lb ? e.pk & 2 && e.lb > 1 : e.pk & 2 && e.lf > 1) e.lb ? e.lb-- : e.lf--; }      // curb lane taken by parking
       { const k = this.fit?.get(e.gid); if (k !== undefined) { const F = this.fitD, n = F.n[k]; e.lf = n >> 4; e.lb = n & 15; const w = F.w[k] / 50; e.fit = [F.c[k] / 10 + (e.lb - e.lf) * w / 2, w]; } }
       T.edges.push(e); for (const [id, end] of [[e.a, 0], [e.b, 1]]) { let N = this.nodes.get(id); if (!N) this.nodes.set(id, N = { id, l: [], x: 0, z: 0, conns: new Map(), clr: false }); N.l.push([e, end]); N.x = p[end ? n * 3 - 3 : 0]; N.z = p[end ? n * 3 - 2 : 1]; this.reset(N); }
@@ -156,7 +157,7 @@ export class Network {
 
   // ---- routing over the whole city
   async graph() {
-    return this._g ||= (async () => { const d = await this.ctx.loadPack('data/traffic/graph.bin'); if (!d) return null; const m = d.len.length, n = d.nx.length, a = new Int32Array(m), b = new Int32Array(m); let v = 0; for (let i = 0; i < m; i++) { v += d.a[i]; a[i] = v; b[i] = v + d.ba[i]; }
+    return this._g ||= (async () => { const d = await this.ctx.loadPack('data/traffic/graph.bin'); if (!d) return null; const m = d.len.length, n = d.nx.length, a = new Int32Array(m), b = new Int32Array(m); let v = 0; for (let i = 0; i < m; i++) { v += d.a[i]; a[i] = SAME[v] ?? v; b[i] = SAME[v + d.ba[i]] ?? v + d.ba[i]; }
       const st = new Int32Array(n + 1), one = (i) => d.cls[i] & 128; for (let i = 0; i < m; i++) { st[a[i] + 1]++; if (!one(i)) st[b[i] + 1]++; } for (let i = 0; i < n; i++) st[i + 1] += st[i]; const adj = new Int32Array(st[n]), at = st.slice(); for (let i = 0; i < m; i++) { adj[at[a[i]]++] = i * 2; if (!one(i)) adj[at[b[i]]++] = i * 2 + 1; }
       return { ...d, a, b, st, adj, n, m }; })();
   }

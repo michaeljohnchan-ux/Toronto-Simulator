@@ -29,7 +29,8 @@ class Player {
     this.world = new World(ctx); this.input = new Input(ctx, this.settings); this.walk = new Walk(this); this.fly = new Fly(this); this.ride = new Ride(this); this.cine = new Cinematic(this); this.beams = new Beams(this); this.body = new Body(this); this.touch = new Touch(this); this.hud = null;
     this.mode = 'walk'; this.passive = ctx.params.has('shot'); this.hold = null; this.car = null; this.cars = []; this.cam = 0; this.nearCars = []; this.pool = []; this.fovNow = this.settings.fov; this.blend = 1; this.bp = new THREE.Vector3(); this.bq = new THREE.Quaternion(); this.safe = []; this.outside = true; this.tick = 0; this.nearHint = 0.12; this.glide = null; this.avatar = null; this.target = null; this.horn = false;
     ctx.events.on('teleport', () => { if (!this.self) this.fromCamera(); });
-    ctx.services.when('roads').then(T => T.addObstacles?.(add => { const p = this.position, v = this.veh; if (this.passive || this.cine.rail) return; if (v) add(p.x, p.z, v.dims.length / 2, v.vx, v.vz); else if (this.mode === 'walk' && !this.glide) add(p.x, p.z, 0.6, this.velocity.x, this.velocity.z); for (const c of this.cars) if (c !== v) add(c.x, c.z, c.isBike ? 0.8 : c.dims.length / 2.4, 0, 0); }));
+    ctx.services.when('roads').then(T => T.addObstacles?.(add => { const p = this.position, v = this.veh; if (this.passive || this.cine.rail) return; if (!v && this.mode === 'walk' && !this.glide) add(p.x, p.z, 0.5, this.velocity.x, this.velocity.z, 1);
+      for (const c of this.cars) { const s = Math.sin(c.yaw), k = -Math.cos(c.yaw), on = c === v, w = c.isBike ? 0.5 : c.dims.width / 2, e = Math.max(0, c.dims.length / 2 - w); for (const f of c.isBike ? [0] : [-e, 0, e]) add(c.x + s * f, c.z + k * f, w, on ? c.vx : 0, on ? c.vz : 0, on ? 1 : 0); } }));
     const save = () => this.save(); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
   }
   emit(t, d) { this.ctx.events.emit(t, d); }
@@ -112,7 +113,7 @@ class Player {
   setHorn(v) { if (v === this.horn) return; this.horn = v; this.emit('horn', { on: v, bike: !!this.car?.isBike, x: this.position.x, y: this.position.y + 1, z: this.position.z }); }
 
   // ---- passengers
-  attach(o) { if (this.cine.rail) this.stopCine(); if (this.passive) this.passive = false; const was = this.mode; if (was === 'ride') this.ride.o = null; else this.leave(); this.glide = null; this.hold = null; if (!this.ride.enter(o)) return false; this.enterMode('ride'); this.toast(this.touch.on ? 'EXIT to get off' : `${this.ride.o.name ? 'Aboard ' + this.ride.o.name + '. ' : ''}E to get off`, 4000); return true; }
+  attach(o) { if (this.cine.rail) this.stopCine(); if (this.passive) this.passive = false; const was = this.mode; if (was === 'ride') this.ride.o = null; else this.leave(); this.glide = null; this.hold = null; if (!this.ride.enter(o)) return false; this.enterMode('ride'); this.toast(this.touch.on ? 'EXIT to get off' : `${this.ride.o.name ? 'Aboard ' + this.ride.o.name + '. ' : ''}E to get off${this.ride.o.seats ? ', C to sit down' : ''}`, 4000); return true; }
   detach(force = true) { if (this.mode !== 'ride') return false; const o = this.ride.o; if (!force && o) { let ok = true; try { ok = o.canExit ? o.canExit() : this.ride.v < 2.5; } catch { } if (!ok) { this.toast(o.exitMessage || 'Wait for the next stop'); return false; } if (this.ride.path || this.ride.leave(() => this.setMode('walk'))) return true; } return this.setMode('walk'); }
   rideNearest() { const T = this.ctx.services.get('transit'); let ok = false; try { ok = T?.boardNearest?.(this.position.x, this.position.z); } catch (e) { console.error(e); } if (!ok && this.mode !== 'ride') this.toast('Walk to a streetcar stop, station or ferry dock and press E to board'); return !!ok; }
 
@@ -156,7 +157,7 @@ class Player {
 
   // ---- queries
   surfaceAt(x, z, kind = 'terrain', ref = null) { if (ref?.surface) return ref.surface; if (kind !== 'terrain') return kind === 'floor' && ref?.indoor ? 'tile' : 'concrete'; return this.ctx.services.get('ground')?.classAt?.(x, z) || 'concrete'; }
-  makeAvatar() { if (this.avatar) return this.avatar; const f = this.ctx.services.get('people')?.createAvatar; if (!f) return null; try { const a = f.call(this.ctx.services.get('people'), this.ctx); if (!a?.object) return null; this.ctx.scene.add(a.object); return this.avatar = a; } catch (e) { console.error('avatar', e); return null; } }
+  makeAvatar() { if (this.avatar) return this.avatar; const f = this.ctx.services.get('people')?.createAvatar; if (!f) return null; try { const a = f.call(this.ctx.services.get('people'), this.ctx); if (!a?.object) return null; a.object.userData.underground = true; this.ctx.scene.add(a.object); return this.avatar = a; } catch (e) { console.error('avatar', e); return null; } }
 
   // ---- interaction
   interact(dt) {

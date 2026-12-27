@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../../core/util.js';
 import { bikePose, mountPose, drivePose, enterPose, doorAt, cabin } from './poses.js';
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), UP = new THREE.Vector3(0, 1, 0), Zax = new THREE.Vector3(0, 0, 1);
+/** on a bench: cushion at 0.47 m, feet on the floor, hands in the lap */
+const SEATED = { place: [0, 0, 0, 0], sit: 1, hips: [0, 0.575, -0.06], lean: -0.12, look: [0, 0], footL: { p: [0.12, 0.09, 0.4], pitch: 0, out: 0.12 }, footR: { p: [-0.12, 0.09, 0.4], pitch: 0, out: 0.12 }, handL: { p: [0.13, 0.66, 0.2], dir: [-0.35, -0.15, 1], out: 0.2 }, handR: { p: [-0.13, 0.66, 0.2], dir: [0.35, -0.15, 1], out: 0.2 } };
 export class Body {
   constructor(P) { this.P = P; this.a = null; this.seq = null; this.k = 0; this.yaw = 0; this.pose = null; this.v = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.down = 1; this.steer = 0; }
   /** shown and following the player */
@@ -56,7 +58,7 @@ export class Body {
   vehicle(dt, c, pose, k) { const o = this.P.avatar.object; o.position.copy(c.obj.position); o.quaternion.copy(c.obj.quaternion); if (c.isBike) o.quaternion.multiply(this.q.setFromAxisAngle(Zax, c.model.lean.rotation.z)); else if (c.hv) o.position.y += c.hv; this.P.avatar.update(dt, { speed: 0, pose, k }); }
   /** standing in a streetcar, train or ferry: a hand on the strap while it moves */
   ride(dt) {
-    const R = this.P.ride, o = this.P.avatar.object, m = R.o.object; o.position.copy(R.p).applyMatrix4(m.matrixWorld); this.q.setFromRotationMatrix(m.matrixWorld); const sp = Math.hypot(R.vx, R.vz), mv = R.path ? R.path.sp : sp; if (R.path) this.ryaw = R.path.yaw; else if (sp > 0.25) this.ryaw = Math.atan2(R.vx, -R.vz); else if (this.ryaw === undefined) this.ryaw = R.yaw; this.ry = (this.ry ?? this.ryaw) + wrap(this.ryaw - (this.ry ?? this.ryaw)) * (1 - Math.exp(-9 * dt)); o.quaternion.copy(this.q).multiply(this.q2.setFromAxisAngle(UP, -this.ry));
-    const hold = !R.path && sp < 0.15 && R.v > 0.6 && !R.o.open && (R.o.eye || 0) > 0 ? 1 : 0; this.strap = (this.strap || 0) + (hold - (this.strap || 0)) * (1 - Math.exp(-5 * dt)); this.yaw = this.P.yaw; this.P.avatar.update(dt, { speed: mv, pose: this.strap > 0.01 ? { handR: { p: [-0.26, 1.9, 0.1], dir: [0, 1, 0.15], w: this.strap, out: 0.3 } } : null, k: 1 });
+    const R = this.P.ride, o = this.P.avatar.object, m = R.o.object; o.position.copy(R.p).applyMatrix4(m.matrixWorld); this.q.setFromRotationMatrix(m.matrixWorld); const sp = Math.hypot(R.vx, R.vz), mv = R.path ? R.path.sp : sp; if (R.seat) this.ryaw = -R.seat[3]; else if (R.path) this.ryaw = R.path.yaw; else if (sp > 0.25) this.ryaw = Math.atan2(R.vx, -R.vz); else if (this.ryaw === undefined) this.ryaw = R.yaw; this.ry = (this.ry ?? this.ryaw) + wrap(this.ryaw - (this.ry ?? this.ryaw)) * (1 - Math.exp(-9 * dt)); o.quaternion.copy(this.q).multiply(this.q2.setFromAxisAngle(UP, -this.ry));
+    const hold = !R.path && sp < 0.15 && R.v > 0.6 && !R.o.open && (R.o.eye || 0) > 0 ? 1 : 0; if (R.sitK > 0.02 && !R.path) { this.strap = 0; this.yaw = this.P.yaw; this.P.avatar.update(dt, { speed: 0, pose: SEATED, k: R.sitK }); return; } this.strap = (this.strap || 0) + (hold - (this.strap || 0)) * (1 - Math.exp(-5 * dt)); this.yaw = this.P.yaw; this.P.avatar.update(dt, { speed: mv, pose: this.strap > 0.01 ? { handR: { p: [-0.26, 1.9, 0.1], dir: [0, 1, 0.15], w: this.strap, out: 0.3 } } : null, k: 1 });
   }
 }

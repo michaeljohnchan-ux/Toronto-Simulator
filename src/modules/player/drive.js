@@ -10,12 +10,12 @@ export class Car {
   /** v: result of createVehicle(). pose {x,y,z,yaw} yaw in radians, 0 = north, + = clockwise */
   constructor(P, v, pose, opt = {}) {
     this.P = P; this.w = P.world; this.veh = v; this.obj = v.object; this.dims = v.dims; this.opt = opt; const d = v.dims;
-    this.L = d.wheelbase; this.a = this.L * 0.48; this.b = this.L * 0.52; this.m = opt.mass ?? clamp(330 * d.length * d.height * d.width / 2.6, 1150, 3600); this.Iz = this.m * (d.length * d.length + d.width * d.width) / 12 * 1.05; this.power = opt.power ?? 1;
+    this.L = d.wheelbase; this.a = this.L * 0.48; this.b = this.L * 0.52; this.m = opt.mass ?? clamp(330 * d.length * d.height * d.width / 2.6, 1150, 3600); this.Iz = this.m * (d.length * d.length + d.width * d.width) / 12 * 1.05; this.power = opt.power ?? 0.8;
     this.mu = 1; this.h = new Float32Array(4); this.obj.rotation.order = 'YXZ'; this.key = 'player:veh' + (Car.n = (Car.n || 0) + 1);
     this.cr = d.width * 0.5 + 0.04; const e = d.length / 2 - this.cr; this.ci = d.length > 4.9 ? [e, e / 3, -e / 3, -e] : [e, 0, -e]; this.lights = 0; this.sig = 0; this.name = opt.name || 'car'; this.reset(pose);
   }
   reset({ x, y, z, yaw }) {
-    this.x = x; this.y = y; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.r = 0; this.steer = 0; this.dist = this.dist || 0; this.gear = 0; this.rpm = IDLE; this.shift = 0; this.thr = this.brk = 0; this.rev = false; this.slip = 0; this.skid = 0; this.ax = this.ay = 0; this.air = false;
+    this.x = x; this.y = y; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.r = 0; this.steer = this.si = this.lead = 0; this.dist = this.dist || 0; this.gear = 0; this.rpm = IDLE; this.shift = 0; this.thr = this.brk = 0; this.rev = false; this.slip = 0; this.skid = 0; this.ax = this.ay = 0; this.air = false;
     this.pT = this.rT = 0; this.sp = this.sr = this.spV = this.srV = 0; this.hv = this.hvV = this.stepV = 0; this.lookY = this.lookP = 0; this.camYaw = undefined; this.arm = undefined; this.settle(); this.apply();
   }
   settle() { this.sample(); this.y = (this.h[0] + this.h[1] + this.h[2] + this.h[3]) / 4; this.tilt(1); }
@@ -31,10 +31,12 @@ export class Car {
   update(dt, I) {
     const P = this.P, env = P.ctx.env, vf = this.vf, av = Math.abs(vf); let thr = I ? I.throttle : 0, brk = I ? I.brake : 1;
     if (I) { if (this.rev) { if (vf > -0.5 && thr > 0.05) this.rev = false; else { const t = thr; thr = brk; brk = t; } } else if (brk > 0.05 && vf < 0.6 && thr < 0.05) { this.rev = true; thr = brk; brk = 0; } }
-    this.thr += (thr - this.thr) * (1 - Math.exp(-9 * dt)); this.brk += (brk - this.brk) * (1 - Math.exp(-14 * dt)); this.hand = I ? I.hand : true;
+    this.thr += (thr - this.thr) * (1 - Math.exp(-(thr > this.thr ? 5 : 10) * dt)); this.brk += (brk - this.brk) * (1 - Math.exp(-(brk > this.brk ? 6.5 : 13) * dt)); this.hand = I ? I.hand : true;
     const surf = P.surfaceAt(this.x, this.z, this.kind, this.ref), loose = surf === 'grass' || surf === 'dirt' || surf === 'sand' || surf === 'gravel' || surf === 'garden' || surf === 'woods' || surf === 'pitch' || surf === 'ballast'; this.surface = surf;
     this.mu = lerp(lerp(1.06, 0.74, clamp(env.wet)), 0.36, clamp(env.snow * 1.15)) * (loose ? 0.72 : 1); this.roll = loose ? 0.055 : lerp(0.013, 0.03, clamp(env.snow));
-    const lim = Math.min(0.62, Math.atan(this.L * this.mu * G * 1.25 / Math.max(16, vf * vf)) + 0.012), beta = av > 4 ? clamp(this.slip, -0.5, 0.5) : 0, want = (I ? I.steer : 0) * lim + (vf > 0 ? beta * 0.55 : 0), rate = (1.5 + 3 / (1 + av * 0.12)) * dt;   // + light countersteer help
+    // a key is all or nothing, hands on a wheel are not: turned in over about half a second (a tap is a small correction), let go it runs back by itself. Countersteer is quick
+    const to = I ? I.steer : 0, si = this.si, back = to * si < 0 || Math.abs(to) < Math.abs(si), sr = (back ? 6 : 3.3 / (1 + av * 0.02) * (0.75 + 0.6 * Math.abs(si))) * dt; this.si += clamp(to - si, -sr, sr);
+    const lim = Math.min(0.62, Math.atan(this.L * this.mu * G * 0.92 / Math.max(14, vf * vf)) + 0.014), beta = av > 4 ? clamp(this.slip, -0.5, 0.5) : 0, want = this.si * lim + (vf > 0 ? beta * 0.55 : 0), rate = (1.5 + 3 / (1 + av * 0.12)) * dt;   // + light countersteer help
     this.steer += clamp(want - this.steer, -rate, rate);
     const n = clamp(Math.ceil(dt * 120), 1, 14), h = dt / n; for (let i = 0; i < n; i++) this.step(h);
     this.audio(dt); this.visual(dt, I);
@@ -95,10 +97,11 @@ export class Car {
     // sprung body: nose dives under braking, rolls out of corners
     const st = Math.min(dt, 0.033), tp = clamp(this.ax * 0.0062, -0.055, 0.045), tr = clamp(this.ay * 0.0078, -0.075, 0.075), v = this.veh, env = this.P.ctx.env;
     this.spV += ((tp - this.sp) * 95 - this.spV * 9) * st; this.sp += this.spV * st; this.srV += ((tr - this.sr) * 85 - this.srV * 8.5) * st; this.sr += this.srV * st; this.hv -= clamp(this.stepV - this.vf * Math.sin(this.pT) * dt, -0.3, 0.3); this.stepV = 0; this.hvV += (-this.hv * 190 - this.hvV * 17) * st; this.hv = clamp(this.hv + this.hvV * st, -0.16, 0.16);
-    if (I) { if (I.hit('lights')) { this.lights = (this.lights + 1) % 3; this.manual = true; } if (I.hit('sigL')) this.sig = this.sig === -1 ? 0 : -1; if (I.hit('sigR')) this.sig = this.sig === 1 ? 0 : 1; }
+    if (I) { if (I.hit('lights')) { this.lights = (this.lights + 1) % 3; this.manual = true; } if (I.hit('sigL')) { this.sig = this.sig === -1 ? 0 : -1; this.sigA = 0; } if (I.hit('sigR')) { this.sig = this.sig === 1 ? 0 : 1; this.sigA = 0; }
+      if (this.sig) { this.sigA += this.r * dt * this.sig; if (this.sigA > 0.6 && this.steer * this.sig < 0.03) this.sig = 0; } }      // the lever springs back when the wheel does
     if (!this.manual) this.lights = env.lightsOn || env.rain > 0.2 || env.fog > 0.6 ? 1 : 0;
     const lk = this.lights + this.sig * 10 + (this.rev ? 100 : 0) + (I ? 0 : 1000); if (lk !== this.lk) { this.lk = lk; v.setLights?.({ head: I ? this.lights : 0, left: this.sig < 0, right: this.sig > 0, reverse: this.rev && !!I }); this.P.beams?.set(this, I ? this.lights : 0); }
-    const bk = !!I && this.brk > 0.05; if (bk !== this.bk) { this.bk = bk; v.setBrake?.(bk ? 1 : 0); }
+    const bk = !!I && (this.brk > 0.05 || this.thr < 0.03 && !this.rev && Math.abs(this.vf) < 0.3); if (bk !== this.bk) { this.bk = bk; v.setBrake?.(bk ? 1 : 0); }
     v.setSteer?.(-this.steer); v.setWheels?.(this.dist); v.setPose?.(this.sp, this.sr); v.setGauges?.({ speed: Math.abs(this.vf) * 3.6, rpm: this.rpm / 7000, gear: this.rev ? 'R' : 'D' }); v.update?.(dt); this.apply();
   }
   apply() { const o = this.obj; o.position.set(this.x, this.y, this.z); o.rotation.set(this.pT, -this.yaw, this.rT); if (this.veh.body) this.veh.body.position.y = this.hv; o.updateMatrixWorld(true); }
@@ -107,9 +110,10 @@ export class Car {
     this.lookY += I.lookX; this.lookP += I.lookY; if (sp > 2 && !I.dragging && !I.touch.looking && performance.now() - I.lastLook > 1400) { const k = Math.exp(-2.6 * dt); this.lookY *= k; this.lookP *= k; } this.lookY = Math.atan2(Math.sin(this.lookY), Math.cos(this.lookY));
     const j = S.motionFx ? this.shake * 0.05 + clamp((sp - 28) / 40) * 0.004 : 0, jx = Math.sin(P.time * 71) * j, jy = Math.sin(P.time * 83 + 1) * j;
     if (mode === 'chase') {
-      const vd = sp > 3 && this.vf > 0 ? Math.atan2(this.vx, -this.vz) : this.yaw, want = this.yaw + clamp(Math.atan2(Math.sin(vd - this.yaw), Math.cos(vd - this.yaw)), -0.7, 0.7) * 0.6; if (this.camYaw === undefined) this.camYaw = want; this.camYaw += Math.atan2(Math.sin(want - this.camYaw), Math.cos(want - this.camYaw)) * (1 - Math.exp(-(3.2 + sp * 0.06) * dt));
-      this.lookP = clamp(this.lookP, -1.2, 0.5); const y = this.camYaw + this.lookY, el = clamp(0.2 - this.lookP * 0.9 - this.pT * 0.5, -0.05, 1.35), D = d.length * 1.02 + 1.9 + clamp(sp / 40) * 1.6, H = d.height * 0.82, px = this.x, py = this.y + H + this.hv, pz = this.z, ce = Math.cos(el), dx = -Math.sin(y) * ce, dy = Math.sin(el), dz = Math.cos(y) * ce;
-      const m = clamp(W.raycast(px, py, pz, dx, dy, dz, D + 0.4, this.key) - 0.4, 1.2, D); this.arm = this.arm === undefined || m < this.arm ? m : this.arm + (m - this.arm) * (1 - Math.exp(-3 * dt)); const X = px + dx * this.arm, Z = pz + dz * this.arm, Y0 = py + dy * this.arm; let Y = Math.max(Y0, W.floorAt(X, Z, Y0, 0.6) + 0.45); if (W.wy === W.wy) Y = Math.max(Y, W.wy + 0.5);
+      const vd = sp > 3 && this.vf > 0 ? Math.atan2(this.vx, -this.vz) : this.yaw, want = this.yaw + clamp(Math.atan2(Math.sin(vd - this.yaw), Math.cos(vd - this.yaw)), -0.7, 0.7) * 0.6 + this.lead; this.lead += (clamp(this.r * (this.vf > 0 ? 0.45 : 0), -0.42, 0.42) - this.lead) * (1 - Math.exp(-3.5 * dt)); if (this.camYaw === undefined) this.camYaw = want; this.camYaw += Math.atan2(Math.sin(want - this.camYaw), Math.cos(want - this.camYaw)) * (1 - Math.exp(-(3.2 + sp * 0.06) * dt));
+      this.lookP = clamp(this.lookP, -1.2, 0.5); const y = this.camYaw + this.lookY, el = clamp(0.2 + (this.back = lerp(this.back || 0, this.rev && this.vf < -0.4 ? 0.16 : 0, 1 - Math.exp(-2.5 * dt))) - this.lookP * 0.9 - this.pT * 0.5, -0.05, 1.35), D = d.length * 1.02 + 1.9 + clamp(sp / 40) * 1.6, H = d.height * 0.82, px = this.x, py = this.y + H + this.hv, pz = this.z, ce = Math.cos(el), dx = -Math.sin(y) * ce, dy = Math.sin(el), dz = Math.cos(y) * ce;
+      const back = d.length / 2 + 1.8, tr = this.trafficRay(px, py, pz, dx, dy, dz, D + 0.4) - 0.4, close = tr < back; this.over = lerp(this.over || 0, close ? Math.max(0, this.rayTop + 0.45 - py) : 0, 1 - Math.exp(-(close ? 9 : 1.5) * dt));      // right in front of another vehicle: look over it, never from inside the own car
+      const m = clamp(Math.min(W.raycast(px, py, pz, dx, dy, dz, D + 0.4, this.key) - 0.4, Math.max(tr, back)), 1.2, D); this.arm = this.arm === undefined || m < this.arm ? m : this.arm + (m - this.arm) * (1 - Math.exp(-3 * dt)); const X = px + dx * this.arm, Z = pz + dz * this.arm, Y0 = py + dy * this.arm; let Y = Math.max(Y0, W.floorAt(X, Z, Y0, 0.6) + 0.45, this.over > 0.02 ? py + this.over : -1e9); if (W.wy === W.wy) Y = Math.max(Y, W.wy + 0.5);
       const lx = this.x + Math.sin(y) * 1.4 - X, ly = this.y + H * 0.95 - Y + clamp(sp / 40) * 0.3, lz = this.z - Math.cos(y) * 1.4 - Z; cam.position.set(X + jx, Y + jy, Z); cam.rotation.set(Math.atan2(ly, Math.hypot(lx, lz)), -Math.atan2(lx, -lz), S.motionFx ? clamp(-this.ay * 0.0022, -0.02, 0.02) : 0); P.nearHint = 0.15;
     } else {
       const ck = mode === 'cockpit', e = this.tv || (this.tv = new THREE.Vector3()), q = this.q1 || (this.q1 = new THREE.Quaternion()), E = this.e1 || (this.e1 = new THREE.Euler(0, 0, 0, 'YXZ')); this.lookP = clamp(this.lookP, -1.1, 1); this.lookY = clamp(this.lookY, -2.6, 2.6);
@@ -117,6 +121,13 @@ export class Car {
       E.set(this.lookP + this.sp * (ck ? 0.35 : 1), -this.lookY - (S.motionFx ? clamp(this.steer * 0.35, -0.12, 0.12) : 0), this.sr * (ck ? 0.3 : 1)); cam.quaternion.copy(this.obj.quaternion).multiply(q.setFromEuler(E)); P.nearHint = ck ? 0.05 : 0.1;
     }
     return S.fov + (S.motionFx ? clamp((sp - 8) / 35) * 13 : 0) + (mode === 'cockpit' ? 2 : 0);
+  }
+  /** how far the camera's arm reaches before it runs into a truck, bus or streetcar */
+  trafficRay(px, py, pz, dx, dy, dz, D) {
+    const V = this.P.nearCars; let best = D; for (let k = 0; k < V.length; k++) {
+      const q = V[k], h = q.kind === 'transit' ? 3.4 : q.ref.dims?.height ?? 1.6; if (py > q.y + h + 0.3 && dy >= 0) continue; const s = Math.sin(q.yaw), c = -Math.cos(q.yaw), ox = px - q.x, oz = pz - q.z, f = ox * s + oz * c, r = oz * s - ox * c, df = dx * s + dz * c, dr = dz * s - dx * c; let a = 0, b = best;
+      for (const [o, d, e] of [[f, df, q.len / 2 + 0.3], [r, dr, q.r + 0.3]]) { if (Math.abs(d) < 1e-5) { if (Math.abs(o) > e) b = -1; continue; } const u = (-e - o) / d, v = (e - o) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } if (a < b && a > 0 && py + dy * a < q.y + h + 0.3) { best = a; this.rayTop = q.y + h; }
+    } return best;
   }
   /** leave it parked: solid for walkers, usable again */
   park() { this.update(0.001, null); this.vx = this.vz = this.r = 0; const s = Math.sin(this.yaw), c = -Math.cos(this.yaw), l = this.dims.length / 2, w = this.dims.width / 2, p = (f, r) => [this.x + s * f - c * r, this.z + c * f + s * r]; this.P.ctx.collision.addSolids(this.key, [{ poly: [p(l, -w), p(l, w), p(-l, w), p(-l, -w)], y0: this.y - 0.2, y1: this.y + this.dims.height, vehicle: true }]); this.parked = true; }

@@ -51,7 +51,9 @@ export function createStations(ctx, routes, group, H) {
   /** walk up / down: put the player beside the track of the next train */
   const enter = (d) => { const P = services.get('player'), q = next(d.key, null, d.only); if (!q || !P) return; if (d.sub) { if (q.s < 45) H.board(q.v); else services.get('ui')?.toast?.(`${d.name}: ${sign(q)} ${inT(q.s)}`, { ms: 4000 }); return; } /* no underground platforms are modelled: you join the train as it runs into the station */ const c = q.r.legs[q.e.leg].at(q.e.s - q.r.type.length / 2, {}); const R = at(q.e.px, q.e.pz, 6), y = R ? R.y : H.ballast(q.e.px, q.e.pz, c.y) + 0.36; P.teleport(q.e.px, q.e.pz, Math.atan2(c.x - q.e.px, -(c.z - q.e.pz)) * 180 / Math.PI, y + 0.02); services.get('ui')?.toast?.(`${d.name}: ${sign(q)} ${inT(q.s)}`, { ms: 5000 }); };
   const doorFor = (key, x, z) => { let b = null, bd = 1e9; for (const d of doors) if (d.key === key) { const q = Math.hypot(d.x - x, d.z - z); if (q < bd) { bd = q; b = d; } } return b; };
-  const leave = () => { const P = services.get('player'), p = P?.position, d = info.key && doorFor(info.key, p.x, p.z); if (!d) return; const o = events.get(info.key)[0].e; P.teleport(d.x, d.z, Math.atan2(d.x - o.px, -(d.z - o.pz)) * 180 / Math.PI); };
+  /** a free spot next to an entrance, not inside its sign post */
+  const beside = (d) => { const W = services.get('player')?._?.world; for (const r of [1.6, 2.4, 3.2]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.6, x = d.x + Math.sin(a) * r, z = d.z + Math.cos(a) * r, y = d.y || ctx.heightAt(x, z); if (!W?.blocked || !W.blocked(x, z, 0.45, y + 0.45, y + 1.75)) return [x, z]; } return [d.x, d.z]; };
+  const leave = () => { const P = services.get('player'), p = P?.position, d = info.key && doorFor(info.key, p.x, p.z); if (!d) return; const o = events.get(info.key)[0].e; const s = beside(d); P.teleport(s[0], s[1], Math.atan2(d.x - o.px, -(d.z - o.pz)) * 180 / Math.PI); };
   function update(dt, p, walking) {
     clock -= dt; slow -= dt;
     if (slow <= 0) { slow = 1; const c = ctx.camera.position, W = services.get('player')?._?.world, G = services.get('ground');
@@ -61,5 +63,5 @@ export function createStations(ctx, routes, group, H) {
     const R = at(p.x, p.z, 0.4); if (R && Math.abs(R.y - p.y) < 0.8 && !R.sub) { info.plat = R; info.key = keyAt(p.x, p.z); info.n = info.key && (next(info.key, p) || next(info.key)); if (info.n) info.text = `${sign(info.n)} ${info.n.s < 1 ? 'is here' : inT(info.n.s)}`; return info; }
     let bd = 6; for (const d of doors) { const D = Math.hypot(d.x - p.x, d.z - p.z); if (D < bd && Math.abs(d.y - p.y) < 4) { bd = D; info.d = d; info.dist = D; } } if (info.d) { info.n = next(info.d.key, null, info.d.only); if (info.n) info.text = `${sign(info.n)} ${info.n.s < 1 ? 'is here' : inT(info.n.s)}`; } return info;
   }
-  return { at, next, sign, inT, enter, leave, doors, doorFor, update, info, events, rings };
+  return { at, next, sign, inT, enter, leave, beside, doors, doorFor, update, info, events, rings };
 }

@@ -92,7 +92,8 @@ export function section(sp, lod) {
     const lx = I.lamp ?? 0.55, lp = S('#fff6e6', 0.5, 0, K.LAMP); for (const x of lx ? [-lx, lx] : [0]) for (let z = za + 0.3; z < zc - 0.3; z += 1.5) b.quad([x - 0.07, sp.ceil - 0.012, z], [x + 0.07, sp.ceil - 0.012, z], [x + 0.07, sp.ceil - 0.012, Math.min(z + 1.38, zc - 0.1)], [x - 0.07, sp.ceil - 0.012, Math.min(z + 1.38, zc - 0.1)], lp);
     for (const [e, z, dir] of [[sp.front, za, 1], [sp.back, zc, -1]]) if (e?.bulk) { const ww = halfAt(P, 1.4) - 0.05, st = I.wall(0.6), gl = S('#14181a', 0.1, 0.2), A = (x0, x1, y0, y1, s) => dir > 0 ? b.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], s) : b.quad([x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z], s); A(-ww, ww, sp.floor, sp.floor + 0.95, st); A(-ww, ww, sp.floor + 0.95, sp.floor + 1.95, gl); A(-ww, ww, sp.floor + 1.95, sp.ceil, st); const y = sp.floor + 2.0, k = S('#ffffff', 0.4, 0, K.NEXT); A(-0.55, 0.55, y, Math.min(y + 0.16, sp.ceil), k); const n = b.p.length / 3 - 4; for (let q = 0; q < 4; q++) b.p[(n + q) * 3 + 2] += dir * 0.02; }
   }
-  sp.extra?.(b, lod, G); return { solid: b.build(), glass: detail ? G.build() : null, tris: b.i.length / 3 };
+  sp.extra?.(b, lod, G); if (detail) sp.seats = b.seats || [];      // [x, floor, z, ry] each, for passengers
+  return { solid: b.build(), glass: detail ? G.build() : null, tris: b.i.length / 3 };
 }
 const outline = (P) => P.map(p => [p[1], p[0]]);
 function endCap(b, P, z, dir, st) { const o = outline(P); for (let i = 0; i < o.length - 1; i++) { const a = [-o[i][0], o[i][1], z], c = [o[i][0], o[i][1], z], d = [o[i + 1][0], o[i + 1][1], z], e = [-o[i + 1][0], o[i + 1][1], z]; dir > 0 ? b.quad(a, c, d, e, st) : b.quad(c, a, e, d, st); } }
@@ -107,4 +108,4 @@ function noseMesh(b, G, P, N, zE, dir, bandYs, detail) {
   if (N.sign) { const { y0, y1, w, out = 0.03 } = N.sign, z = F(0, (y0 + y1) / 2)[2] + dir * out, z2 = F(0, y1)[2] + dir * out, z1 = F(0, y0)[2] + dir * out, st = S('#ffffff', 0.3, 0, K.SIGN), a = [-w / 2, y0, z1], c = [w / 2, y0, z1], d = [w / 2, y1, z2], e = [-w / 2, y1, z2]; dir > 0 ? b.quad(a, c, d, e, st) : b.quad(c, a, e, d, st); }
 }
 /** seat for one: x,z = centre of the cushion, ry = facing (0 = faces -Z / forward) */
-export function seat(b, x, y, z, ry, st, frame) { b.at(x, y, z, ry, () => { b.box(0, 0.40, 0, 0.44, 0.07, 0.42, st); b.box(0, 0.47, 0.21, 0.44, 0.52, 0.06, st, frame); b.box(0, 0.99, 0.21, 0.36, 0.09, 0.05, frame); b.box(0, 0.05, 0.05, 0.1, 0.35, 0.3, frame); }); }
+export function seat(b, x, y, z, ry, st, frame) { (b.seats ||= []).push([x, y, z, ry]); b.at(x, y, z, ry, () => { b.box(0, 0.40, 0, 0.44, 0.07, 0.42, st); b.box(0, 0.47, 0.21, 0.44, 0.52, 0.06, st, frame); b.box(0, 0.99, 0.21, 0.36, 0.09, 0.05, frame); b.box(0, 0.05, 0.05, 0.1, 0.35, 0.3, frame); }); }
