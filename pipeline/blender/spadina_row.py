@@ -254,9 +254,35 @@ def b425(k, w, H):
         for i in range(3): z = -1.4 - i * .55; [(k.box("room", x, x + .5, y, y + .03, z - .3, z, 0x9a8468, 0, True), [k.box("room", x + .04 + q * .15, x + .15 + q * .15, y + .03, y + .1 + R.random() * .2, z - .2, z - .05, R.choice((0xc22a26, 0xe9e4d6, 0xc99a3c, 0x3c6a4c, 0x34507c)), 0, True) for q in range(3)]) for x in (5.25, 6.75) for y in (.6, 1.1, 1.6)]
     interior(k, 5.18, e - .18, 2.9, -.95, 2.6, 0xc9b48c, 0x7a6a58, 0xd4cfc0, [(6.2, 2.85, -1.6, 0xfff0d8, 20), (6.2, 2.85, -2.8, 0xfff0d8, 20)], room)
 
-B += [("421", 28.0, 7.28, 7.9), ("425", 35.28, 8.74, 7.9)]
-JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401, b421, b425)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
-for (n, x, w, H), fn in JOBS: R.seed(int(n)); k = KITS[n] = Kit(); k.x = x; k.uv = UV; fn(k, w, H)
+# ------------------------------------------------------------------------------------------------ 474: Rexall at the south-west corner of College; the Spadina front and the College front (not on the picture, kept plain)
+FONT = lambda n: str(W.parent / "fonts" / f"{n}.ttf")
+def rex_panels(k, x0, x1, y0, y1, nx, ny, z=.32):
+    k.box("plain", x0, x1, y0 - .12, y0, -.05, z, 0x2b3134, .02); k.box("plain", x0 - .04, x1 + .04, y1, y1 + .12, -.3, z + .04, 0x3a4448, .02); k.box("plain", x0, x0 + .06, y0, y1, -.05, z, 0x2a8c98, .02); k.box("plain", x1 - .06, x1, y0, y1, -.05, z, 0x2a8c98, .02)
+    for i in range(nx):
+        for j in range(ny): a, b, c, d = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx, y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny; k.pic("sign", "turq", a + .012, b - .012, c + .012, d - .012, z, lin(0xffffff, .93 + R.random() * .07))
+    k.quad("plain", (x0, y0, z - .02), (x1, y0, z - .02), (x1, y1, z - .02), (x0, y1, z - .02), 0x17606a)
+def b474e(k, w, H):
+    m = 11.6; st = 0xa3a5a2; dk = 0x2c2f31; rex_panels(k, .06, m, 3.5, H - .15, 7, 4)
+    k.text("sign", "Rexall", FONT("Poppins"), 5.6, 5.75, .325, 1.75, .1, 0xf4f8f8, 3); k.text("sign", "Drugstore", FONT("Poppins"), 7.85, 4.95, .325, .72, .06, 0xf4f8f8)
+    k.box("plain", 0, m + .1, 2.95, 3.4, -.1, .55, dk, .025); z = -.05; k.box("plain", 0, .3, -.7, 2.95, -.1, .2, dk); k.box("plain", 0, 9.35, -.7, .3, -.15, .08, 0x4b4f50, .015); shopwin(k, .3, 9.35, .3, 2.95, z, 0x3a3f42, 5, None, .07)
+    k.box("plain", 9.35, 9.5, -.7, 2.95, -.4, .12, dk); door(k, 9.55, 1.05, 2.25, z - .1, 0xb4b8ba, True, y=.05); k.box("plain", 9.5, 10.65, 2.3, 2.95, z - .15, z, 0x3a3f42); k.box("plain", 10.65, m + .1, -.7, 2.95, -.4, .12, 0x3b322c, .02); k.box("plain", 9.5, 10.65, -.7, .05, -.8, .05, 0x77746e)
+    k.pic("sign", "late", 7.9, 8.45, 2.0, 2.58, z + .03) ; k.box("plain", 2.6, 6.2, 2.42, 2.8, -.5, -.46, 0x2b3032, .01); k.quad("sign", (.37, .37, z + .012), (9.28, .37, z + .012), (9.28, .95, z + .012), (.37, .95, z + .012), 0xdfe8ea, UV["shade"][:2] + [UV["shade"][2], UV["shade"][1] + .04])
+    def room(k):
+        for i in range(5): x = 1.1 + i * 1.75; k.box("room", x, x + .5, .1, 1.7, -3.9, -1.0, 0xe9ecec, 0, True); [k.box("room", x - .02 + (.02 if s else -.02), x + .52, .35 + j * .42, .62 + j * .42, -3.85 + q * .36, -3.55 + q * .36, R.choice((0x2c96aa, 0xd84a3c, 0xf0c446, 0x5078be, 0x78aa5a, 0xe696b4, 0xf0f0f0)), 0, True) for s in (0,) for j in range(3) for q in range(8)]; [k.box("room", x + .04, x + .46, .35 + j * .42, .62 + j * .42, -1.0, -.97, R.choice((0x2c96aa, 0xd84a3c, 0xf0c446, 0x5078be)), 0, True) for j in range(3)]
+        k.box("room", .5, 9.0, 2.0, 2.45, -4.72, -4.66, 0x2fb0bc, 0, True)
+    interior(k, .3, 10.7, 2.95, -.2, 4.6, 0xe4e8e8, 0xb9bab4, 0xeef0f0, [(x, 2.88, zz, 0xf4f8ff, 30) for x in (1.8, 5.4, 9.0) for zz in (-1.4, -3.4)], room)
+    a, b = m + .1, w; k.wall("plain", a, b, 3.4, H, .0, [], st, .1); k.box("plain", a - .02, w + .02, H - .02, H + .12, -.3, .1, 0x4a4d4e, .02); [k.box("plain", a, b, y - .008, y + .008, 0, .006, 0x7c7f7d, 0) for y in (5.0, 6.6)]; k.pic("sign", "late", a + 1.2, a + 2.9, 4.9, 6.7, .03)
+    k.box("plain", a, b, 2.95, 3.4, -.1, .4, dk, .02); k.wall("bred", a, b, -.7, 2.0, .0, [], 0x7a4a38, .1); k.box("plain", a, b, 2.0, 2.95, -.05, .02, 0x4a3a34, 0); k.box("plain", a + .3, b - .3, 2.12, 2.82, .0, .12, 0x2a8c98, .02); k.pic("sign", "rexstrip", a + .33, b - .33, 2.14, 2.8, .123); k.box("plain", b - .22, b, -.7, 3.4, -.05, .14, 0x55423a, .02)
+    y = H + .45; [k.tube("plain", (x, H, -1.3), (x, y + 2.35, -1.3), .06, 0x55585a, 6) for x in (1.4, 3.6, 5.8)]; [k.tube("plain", (x, H, -2.6), (x, y + 1.9, -1.35), .04, 0x55585a, 5) for x in (1.4, 3.6, 5.8)]; k.box("plain", .5, 6.7, y - .06, y + 2.5, -1.3, -1.16, 0x33373a, .02); k.pic("sign", "billboard", .58, 6.62, y + .02, y + 2.42, -1.155); k.box("plain", .5, 6.7, y - .2, y - .14, -1.2, -.5, 0x6a6e70, .01); [k.tube("plain", (x, y - .15, -.55), (x, y - .02, -.45), .05, 0x2a2c2e, 6) for x in (1.5, 3.6, 5.7)]
+def b474n(k, w, H):
+    st = 0xa3a5a2; dk = 0x2c2f31; k.wall("plain", 0, w, 3.4, H, 0, [], st, .1); k.box("plain", -.02, w + .02, H - .02, H + .12, -.3, .1, 0x4a4d4e, .02); [k.box("plain", 0, w, y - .008, y + .008, 0, .006, 0x7c7f7d, 0) for y in (5., 6.6)]; [k.box("plain", x - .008, x + .008, 3.4, H, 0, .006, 0x7c7f7d, 0) for x in np.arange(3.48, w, 3.48)]
+    k.box("plain", 0, w, 2.95, 3.4, -.1, .3, dk, .02); HO = [(1.2 + i * 4.1, 4.3 + i * 4.1, .9, 2.8) for i in range(4)] ; k.wall("bred", 0, w - 3.2, -.7, 2.95, 0, HO, 0x7a4a38, .14, 0x4a3a34)
+    for a, b, c, d in HO: k.box("plain", a, b, c, c + .06, -.14, .02, dk, .01); [k.box("plain", x, x + .06, c, d, -.14, -.06, dk, .008) for x in (a, (a + b) / 2, b - .06)]; k.box("plain", a, b, d - .06, d, -.14, -.06, dk, .008); k.pic("pane", "shade", a + .06, b - .06, c + .06, d - .06, -.12, 0x9fd4da)
+    k.wall("plain", w - 3.2, w, -.7, 2.95, 0, [(w - 2.6, w - 1.5, .05, 2.3)], st, .2, dk); door(k, w - 2.6, 1.1, 2.2, -.18, 0x4c5052, False, y=.05); rex_panels(k, 1.0, 5.6, 3.9, 6.9, 3, 2, .2); k.text("sign", "Rexall", FONT("Poppins"), 1.55, 5.0, .205, 1.3, .08, 0xf4f8f8)
+
+B += [("421", 28.0, 7.28, 7.9), ("425", 35.28, 8.74, 7.9), ("474e", 50, 16.32, 8.3), ("474n", 72, 20.85, 8.3)]
+JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401, b421, b425, b474e, b474n)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
+for (n, x, w, H), fn in JOBS: R.seed(int(''.join(c for c in n if c.isdigit()))); k = KITS[n] = Kit(); k.x = x; k.uv = UV; fn(k, w, H)
 
 # ================================================================ materials for baking and previews
 def emat(name, build): m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new("ShaderNodeOutputMaterial"); t.links.new(build(t.nodes, t.links), o.inputs[0]); return m

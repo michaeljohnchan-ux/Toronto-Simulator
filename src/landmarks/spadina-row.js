@@ -1,7 +1,7 @@
-/* Buildings modelled in Blender (pipeline/blender): 401-409 Spadina Avenue, one entry in LOTS per finished building. Every vertex carries the kind of its surface, so the opaque parts of the whole
-   row are one draw and the shop windows another. Contact shadows, rain streaks and paint wear were baked in Blender and are laid on from the front; the rooms behind the glass carry their own baked light. */
+/* Buildings modelled in Blender (pipeline/blender) along Spadina Avenue, one entry in LOTS per finished front. Every vertex carries the kind of its surface, so the opaque parts of a whole
+   group are one draw and the shop windows another. Contact shadows, rain streaks and paint wear were baked in Blender and are laid on from the front; the rooms behind the glass carry their own baked light. */
 import { HB, THREE, plain, flatRoof, terrainFor } from './_hoods_lib.js';
-/* id: [south end of the front, north end, outline of the main block from the south end round to the north end, colour of its other walls, lower parts behind [[outline, height]], solid things in front [[x0, x1, z0, z1, height]]] */
+/* id: [the end of the front on the right of somebody looking at it, the end on the left, outline of the main block from the right end round to the left end (or the id of the front whose block this one shares, at a corner), colour of its other walls, lower parts behind [[outline, height]], solid things in front [[x0, x1, z0, z1, height]]] */
 const LOTS = {
   405: [[-1018.1, -1555.65], [-1019.63, -1560.57], [[-1018.1, -1555.65], [-1004.85, -1559.75], [-1005.13, -1560.65], [-1003.7, -1561.1], [-1004.95, -1565.1], [-1019.63, -1560.57]], 0x8e5a48],
   407: [[-1019.63, -1560.57], [-1021.22, -1565.7], [[-1019.63, -1560.57], [-1001.6, -1566.13], [-1002.75, -1569.88], [-1007.8, -1568.32], [-1008.17, -1569.6], [-1021.22, -1565.7]], 0x9a8c80],
@@ -10,10 +10,12 @@ const LOTS = {
   401: [[-1015, -1545.67], [-1016.52, -1550.57], [[-1015, -1545.67], [-999.92, -1550.35], [-1001.42, -1555.25], [-1016.52, -1550.57]], 0x7a7068],
   421: [[-1030.75, -1592.95], [-1032.83, -1599.9], [[-1030.75, -1592.95], [-1016.4, -1597.12], [-1018.48, -1604.07], [-1032.83, -1599.9]], 0x9fa5a4, [[[[-1016.4, -1597.12], [-992.22, -1604.13], [-994.4, -1611.32], [-1018.48, -1604.07]], 3.8]], [[2.95, 4.15, .4, 1.15, .8], [5.15, 6.35, .4, 1.15, .8]]],
   425: [[-1032.83, -1599.9], [-1035.33, -1608.28], [[-1032.83, -1599.9], [-1017.5, -1604.46], [-1019.95, -1612.86], [-1035.33, -1608.28]], 0x7c5a4c, [[[[-1017.5, -1604.46], [-1002.25, -1609], [-1003.55, -1613.32], [-1005.88, -1612.65], [-1007.08, -1616.67], [-1019.95, -1612.86]], 6.1]], [[5.3, 5.85, .3, .5, 1.5]]],
+  '474e': [[-1097.55, -1674.42], [-1092.55, -1658.88], [[-1097.55, -1674.42], [-1117.4, -1668.07], [-1112.42, -1652.53], [-1092.55, -1658.88]], 0xa3a5a2],
+  '474n': [[-1117.4, -1668.07], [-1097.55, -1674.42], '474e', 0xa3a5a2],
 };
-export const DONE = [401, 403, 405, 407, 409, 421, 425];
-const X = -1018.9, Z = -1558.1, tmp = {};
-const lots = DONE.map(id => { const [s, n, poly, back, rear = [], things = []] = LOTS[id], dx = s[0] - n[0], dz = s[1] - n[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w; return { id: String(id), n, s, poly, back, rear, things, w, ux, uz, nx: -uz * (-uz < 0 ? 1 : -1), nz: ux * (-uz < 0 ? 1 : -1) }; });
+const GROUPS = [{ id: 'spadina-row', name: 'Spadina Avenue', X: -1018.9, Z: -1558.1, ids: [401, 403, 405, 407, 409, 421, 425] }, { id: 'spadina-college', name: 'Spadina and College', X: -1097.6, Z: -1668, ids: ['474e', '474n'] }], tmp = {};
+const lotsOf = (ids) => { const L = ids.map(id => { const [s, n, poly, back, rear = [], things = []] = LOTS[id], dx = s[0] - n[0], dz = s[1] - n[1], w = Math.hypot(dx, dz), ux = dx / w, uz = dz / w; return { id: String(id), n, s, poly, back, rear, things, w, ux, uz, nx: -uz, nz: ux }; }); for (const l of L) { l.kin = L.filter(q => q === l || q.poly === l.id || q.id === l.poly || (typeof l.poly === 'string' && q.poly === l.poly)); l.block = typeof l.poly !== 'string'; } return L; };
+const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < .05;
 const at = (l, a, o) => [l.n[0] + l.ux * a + l.nx * o, l.n[1] + l.uz * a + l.nz * o];
 const undiff = (a, n) => { for (let k = 0; k < a.length; k += n) for (let i = k + 1; i < k + n; i++) a[i] += a[i - 1]; return a; };
 const image = (ctx, name, srgb) => tmp[name] ||= fetch(ctx.url('data/built/' + name + '.webp')).then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(bmp => { const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; t.onUpdate = () => { bmp.close?.(); t.onUpdate = null; }; return t; });
@@ -35,15 +37,17 @@ function solidMat(ctx, light, atlas) {
   m.customProgramCacheKey = () => 'built'; return ctx.materials.register(m);
 }
 function glassMat(ctx) { const m = new THREE.MeshStandardMaterial({ color: 0x9fb0b4, roughness: .05, metalness: 0, transparent: true, opacity: .16, depthWrite: false, envMapIntensity: 1.6 }); m.name = 'builtGlass'; return ctx.materials.register(m, { snow: false }); }
-const base = (ctx, l) => { let y = 1e9; for (const a of [.1, .3, .5, .7, .9]) y = Math.min(y, ctx.heightAt(...at(l, l.w * a, .35))); return y; };
+const base = (ctx, L) => { let y = 1e9; for (const l of L.kin) for (const a of [.1, .3, .5, .7, .9]) y = Math.min(y, ctx.heightAt(...at(l, l.w * a, .35))); return y; };
 
+function landmark({ id: gid, name: title, X, Z, ids }) {
+const lots = lotsOf(ids), blocks = lots.filter(l => l.block), near = [[X, Z], ...lots.map(l => at(l, l.w / 2, 1))];
 async function build(lib, ctx) {
-  await terrainFor(ctx, [[X, Z], [X + 40, Z]]); const [P, atlas, light] = await Promise.all([ctx.loadPack('data/built/built.bin'), image(ctx, 'atlas', true), image(ctx, 'light', false)]), Y = ctx.heightAt(X, Z), g = new THREE.Group(), b = new HB();
+  await terrainFor(ctx, near); const [P, atlas, light] = await Promise.all([ctx.loadPack('data/built/built.bin'), image(ctx, 'atlas', true), image(ctx, 'light', false)]), Y = ctx.heightAt(X, Z), g = new THREE.Group(), b = new HB();
   const part = [[], []], sum = [0, 0]; let nv = 0; const vs = [];
   for (const l of lots) {
     const k = P.meta.b.findIndex(q => q.id === l.id), q = P.meta.b[k]; if (!q) continue; const n = P['m' + k].length, y0 = base(ctx, l) - Y, p = undiff(P['p' + k].slice(), n), u = undiff(P['u' + k].slice(), n), i = undiff(P['i' + k].slice(), P['i' + k].length); vs.push({ l, q, n, y0, p, N: P['n' + k], u, c: P['c' + k], m: P['m' + k], i, off: nv }); nv += n;
     // sides, back and roof of the surveyed block
-    const poly = l.poly.map(a => [a[0] - X, a[1] - Z]); b.col(l.back); const F = poly.length; for (let j = 0; j < F; j++) { const a = poly[j], c = poly[(j + 1) % F]; if (j === F - 1) continue; b.quad('plain', [a[0], y0 - 1.4, a[1]], [c[0], y0 - 1.4, c[1]], [c[0], y0 + q.h, c[1]], [a[0], y0 + q.h, a[1]]); } b.col(0x8a8680); b.cap('roof', poly, y0 + q.h);
+    if (l.block) { const poly = l.poly.map(a => [a[0] - X, a[1] - Z]); b.col(l.back); const F = poly.length; for (let j = 0; j < F; j++) { const a = poly[j], c = poly[(j + 1) % F]; if (l.kin.some(q => same(q.s, l.poly[(j + 1) % F]) && same(q.n, l.poly[j]))) continue; b.quad('plain', [a[0], y0 - 1.4, a[1]], [c[0], y0 - 1.4, c[1]], [c[0], y0 + q.h, c[1]], [a[0], y0 + q.h, a[1]]); } b.col(0x8a8680); b.cap('roof', poly, y0 + q.h); }
     for (const [R, h] of l.rear) { const p2 = R.map(a => [a[0] - X, a[1] - Z]); b.col(l.back, .9); b.prism('plain', p2, y0 - 1.4, y0 + h, { cap: false }); b.col(0x8a8680); b.cap('roof', p2, y0 + h); }
     ctx.collision.removeKey('built:' + l.id); if (l.things.length) ctx.collision.addSolids('built:' + l.id, l.things.map(([x0, x1, z0, z1, h]) => ({ poly: [at(l, x0, z0), at(l, x1, z0), at(l, x1, z1), at(l, x0, z1)], y0: y0 + Y - .5, y1: y0 + Y + h })));
   }
@@ -51,21 +55,22 @@ async function build(lib, ctx) {
   for (const { l, q, n, y0, p, N, u, c, m, i, off } of vs) {
     for (let v = 0; v < n; v++) { const o = off + v, x = p[v] / 1000, y = p[n + v] / 1000, z = p[2 * n + v] / 1000, w = at(l, x, z); pos[o * 3] = w[0] - X; pos[o * 3 + 1] = y + y0; pos[o * 3 + 2] = w[1] - Z; const a = N[v], d = N[2 * n + v]; nor[o * 4] = Math.round(a * l.ux + d * l.nx); nor[o * 4 + 1] = N[n + v]; nor[o * 4 + 2] = Math.round(a * l.uz + d * l.nz);
       const t = m[v] === 3 || m[v] === 4; uv[o * 2] = t ? u[v] / 65535 : u[v] / 2000 - 4; uv[o * 2 + 1] = t ? u[n + v] / 65535 : u[n + v] / 2000 - 4; if (m[v] === 1 || m[v] === 2) { uv[o * 2] /= 2; uv[o * 2 + 1] /= 2; }
-      for (let j = 0; j < 3; j++) { const e = c[j * n + v] / 255; col[o * 4 + j] = Math.round(e * e * 65535); } col[o * 4 + 3] = c[3 * n + v] * 257; al[o * 3] = q.light[0] + q.light[1] * Math.min(.998, Math.max(.002, (x + q.m) / (q.w + 2 * q.m))); al[o * 3 + 1] = q.light[2] * Math.min(.998, Math.max(.002, 1 - (y - q.y0) / q.hy)); al[o * 3 + 2] = m[v]; }
+      for (let j = 0; j < 3; j++) { const e = c[j * n + v] / 255; col[o * 4 + j] = Math.round(e * e * 65535); } col[o * 4 + 3] = c[3 * n + v] * 257; al[o * 3] = q.light[0] + q.light[1] * Math.min(.998, Math.max(.002, (x + q.m) / (q.w + 2 * q.m))); al[o * 3 + 1] = q.light[3] + q.light[2] * Math.min(.998, Math.max(.002, 1 - (y - q.y0) / q.hy)); al[o * 3 + 2] = m[v]; }
     const s = q.solid; for (const [k, a, e] of [[0, 0, s], [1, s, i.length]]) { const r = new Uint32Array(e - a); for (let j = a; j < e; j++) r[j - a] = i[j] + off; part[k].push(r); sum[k] += r.length; }
   }
   const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), uv: new THREE.BufferAttribute(uv, 2), color: new THREE.BufferAttribute(col, 4, true), aLight: new THREE.BufferAttribute(al, 3) };
-  part.forEach((r, k) => { const G = new THREE.BufferGeometry(), I = new (nv > 65535 ? Uint32Array : Uint16Array)(sum[k]); let o = 0; for (const a of r) { I.set(a, o); o += a.length; } for (const n in A) G.setAttribute(n, A[n]); G.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(G, k ? glassMat(ctx) : solidMat(ctx, light, atlas)); m.name = k ? 'built-glass' : 'built'; m.castShadow = !k; m.receiveShadow = true; if (k) m.renderOrder = 2; g.add(m); });
+  part.forEach((r, k) => { const G = new THREE.BufferGeometry(), I = new (nv > 65535 ? Uint32Array : Uint16Array)(sum[k]); let o = 0; for (const a of r) { I.set(a, o); o += a.length; } for (const n in A) G.setAttribute(n, A[n]); G.setIndex(new THREE.BufferAttribute(I, 1)); const m = new THREE.Mesh(G, k ? tmp.glassM ||= glassMat(ctx) : tmp.solidM ||= solidMat(ctx, light, atlas)); m.name = k ? 'built-glass' : 'built'; m.castShadow = !k; m.receiveShadow = true; if (k) m.renderOrder = 2; g.add(m); });
   g.add(b.build({ plain: plain(lib), roof: flatRoof(lib) })); return g;
 }
 /** beyond 160 m: the same fronts as pictures baked in Blender on the plain blocks */
 async function buildFar(lib, ctx) {
-  await terrainFor(ctx, [[X, Z], [X + 40, Z]]); const [P, far] = await Promise.all([ctx.loadPack('data/built/built.bin'), image(ctx, 'far', true)]), Y = ctx.heightAt(X, Z), b = new HB();
-  for (const l of lots) { const q = P.meta.b.find(e => e.id === l.id); if (!q) continue; const y0 = base(ctx, l) - Y, a = at(l, 0, .1), c = at(l, l.w, .1), v = (y) => q.far[2] * (1 - (y - q.y0) / q.hy), u0 = q.far[0] + q.far[1] * q.m / (q.w + 2 * q.m), u1 = q.far[0] + q.far[1] * (1 - q.m / (q.w + 2 * q.m)); b.col(0xffffff); b.quad('far', [a[0] - X, y0 - .6, a[1] - Z], [c[0] - X, y0 - .6, c[1] - Z], [c[0] - X, y0 + q.h, c[1] - Z], [a[0] - X, y0 + q.h, a[1] - Z], [[u0, v(-.6)], [u1, v(-.6)], [u1, v(q.h)], [u0, v(q.h)]]); const poly = l.poly.map(e => [e[0] - X, e[1] - Z]); b.col(l.back); b.prism('plain', poly, y0 - 1.4, y0 + q.h, { cap: false }); b.col(0x8a8680); b.cap('plain', poly, y0 + q.h); }
+  await terrainFor(ctx, near); const [P, far] = await Promise.all([ctx.loadPack('data/built/built.bin'), image(ctx, 'far', true)]), Y = ctx.heightAt(X, Z), b = new HB();
+  for (const l of lots) { const q = P.meta.b.find(e => e.id === l.id); if (!q) continue; const y0 = base(ctx, l) - Y, a = at(l, 0, .1), c = at(l, l.w, .1), v = (y) => q.far[3] + q.far[2] * (1 - (y - q.y0) / q.hy), u0 = q.far[0] + q.far[1] * q.m / (q.w + 2 * q.m), u1 = q.far[0] + q.far[1] * (1 - q.m / (q.w + 2 * q.m)); b.col(0xffffff); b.quad('far', [a[0] - X, y0 - .6, a[1] - Z], [c[0] - X, y0 - .6, c[1] - Z], [c[0] - X, y0 + q.h, c[1] - Z], [a[0] - X, y0 + q.h, a[1] - Z], [[u0, v(-.6)], [u1, v(-.6)], [u1, v(q.h)], [u0, v(q.h)]]); if (!l.block) continue; const poly = l.poly.map(e => [e[0] - X, e[1] - Z]); b.col(l.back); b.prism('plain', poly, y0 - 1.4, y0 + q.h, { cap: false }); b.col(0x8a8680); b.cap('plain', poly, y0 + q.h); }
   const m = tmp.farM ||= ctx.materials.register(new THREE.MeshStandardMaterial({ map: far, roughness: .7, vertexColors: true })); return b.build({ far: m, plain: plain(lib) });
 }
-export default {
-  id: 'spadina-row', name: 'Spadina Avenue', x: X, z: Z, near: 160, far: 2500,
-  hide: { building: lots.flatMap(l => [l.poly, ...l.rear.map(q => q[0]), ...(l.rear.length ? [[...l.poly.slice(0, 2), ...l.rear[0][0].slice(1, -1), ...l.poly.slice(2)]] : [])]), sign: lots.map(l => [at(l, 0, -1.2), at(l, l.w, -1.2), at(l, l.w, 1.2), at(l, 0, 1.2)]), furniture: lots.filter(l => l.things.length).map(l => [at(l, -.1, 0), at(l, l.w + .1, 0), at(l, l.w + .1, 1.9), at(l, -.1, 1.9)]) },
-  solids: lots.flatMap(l => [{ poly: l.poly, y0: 20, y1: 39 }, ...l.rear.map(q => ({ poly: q[0], y0: 20, y1: 31.5 }))]), build, buildFar,
-};
+return {
+  id: gid, name: title, x: X, z: Z, near: 160, far: 2500,
+  hide: { building: blocks.flatMap(l => [l.poly, ...l.rear.map(q => q[0]), ...(l.rear.length ? [[...l.poly.slice(0, 2), ...l.rear[0][0].slice(1, -1), ...l.poly.slice(2)]] : [])]), sign: lots.map(l => [at(l, 0, -1.2), at(l, l.w, -1.2), at(l, l.w, 1.2), at(l, 0, 1.2)]), furniture: lots.filter(l => l.things.length).map(l => [at(l, -.1, 0), at(l, l.w + .1, 0), at(l, l.w + .1, 1.9), at(l, -.1, 1.9)]) },
+  solids: blocks.flatMap(l => [{ poly: l.poly, y0: 20, y1: 39 }, ...l.rear.map(q => ({ poly: q[0], y0: 20, y1: 31.5 }))]), build, buildFar,
+}; }
+export default GROUPS.map(landmark);

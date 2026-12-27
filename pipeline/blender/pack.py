@@ -9,8 +9,12 @@ def pack(meta, arrays):
     for k, a in arrays.items(): b = np.ascontiguousarray(a).tobytes(); hdr[k] = [nm[a.dtype.name], off, int(a.size)]; b += b"\0" * (-len(b) % 4); body.append(b); off += len(b)
     j = json.dumps(dict(meta=meta, arrays=hdr), separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); return struct.pack("<I", len(j)) + j + b"".join(body)
 def sheet(kind, q):
-    ims = [Image.open(W / f"{n}_{kind}.png").convert("RGB") for n in names]; w, h = sum(i.width + 4 for i in ims), max(i.height for i in ims); S = Image.new("RGB", (w, h), (255, 128, 128)); x = 0; R = []
-    for i in ims: S.paste(i, (x, 0)); R.append([x / w, i.width / w, i.height / h]); x += i.width + 4
+    ims = [Image.open(W / f"{n}_{kind}.png").convert("RGB") for n in names]; room = 2560 if kind == "light" else 1280; at, x, y, row = [], 0, 0, 0                          # laid out in rows: small graphics chips stop at 4096
+    for i in ims:
+        if x and x + i.width > room: x, y, row = 0, y + row + 4, 0
+        at.append((x, y)); x += i.width + 4; row = max(row, i.height)
+    w, h = max(a + i.width for (a, _), i in zip(at, ims)), y + row; S = Image.new("RGB", (w, h), (255, 128, 128)); R = []
+    for (x, y), i in zip(at, ims): S.paste(i, (x, y)); R.append([x / w, i.width / w, i.height / h, y / h])
     S.save(OUT / f"{kind}.webp", quality=q); return R
 light, far = sheet("light", 82), sheet("far", 80); arr, meta = {}, []
 for i, n in enumerate(names):

@@ -83,4 +83,17 @@ for r in range(4):
     d.rectangle((0, 46 + r * 50, 300, 50 + r * 50), fill=(150, 130, 100)); x = 4
     while x < 288: w = random.randint(10, 24); h = random.randint(16, 40); d.rounded_rectangle((x, 46 + r * 50 - h, x + w, 46 + r * 50), 4, fill=random.choice([(204, 40, 40), (232, 228, 216), (190, 150, 70), (70, 110, 80), (60, 80, 120), (220, 120, 60), (150, 40, 60)])); x += w + 3
 put("wares", im)
+
+# ---- 474 Spadina
+im = Image.new("RGB", (250, 120)); d = ImageDraw.Draw(im); [d.line((0, y, 250, y), fill=(int(92 + 14 * (1 - y / 120)), int(178 + 14 * (1 - y / 120)), int(184 + 14 * (1 - y / 120)))) for y in range(120)]; put("turq", im)
+im = Image.new("RGBA", (190, 200), (70, 74, 78, 0)); d = ImageDraw.Draw(im); d.rounded_rectangle((2, 2, 187, 130), 10, fill=(66, 70, 74, 255)); d.pieslice((2, 20, 187, 197), 0, 180, fill=(66, 70, 74, 255)); d.rectangle((2, 90, 187, 118), fill=(66, 70, 74, 255)); d.text((95, 52), "OPEN", font=F("Poppins", 52), fill=(240, 244, 244, 255), anchor="mm"); d.text((95, 112), "LATE", font=F("Poppins", 52), fill=(240, 244, 244, 255), anchor="mm"); put("late", im)
+im = Image.new("RGB", (520, 90), (60, 180, 192)); d = ImageDraw.Draw(im); d.rounded_rectangle((60, 10, 170, 80), 8, fill=(66, 70, 74)); d.text((115, 30), "OPEN", font=F("Poppins", 26), fill=(240, 244, 244), anchor="mm"); d.text((115, 58), "LATE", font=F("Poppins", 26), fill=(240, 244, 244), anchor="mm"); d.text((330, 44), "Rexall", font=F("Poppins", 66), fill=(246, 250, 250), anchor="mm"); put("rexstrip", im)
+im = Image.new("RGB", (560, 230), (22, 40, 86)); d = ImageDraw.Draw(im); [d.rectangle((i * 28, 230 - h, i * 28 + 24, 230), fill=(12, 20, 44)) for i, h in enumerate((60, 84, 50, 110, 76, 132, 96, 70, 120, 88, 58, 102, 140, 74, 90, 64, 112, 80, 54, 96))]; d.polygon([(402, 230), (408, 60), (412, 20), (416, 60), (422, 230)], fill=(12, 20, 44)); d.ellipse((398, 66, 426, 82), fill=(12, 20, 44)); d.ellipse((470, 24, 530, 84), fill=(238, 214, 150)); d.text((206, 64), "GOOD NIGHT, TORONTO", font=F("Oswald", 36), fill=(240, 236, 222), anchor="mm"); put("billboard", im)
+im = Image.new("RGB", (300, 200), (236, 238, 236)); d = ImageDraw.Draw(im)
+for r in range(4):
+    x = 2
+    while x < 294: w = random.randint(8, 16); n = random.randint(1, 4); h = random.randint(22, 40); c = random.choice([(44, 150, 170), (236, 240, 240), (220, 70, 60), (240, 196, 70), (80, 120, 190), (120, 170, 90), (230, 150, 180)]); [d.rectangle((x + i * w, 46 + r * 50 - h, x + i * w + w - 2, 46 + r * 50), fill=c) for i in range(n) if x + i * w < 294]; x += w * n + 2
+    d.rectangle((0, 46 + r * 50, 300, 50 + r * 50), fill=(196, 200, 200))
+put("drugs", im)
+put("white", Image.new("RGB", (16, 16), (255, 255, 255)))                                                                       # for raised letters that light up at night
 A.save(OUT / "atlas.png"); json.dump({k: [round(q, 6) for q in v] for k, v in UV.items()}, open(OUT / "atlas.json", "w")); print(len(UV), "pieces, used to", pen[1] + pen[2])

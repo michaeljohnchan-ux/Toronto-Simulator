@@ -43,6 +43,13 @@ class Kit:
     def pipe(s, mat, pts, r, col, n=8): [s.tube(mat, a, b, r, col, n) for a, b in zip(pts, pts[1:])]
     def ball(s, mat, x, y, z, r, col, n=8):
         bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=n, v_segments=max(4, n * 2 // 3), radius=r); [setattr(v, "co", v.co + Vector((x, y, z))) for v in bm.verts]; s._add(mat, bm, col)
+    def text(s, mat, t, font, x, y, z, size, depth, col, res=2):
+        """raised letters, lower left corner at x, y; faces at z + depth"""
+        c = bpy.data.curves.new("t", "FONT"); c.body = t; c.font = bpy.data.fonts.load(font, check_existing=True); c.size = size; c.extrude = depth / 2; c.resolution_u = res; o = bpy.data.objects.new("t", c); bpy.context.collection.objects.link(o); bpy.context.view_layer.update(); me = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); p = s.part(mat); b = len(p["v"]); q = (*lin(col), 0); a = s.uv["white"]; w = ((a[0] + a[2]) / 2, (a[1] + a[3]) / 2) if mat == "sign" else None
+        p["v"] += [(v.co.x + x + s.x, v.co.y + y, v.co.z + z + depth / 2) for v in me.vertices]
+        for f in me.polygons:
+            if f.normal.z > -.5: p["f"].append([b + i for i in f.vertices]); p["c"].append(q); p["u"].append([w] * len(f.vertices) if w else None)
+        bpy.data.objects.remove(o)
     def wall(s, mat, x0, x1, y0, y1, z, holes, col, d=.16, reveal=None, rmat="plain"):
         """flat wall with rectangular openings (x0, x1, y0, y1) and their reveals d deep"""
         X = sorted({x0, x1, *[h[i] for h in holes for i in (0, 1)]}); Y = sorted({y0, y1, *[h[i] for h in holes for i in (2, 3)]})
