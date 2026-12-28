@@ -3,6 +3,7 @@ import math
 import bpy, numpy as np
 IDS = dict(plain=0, brick=1, bred=2, sign=3, pane=4, room=5, glass=6); M, Y0, HY, PX = .15, -.7, 12.2, 56           # margin, lowest and total height of the pictures (m), pixels per metre
 def run(g, b):
+    global HY, PX; HY, PX = (12.2, 56) if b[3] < 11.5 else (b[3] + 1.8, 36)                             # taller fronts: coarser
     n, x, w, H = b; W, sc, camera, bgn = (g[k] for k in ("W", "sc", "camera", "bg")); mine = {m: o for (q, m), o in g["OBJ"].items() if q == n}
     for (q, m), o in g["OBJ"].items(): o.hide_render = q != n
     g["so"].hide_render = True; bgn.inputs[0].default_value = (.62, .74, .95, 1); bgn.inputs[1].default_value = .35; sc.cycles.samples = 40; bpy.context.view_layer.material_override = None; sc.view_settings.view_transform = "Standard"

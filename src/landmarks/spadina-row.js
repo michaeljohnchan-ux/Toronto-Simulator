@@ -15,9 +15,11 @@ const LOTS = {
   '500e': [[-1111.27, -1720.4], [-1105.77, -1702.35], '500s', 0xa39680],
   600: [[-1119.25, -1743.63], [-1114.22, -1727.05], null, 0],         // the tower: a whole model, its own walls and roofs; '600f' the same with flat windows, seen from afar
   '600f': [[-1119.25, -1743.63], [-1114.22, -1727.05], null, 0],
+  '510s': [[-1034.65, -1713.55], [-1064.85, -1703.97], [[-1034.65, -1713.55], [-1040.17, -1731.45], [-1051.9, -1727.7], [-1056.82, -1742.05], [-1075.33, -1736.22], [-1064.85, -1703.97]], 0x5f4a38],
+  '510w': [[-1064.85, -1703.97], [-1075.33, -1736.22], '510s', 0x5f4a38],
   '474n': [[-1117.4, -1668.07], [-1097.55, -1674.42], '474e', 0xa3a5a2],
 };
-const GROUPS = [{ id: 'spadina-row', name: 'Spadina Avenue', X: -1018.9, Z: -1558.1, ids: [401, 403, 405, 407, 409, 421, 425] }, { id: 'spadina-college', name: 'Spadina and College', X: -1104, Z: -1682, ids: ['474e', '474n', '500s', '500e'] },
+const GROUPS = [{ id: 'spadina-row', name: 'Spadina Avenue', X: -1018.9, Z: -1558.1, ids: [401, 403, 405, 407, 409, 421, 425] }, { id: 'spadina-college', name: 'Spadina and College', X: -1088, Z: -1692, ids: ['474e', '474n', '500s', '500e', '510s', '510w'] },
   { id: 'spadina-tower', name: 'Spadina and College tower', X: -1131, Z: -1722, ids: ['600'], farIds: ['600f'], range: 230, tops: [        // City massing: outline, height
     [[[-1167.17, -1706.82], [-1154.63, -1710.57], [-1153.67, -1707.9], [-1112.17, -1720.47], [-1119.97, -1746], [-1173.9, -1730.17]], 8.8],
     [[[-1167.67, -1713.85], [-1144.88, -1720.65], [-1144.13, -1718.13], [-1114.22, -1727.05], [-1119.25, -1743.63], [-1171.88, -1727.9]], 33.1],
@@ -82,6 +84,8 @@ async function buildFar(lib, ctx) {
 return {
   id: gid, name: title, x: X, z: Z, near: range, far: tops.length ? 6000 : 2500,
   hide: { building: blocks.flatMap(l => [l.poly, ...l.rear.map(q => q[0]), ...(l.rear.length ? [[...l.poly.slice(0, 2), ...l.rear[0][0].slice(1, -1), ...l.poly.slice(2)]] : [])]).concat(tops.map(t => t[0])), sign: lots.map(l => [at(l, 0, -1.2), at(l, l.w, -1.2), at(l, l.w, 1.2), at(l, 0, 1.2)]), furniture: lots.filter(l => l.things.length).map(l => [at(l, -.1, 0), at(l, l.w + .1, 0), at(l, l.w + .1, 1.9), at(l, -.1, 1.9)]) },
-  solids: blocks.flatMap(l => [{ poly: l.poly, y0: 20, y1: 39 }, ...l.rear.map(q => ({ poly: q[0], y0: 20, y1: 31.5 }))]).concat(tops.map(([poly, h]) => ({ poly, y0: 20, y1: 30 + h }))), build, buildFar: farLots ? (lib, ctx) => build(lib, ctx, farLots) : buildFar,
+  solids: blocks.flatMap(l => [{ poly: OPEN[l.id] || l.poly, y0: 20, y1: 39 }, ...l.rear.map(q => ({ poly: q[0], y0: 20, y1: 31.5 }))]).concat(tops.map(([poly, h]) => ({ poly, y0: 20, y1: 30 + h }))), build, buildFar: farLots ? (lib, ctx) => build(lib, ctx, farLots) : buildFar,
 }; }
+/* the open corner under the 7-Eleven's canopy, seen from its two fronts: one can walk in as far as the doors */
+const OPEN = { '510s': [[-1034.65, -1713.55], [-1040.17, -1731.45], [-1051.9, -1727.7], [-1056.82, -1742.05], [-1075.33, -1736.22], [-1065.65, -1706.45], [-1061.74, -1707.69], [-1060.94, -1705.21]] };
 export default GROUPS.map(landmark);

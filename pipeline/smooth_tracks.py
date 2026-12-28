@@ -23,7 +23,7 @@ class Ground:
         """indices into Z and weights, 8 x n"""
         fx, fz = np.clip((P[:, 0] - X0) / S, 0, NX - 1.0001), np.clip((P[:, 1] - Z0) / S, 0, NZ - 1.0001); i, j = fx.astype(int), fz.astype(int); u, v = fx - i, fz - j; k = j * NX + i; n = np.stack([k, k + 1, k + NX, k + NX + 1]); f = np.stack([(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v]); g, o = np.zeros_like(f), n.copy(); z = np.flatnonzero(self.c[k])
         if len(z):
-            e = self.e[n[:, z]]; a, b, c, d = self.s[e]; U, V = u[z], v[z]; t = np.clip(np.where(U > V, a + (b - a) * U + (d - b) * V, a + (c - a) * V + (d - c) * U) / .3 + .5, 0, 1); up = np.where(self.s[e] > 0, t, 1 - t); g[:, z] = f[:, z] * (1 - up); f[:, z] *= up; o[:, z] = NZ * NX + e
+            e = self.e[n[:, z]]; a, b, c, d = self.s[e]; U, V = u[z], v[z]; t = np.clip(np.where(U > V, a + (b - a) * U + (d - b) * V, a + (c - a) * V + (d - c) * U) / .3 + .5, 0, 1); up = np.where(self.s[e] > 0, t, 1 - t); f[:, z] = np.stack([1 - np.maximum(U, V), np.maximum(U - V, 0), np.maximum(V - U, 0), np.minimum(U, V)]); g[:, z] = f[:, z] * (1 - up); f[:, z] *= up; o[:, z] = NZ * NX + e
         return np.vstack([n, o]), np.vstack([f, g])
     def at(self, P): n, w = self.wts(P); return (self.Z[n] * w).sum(0)
     def tile(self, tx, tz):
