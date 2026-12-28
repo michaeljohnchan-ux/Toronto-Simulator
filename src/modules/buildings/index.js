@@ -56,7 +56,7 @@ export default async function create(ctx) {
   function dropCell(c) { if (!c.o) return; for (const [k, r] of c.o.parts) pages[k].remove(r); c.o.parts.length = 0; if (c.o.lk) ctx.services.get('lighting')?.removeKey?.(c.o.lk); if (c.o.sk) { c.o.sk.dead = true; ctx.collision.removeKey(c.o.sk.k); } c.o = null; c.lod = -1; }
   let cellBusy = 0; const cand = [];
   function updateCells(p) {
-    const vs = ctx.quality.viewScale, R0 = (lowQ() ? 80 : 150) * vs, R1 = (lowQ() ? 180 : 300) * vs; cand.length = 0; const agl = Math.max(0, p.y - ctx.heightAt(p.x, p.z));
+    const vs = ctx.quality.viewScale, R0 = (lowQ() ? 80 : 180) * vs, R1 = (lowQ() ? 180 : 380) * vs; cand.length = 0; const agl = Math.max(0, p.y - ctx.heightAt(p.x, p.z));
     for (const t of tiles.values()) { if (t.lod !== 2) continue; const ox = t.tx * TILE, oz = t.tz * TILE; if (p.x < ox - R1 * 1.3 || p.x > ox + TILE + R1 * 1.3 || p.z < oz - R1 * 1.3 || p.z > oz + TILE + R1 * 1.3) { if (t.cells.size) { for (const c of t.cells.values()) dropCell(c); t.cells.clear(); for (let c = 0; c < NC * NC; c++) refresh(t, c); } continue; }
       for (let c = 0; c < NC * NC; c++) { if (!t.rg[c]) continue; const x0 = ox + (c % NC) * CELL, z0 = oz + (c / NC | 0) * CELL, dx = Math.max(x0 - p.x, 0, p.x - x0 - CELL), dz = Math.max(z0 - p.z, 0, p.z - z0 - CELL), d = Math.hypot(dx, dz, Math.max(0, agl - 60)); let e = t.cells.get(c); const cur = e?.lod ?? -1; const h = 1.15; const want = d < R0 * (cur === 0 ? h : 1) ? 0 : d < R1 * (cur >= 0 ? h : 1) ? 1 : -1;
         if (want < 0) { if (e && !e.busy) { dropCell(e); t.cells.delete(c); refresh(t, c); } continue; } if (!e) t.cells.set(c, e = { lod: -1, o: null, busy: false }); if (cur !== want && !e.busy) cand.push([d + want * 60, t, c, e, want]); } }

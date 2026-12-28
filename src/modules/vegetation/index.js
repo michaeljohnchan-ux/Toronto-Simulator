@@ -24,7 +24,7 @@ export default async function create(ctx) {
   { const c = document.createElement('canvas'); c.width = 512; c.height = 2048; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(ik, 0, 0); const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, 512, 2048).data.buffer), 512, 512, 4); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; U.uBark = { value: t }; }
 
   // ---- distances ----
-  const D = {}; const dist = (q) => { const low = q.name === 'low', k = low ? .62 : q.name === 'medium' ? .82 : 1, f = low ? .5 : q.name === 'medium' ? .72 : 1; D.n0 = 25 * k; D.n1 = 32 * k; D.m0 = 92 * f; D.m1 = 110 * f; D.imp = 4400; D.f1 = D.imp * ctx.tiles.scale; D.f0 = D.f1 * .86; }; dist(ctx.quality);
+  const D = {}; const dist = (q) => { const low = q.name === 'low', k = low ? .62 : q.name === 'medium' ? .82 : 1, f = low ? .5 : q.name === 'medium' ? .72 : 1; D.n0 = (low ? 25 : 32) * k; D.n1 = (low ? 32 : 40) * k; D.m0 = (low ? 92 : 120) * f; D.m1 = (low ? 110 : 140) * f; D.imp = 4400; D.f1 = D.imp * ctx.tiles.scale; D.f0 = D.f1 * .86; }; dist(ctx.quality);
   const near = treeMaterial(ctx, 'mesh', U, [0, -1, D.n0, D.n1]), mid = treeMaterial(ctx, 'mesh', U, [D.n0, D.n1, D.m0, D.m1]), imp = treeMaterial(ctx, 'imp', U, [D.m0, D.m1, D.f0, D.f1]), clump = treeMaterial(ctx, 'imp', U, [D.f0, D.f1, 1e8, 1e9]);
   const setLod = () => { near.uLod.value.set(0, -1, D.n0, D.n1); mid.uLod.value.set(D.n0, D.n1, D.m0, D.m1); imp.uLod.value.set(D.m0, D.m1, D.f0, D.f1); clump.uLod.value.set(D.f0, D.f1, 1e8, 1e9); };
 

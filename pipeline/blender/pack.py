@@ -8,17 +8,18 @@ def pack(meta, arrays):
     nm = {"uint8": "u8", "int8": "i8", "uint16": "u16", "int16": "i16", "uint32": "u32"}; off, hdr, body = 0, {}, []
     for k, a in arrays.items(): b = np.ascontiguousarray(a).tobytes(); hdr[k] = [nm[a.dtype.name], off, int(a.size)]; b += b"\0" * (-len(b) % 4); body.append(b); off += len(b)
     j = json.dumps(dict(meta=meta, arrays=hdr), separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); return struct.pack("<I", len(j)) + j + b"".join(body)
-def small(i, kind):                                                                                 # low fronts were baked at 56 px per metre: soft shadows need no more than 36
-    k = 36 / 56 if i.height in (683, 342, 341) else 1; return i if k == 1 or kind == "far" else i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
+def small(i, kind):                                                                                 # low fronts were baked at 56 px per metre: 44 keep the sheet under 4096
+    k = 44 / 56 if i.height in (683, 342, 341) else 1; return i if k == 1 or kind == "far" else i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
 def sheet(kind, q):
-    ims = [small(Image.open(W / f"{n}_{kind}.png").convert("RGB"), kind) for n in names]; room = 4000 if kind == "light" else 2000; at, x, y, row = [], 0, 0, 0                          # laid out in rows: small graphics chips stop at 4096
-    for i in ims:
+    ims = [small(Image.open(W / f"{n}_{kind}.png").convert("RGB"), kind) for n in names]; room = 4090 if kind == "light" else 2000; at, x, y, row = [None] * len(ims), 0, 0, 0                          # laid out in rows: small graphics chips stop at 4096
+    for o in sorted(range(len(ims)), key=lambda o: -ims[o].height):                                  # tallest first wastes least
+        i = ims[o]
         if x and x + i.width > room: x, y, row = 0, y + row + 4, 0
-        at.append((x, y)); x += i.width + 4; row = max(row, i.height)
+        at[o] = (x, y); x += i.width + 4; row = max(row, i.height)
     w, h = max(a + i.width for (a, _), i in zip(at, ims)), y + row; assert max(w, h) <= 4096, (kind, w, h); S = Image.new("RGB", (w, h), (255, 128, 128)); R = []
     for (x, y), i in zip(at, ims): S.paste(i, (x, y)); R.append([x / w, i.width / w, i.height / h, y / h])
     S.save(OUT / f"{kind}.webp", quality=q); return R
-light, far = sheet("light", 68), sheet("far", 80); arr, meta = {}, []
+light, far = sheet("light", 78), sheet("far", 80); arr, meta = {}, []
 for i, n in enumerate(names):
     d = np.load(W / f"{n}.npz"); v, t = d["v"], d["t"]; s = [round(float(q), 3) for q in d["size"]]; g = v[:, 12] == 6; op = ~g[t[:, 0]]; t = np.concatenate([t[op], t[~op]]); k = 1 if np.abs(v[:, :3]).max() < 32768 else 2; v[:, :3] = v[:, :3] // k; assert len(v) < 65536 and np.abs(v[:, :3]).max() < 32768
     d1 = lambda a: np.diff(a, axis=0, prepend=0)                                                    # differences pack far better than values

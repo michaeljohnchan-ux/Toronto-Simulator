@@ -39,4 +39,4 @@ export async function world({ time = 17, drawn = true, lod = 0, only = '', excl 
   W.surface = async () => { const { Surface } = await src('modules/traffic/surface.js').catch(() => ({})); if (!Surface) return null; const S = W.surf = new Surface(ctx); S.tick(0); sim.surface = (x, z, r, b) => S.at(x, z, r, b); return S; };
   return W;
 }
-export const AREAS = [['King & Bay', 535, -687], ['Queen & Spadina', -764, -672], ['Yonge & Dundas', 466, -1539], ['University & Queen', 18, -920], ['Bloor & Yonge', -36, -3074], ['Lake Shore & York', 494, 94], ['Annex grid', -1624, -2336], ['Gardiner ramps', 1151, -307]];
+export const AREAS = [['King & Bay', 535, -687], ['Queen & Spadina', -764, -672], ['Yonge & Dundas', 466, -1539], ['University & Queen', 18, -920], ['Bay & College', 60, -2020], ['Lake Shore & York', 494, 94], ['Spadina & College', -1086, -1690], ['Gardiner ramps', 1151, -307]];
