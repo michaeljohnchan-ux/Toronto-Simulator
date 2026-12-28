@@ -116,15 +116,15 @@ export class World {
         const d = Math.sqrt(m), pen = c ? d + r : r - d; if (pen > D && d > 1e-5) { D = pen; bx = (p.x - mx) * (c ? -1 : 1) / d; bz = (p.z - mz) * (c ? -1 : 1) / d; } }
       if (D <= 1e-3) return; p.x += bx * D; p.z += bz * D; }
   }
-  /** 3D ray against solids (walls, tops, undersides) -> distance or max. Direction must be unit length. */
-  raycast(ox, oy, oz, dx, dy, dz, max, skip = null) {
+  /** 3D ray against solids (walls, tops, undersides) -> distance or max. Direction must be unit length. wide: what is narrower than this (metres: poles, columns, kiosks) does not count */
+  raycast(ox, oy, oz, dx, dy, dz, max, skip = null, wide = 0) {
     const col = this.ctx.collision, S = col.cell, q = ++this.qid, h = Math.hypot(dx, dz); let best = max, i = Math.floor(ox / S), j = Math.floor(oz / S);
     const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ix = Math.abs(dx) > 1e-9 ? 1 / Math.abs(dx) : 1e18, iz = Math.abs(dz) > 1e-9 ? 1 / Math.abs(dz) : 1e18;
     let tx = (dx > 0 ? (i + 1) * S - ox : ox - i * S) * ix, tz = (dz > 0 ? (j + 1) * S - oz : oz - j * S) * iz, t = 0;
     for (let guard = 0; guard < 400 && t <= best; guard++) {
       const set = col.grid.get(i * 65536 + j);
       if (set) for (const s of set) {
-        if (s._q === q || s.key === skip) continue; s._q = q; const p = s.poly;
+        if (s._q === q || s.key === skip) continue; s._q = q; const p = s.poly; if (wide && s.bb[2] - s.bb[0] < wide && s.bb[3] - s.bb[1] < wide) continue;
         if (h > 1e-6) for (let a = 0, b = p.length - 1; a < p.length; b = a++) {
           const ax = p[b][0], az = p[b][1], ux = p[a][0] - ax, uz = p[a][1] - az, D = dx * uz - dz * ux; if (Math.abs(D) < 1e-12) continue;
           const wx = ax - ox, wz = az - oz, T = (wx * uz - wz * ux) / D, U = (wx * dz - wz * dx) / D; if (T < 0 || T >= best || U < 0 || U > 1) continue;

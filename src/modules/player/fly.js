@@ -43,6 +43,11 @@ export class Rail {
     const k = this.k; t = clamp(t, 0, this.dur); let i = 0; while (i < k.length - 2 && t >= k[i + 1].t) i++; this.i = i; const h = k[i + 1].t - k[i].t, s = (t - k[i].t) / h, s2 = s * s, s3 = s2 * s;
     const u = (i * (2 * s3 - 3 * s2 + 1) + (i + 1) * (3 * s2 - 2 * s3) + h * this.m[i] * (s3 - 2 * s2 + s) + h * this.m[i + 1] * (s3 - s2)) / (k.length - 1); this.pos.getPoint(clamp(u), this.a); this.look.getPoint(clamp(u), this.b); return this;
   }
+  /** the same, averaged over a moment: a centripetal curve changes speed in one step at each key */
+  soft(t) {
+    const w = Math.min(0.3, t, this.dur - t); if (w <= 0) return this.at(t); const A = this.sa ||= new THREE.Vector3(), B = this.sb ||= new THREE.Vector3(); A.set(0, 0, 0); B.set(0, 0, 0);
+    for (let i = -8; i <= 8; i++) { this.at(t + w * i / 8); A.add(this.a); B.add(this.b); } this.at(t); this.a.copy(A).divideScalar(17); this.b.copy(B).divideScalar(17); return this;
+  }
 }
 
 /** Where every visit starts, the way in and the sky tour: core/area.js */
@@ -65,7 +70,7 @@ export class Cinematic {
   /** true while playing */
   update(dt, cam, soft = true) {
     const r = this.rail; if (!r) return false; const P = this.P; this.rate += (1 - this.rate) * (1 - Math.exp(-1.5 * dt)); this.t += dt * this.rate; if (this.t >= r.dur) { if (this.loop) this.t %= r.dur; else { const f = this.onEnd; this.rail = null; f?.(); return false; } }
-    r.at(this.t); const a = r.a, b = r.b, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, yaw = Math.atan2(dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)); if (this.name === 'tour' && r.i !== this.said) { this.said = r.i; if (r.k[r.i].text) P.toast(r.k[r.i].text, 5000); }
+    r.soft(this.t); const a = r.a, b = r.b, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, yaw = Math.atan2(dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)); if (this.name === 'tour' && r.i !== this.said) { this.said = r.i; if (r.k[r.i].text) P.toast(r.k[r.i].text, 5000); }
     let d = this.ly === undefined ? 0 : yaw - this.ly; d = Math.atan2(Math.sin(d), Math.cos(d)); this.ly = yaw; this.roll += ((P.settings.motionFx ? clamp(-d / Math.max(dt, 1e-3) * 0.35, -0.16, 0.16) * smoothstep(r.dur, r.dur - 3, this.loop ? 0 : this.t) : 0) - this.roll) * (1 - Math.exp(-1.6 * dt));
     this.e.set(pitch, -yaw, this.roll); this.q.setFromEuler(this.e); this.blend = soft ? Math.min(1, this.blend + dt / 2.5) : 1; const s = smoothstep(0, 1, this.blend);
     cam.position.lerpVectors(this.from, a, s); cam.quaternion.slerpQuaternions(this.fromQ, this.q, s); this.yaw = yaw; this.pitch = pitch; return true;

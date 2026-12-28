@@ -13,6 +13,18 @@ import { loadLandmarks } from './landmarks.js';
 
 const mods = import.meta.glob('../modules/*/index.js');
 
+/** How much time each frame stands for. The time the browser gives a frame follows the beat of the screen; the moment our code happens to start does not, and movement worked out from that trembles at a perfectly even frame rate.
+ *  What is left of the noise (a millisecond or two around whole refreshes) is taken out and given back bit by bit, so nothing drifts from real time. A frame that really took two refreshes still counts for two. */
+export class Clock {
+  constructor() { this.t = null; this.d = new Float64Array(31); this.s = new Float64Array(31); this.n = 0; this.owed = 0; this.beat = 0; }
+  /** now: milliseconds, as handed to requestAnimationFrame. Returns seconds, 0.1 at most (a tab that was in the background goes on where it was) */
+  tick(now) {
+    const raw = this.t === null ? 16 : now - this.t; this.t = now; if (raw >= 100 || raw < 0) { this.owed = 0; return raw < 0 ? 0.001 : 0.1; }
+    const { d, s } = this; let out = raw; if (raw > 1) { d[this.n++ % d.length] = raw; if (this.n < d.length) d.fill(raw, this.n); }
+    if (this.n > 7) { s.set(d); s.sort(); const q = s[7], tol = Math.min(2, q * 0.25); let sum = 0, m = 0; for (const v of d) if (Math.abs(v - q) < tol) { sum += v; m++; } const b = this.beat = sum / m, k = Math.round(raw / b); if (k > 0 && Math.abs(raw - k * b) < tol) out = k * b; }
+    out = Math.max(1, out + this.owed * 0.1); this.owed += raw - out; return Math.min(out / 1000, 0.1);
+  }
+}
 
 export class Engine {
   constructor(canvas, ui) {
@@ -23,7 +35,7 @@ export class Engine {
     let saved = null; try { saved = localStorage.getItem('tosim.quality'); } catch { }
     this.quality = makeQuality(q.get('q') || saved || detectQuality(renderer.getContext()));
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, 0.3, 60000); this.camera.rotation.order = 'YXZ'; this.scene.add(this.camera);
-    this.clock = { t: performance.now(), getDelta() { const n = performance.now(), d = (n - this.t) / 1000; this.t = n; return d; } }; this.frame = 0; this.modules = new Map(); this.render = () => { renderer.setRenderTarget(null); renderer.render(this.scene, this.camera); };
+    this.clock = new Clock(); this.frame = 0; this.modules = new Map(); this.render = () => { renderer.setRenderTarget(null); renderer.render(this.scene, this.camera); };
     const engine = this;
     const ctx = this.ctx = {
       THREE, engine, renderer, scene: this.scene, camera: this.camera, canvas, ui, params: q, util, loadPack, loadBin, loadJSON, url,
@@ -66,7 +78,7 @@ export class Engine {
     this.loaded = true; ev.emit('loaded');
   }
   loop() {
-    const tick = () => { requestAnimationFrame(tick); if (!this.paused) this.step(Math.min(this.clock.getDelta(), 0.1)); }; tick();
+    const tick = (now) => { requestAnimationFrame(tick); if (!this.paused) this.step(this.clock.tick(now)); }; tick(performance.now());
   }
   step(dt) {
     const { ctx } = this; this.frame++; this.dt = dt; ctx.env.update(dt);

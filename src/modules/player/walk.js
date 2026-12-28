@@ -1,10 +1,12 @@
 // Walking, running, jumping, crouching, swimming + the first/third person camera that goes with them.
 import { clamp, lerp } from '../../core/util.js';
-const R = 0.32, G = 14.5, UP = 0.45, H = 1.78, HC = 1.2, EYE = 1.68, EYEC = 1.02;
+const R = 0.32, G = 14.5, UP = 0.45, H = 1.78, HC = 1.2, EYE = 1.68, EYEC = 1.02, FEEL = [5, 9, 13, 17].map(d => d * Math.PI / 180);
+/** critically damped: o[k] goes to `to` with no jump in speed (kept in o[v]) and no overshoot, the same at every frame rate */
+const ease = (o, k, v, to, w, dt) => { const d = o[k] - to, c = (o[v] + w * d) * dt, e = Math.exp(-w * dt); o[k] = to + (d + c) * e; o[v] = (o[v] - w * c) * e; };
 
 export class Walk {
-  constructor(P) { this.P = P; this.w = P.world; this.vx = this.vy = this.vz = 0; this.grounded = true; this.swim = false; this.crouch = 0; this.phase = 0; this.stride = 0; this.foot = 0; this.dip = 0; this.dipV = 0; this.stepY = 0; this.bobK = 0; this.coyote = 0; this.buffer = 0; this.runT = 0; this.surface = 'concrete'; this.arm = 0; this.slope = 0; this.idleT = 0; this.sway = 0; }
-  enter() { this.vx = this.vy = this.vz = 0; this.stepY = 0; this.dip = this.dipV = 0; this.grounded = true; this.swim = false; this.buffer = 0; this.exitArm = 0; }
+  constructor(P) { this.P = P; this.w = P.world; this.vx = this.vy = this.vz = 0; this.grounded = true; this.swim = false; this.crouch = 0; this.phase = 0; this.stride = 0; this.foot = 0; this.stepY = 0; this.stepV = 0; this.bobK = 0; this.coyote = 0; this.buffer = 0; this.runT = 0; this.surface = 'concrete'; this.arm = this.armV = 0; this.slope = 0; this.idleT = 0; this.sway = 0; }
+  enter() { this.vx = this.vy = this.vz = 0; this.stepY = this.stepV = 0; this.reach = this.low = undefined; this.reachV = this.lowV = 0; this.grounded = true; this.swim = false; this.buffer = 0; this.exitArm = 0; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   get height() { return lerp(H, HC, this.crouch); }
   update(dt, I) {
@@ -24,6 +26,7 @@ export class Walk {
   }
   slopeK() { return this.slope > 0.45 ? clamp(1.35 - this.slope * 0.78, 0.35, 1) : 1; }
   step(h) {
+    ease(this, 'stepY', 'stepV', 0, 14, h); this.stepY = clamp(this.stepY, -1.4, 1.4);      // curbs, stairs and landings: the feet are there at once, body and camera follow
     const P = this.P, p = P.position, w = this.w, ox = p.x, oz = p.z, oy = p.y; let x = ox + this.vx * h, z = oz + this.vz * h;
     if (!w.ready(x, z)) { x = ox; z = oz; this.vx *= 0.5; this.vz *= 0.5; }
     const up = this.swim ? (this.climb ? 3.6 : 2.1) : this.grounded ? UP : 0.28;
@@ -47,7 +50,7 @@ export class Walk {
     if (!this.grounded) {
       this.vy = Math.max(this.vy - G * h, -55); let y = oy + this.vy * h;
       if (this.vy > 0) { const c = w.ceiling(x, z, oy + this.height - 0.3, y + this.height + 0.05); if (c < Infinity) { y = Math.min(y, Math.max(oy, c - this.height - 0.05)); this.vy = 0; } }
-      const g = this.vy <= 0 ? w.floorAt(x, z, Math.max(oy, y), up) : f; if (y <= g && (this.vy <= 0 || g > oy)) { if (w.wy === w.wy && g < w.wy - 1.15) { p.y = y; return; } const v = -this.vy; this.stepY -= g - y; y = g; this.grounded = true; this.vy = 0; this.support(w.kind, w.ref); this.dipV -= clamp(v * 0.16, 0, 1.6); if (v > 2) P.emit('land', { speed: v, surface: this.surface, x, y, z }); }
+      const g = this.vy <= 0 ? w.floorAt(x, z, Math.max(oy, y), up) : f; if (y <= g && (this.vy <= 0 || g > oy)) { if (w.wy === w.wy && g < w.wy - 1.15) { p.y = y; return; } const v = -this.vy; this.stepY -= g - y; y = g; this.grounded = true; this.vy = 0; this.support(w.kind, w.ref); this.stepV -= clamp(v, 0, 6); if (v > 2) P.emit('land', { speed: v, surface: this.surface, x, y, z }); }
       p.y = y;
     }
   }
@@ -55,20 +58,27 @@ export class Walk {
   feel(dt, mv) {
     const P = this.P, sp = this.speed, moving = this.grounded && sp > 0.4;
     this.bobK += ((moving ? 1 : 0) - this.bobK) * (1 - Math.exp(-9 * dt)); if (moving) { const len = 0.62 + sp * 0.12; this.phase += sp * dt / len; const s = Math.floor(this.phase); if (s !== this.stride) { this.stride = s; this.foot ^= 1; this.surface = P.surfaceAt(P.position.x, P.position.z, this.kind, this.ref); P.emit('footstep', { surface: this.surface, foot: this.foot, speed: sp, run: sp > 3.5, wet: P.ctx.env.wet, snow: P.ctx.env.snow, x: P.position.x, y: P.position.y, z: P.position.z }); } }
-    this.stepY *= Math.exp(-13 * dt); this.stepY = clamp(this.stepY, -1.4, 1.4); this.dipV += (-140 * this.dip - 15 * this.dipV) * Math.min(dt, 0.03); this.dip += this.dipV * Math.min(dt, 0.03);
     this.swimT = this.swim ? (this.swimT || 0) + dt : 0; if (this.swimT > 14 && !this.swimHint) { this.swimHint = true; P.toast('Long swim. Press F to fly back to shore'); }
   }
   camera(cam, dt) {
-    const P = this.P, p = P.position, S = P.settings, sp = this.speed, bob = S.headBob ? this.bobK * S.bobAmount : 0, a = this.phase * Math.PI, amp = clamp(sp / 6), y = Math.abs(Math.sin(a)) * lerp(0.022, 0.062, amp) * bob, side = Math.cos(a) * lerp(0.012, 0.03, amp) * bob;
-    const eye = lerp(EYE, EYEC, this.crouch) + y + (S.headBob ? this.dip : 0) + this.stepY, sn = Math.sin(P.camYaw), cs = Math.cos(P.camYaw), tp = P.body.on ? 1 : 0;
-    this.arm += (tp - this.arm) * (1 - Math.exp(-8 * dt)); if (Math.abs(tp - this.arm) < 0.003) this.arm = tp;
-    let x = p.x + cs * side, z = p.z + sn * side, ey = p.y + eye;
-    if (this.arm > 0.001) {     // shoulder camera on a sprung arm
-      const D = (S.thirdDistance + 2.6 * (P.body.seq?.cam || 0)) * this.arm, cp = Math.cos(P.camPitch), dx = -sn * cp, dy = -Math.sin(P.camPitch), dz = cs * cp, o = 0.42 * this.arm; let px = p.x + cs * o, pz = p.z + sn * o; if (P.world.push(px, pz, 0.2, ey - 0.2, ey + 0.2)) { px = P.world.px; pz = P.world.pz; } if (P.world.crosses(p.x, p.z, px, pz, ey - 0.1, ey + 0.1)) { px = p.x; pz = p.z; }
-      const m = Math.min(D, P.world.raycast(px, ey, pz, dx, dy, dz, D + 0.3) - 0.3); this.armD = this.armD === undefined || m < this.armD ? Math.max(0.2, m) : this.armD + (m - this.armD) * (1 - Math.exp(-5 * dt));
-      x = px + dx * this.armD; z = pz + dz * this.armD; const ce = this.ce ||= { x: 0, y: 0, z: 0 }; ce.x = x; ce.y = ey + dy * this.armD; ce.z = z; P.world.eye(ce); if (!P.world.crosses(px, pz, ce.x, ce.z, ce.y - 0.05, ce.y + 0.05)) { x = ce.x; z = ce.z; } ey = Math.max(ce.y, P.world.floorAt(x, z, ey, 0.3) + 0.25);
-    } else this.armD = undefined;
-    cam.position.set(x, ey, z); const roll = S.headBob ? Math.cos(a) * 0.0022 * bob * (1 + amp) : 0; cam.rotation.set(P.camPitch, -P.camYaw, roll);
+    const P = this.P, p = P.position, S = P.settings, W = P.world, sp = this.speed, sn = Math.sin(P.camYaw), cs = Math.cos(P.camYaw), tp = P.body.on ? 1 : 0;
+    ease(this, 'arm', 'armV', tp, 9, dt); if (Math.abs(tp - this.arm) < 0.002) { this.arm = tp; this.armV = 0; }
+    // head movement belongs to the eyes: seen from behind it would shake the whole city
+    const bob = S.headBob ? this.bobK * S.bobAmount * (1 - this.arm) : 0, a = this.phase * Math.PI, amp = clamp(sp / 6), side = Math.cos(a) * lerp(0.006, 0.012, amp) * bob;
+    let x = p.x + cs * side, z = p.z + sn * side, ey = p.y + lerp(EYE, EYEC, this.crouch) + this.stepY + (0.5 - 0.5 * Math.cos(2 * a)) * lerp(0.012, 0.024, amp) * bob;
+    if (this.arm > 0.001) {     // over the shoulder: an arm from the head, as long as the walls allow
+      const D = (S.thirdDistance + 2.6 * (P.body.seq?.cam || 0)) * this.arm, o = 0.42 * this.arm, L = Math.hypot(D, o), cp = Math.cos(P.camPitch), dx = (cs * o - sn * cp * D) / L, dy = -Math.sin(P.camPitch) * D / L, dz = (sn * o + cs * cp * D) / L;
+      const far = (t, wide = 1, X = p.x, Z = p.z) => { const c = Math.cos(t), s = Math.sin(t); return Math.min(L, W.raycast(X, ey, Z, dx * c - dz * s, dy, dx * s + dz * c, L + 0.3, null, wide) - 0.3); }, short = Math.min(1, 0.2 / L), most = Math.max(short, far(0) / L); let to = most;
+      for (let i = 0; i < FEEL.length; i++) { const k = i / FEEL.length; to = Math.min(to, lerp(Math.min(far(FEEL[i]), far(-FEEL[i])) / L, 1, k)); } if (sp > 0.5) for (let i = 1; i < 4; i++) { const X = p.x + this.vx * i * 0.1, Z = p.z + this.vz * i * 0.1; if (W.crosses(p.x, p.z, X, Z, ey - 0.1, ey + 0.1)) break; to = Math.min(to, lerp(far(0, 1, X, Z) / L, 1, (i - 1) / 3)); }
+      to = Math.max(to, short);      // feel to both sides and ahead, and draw in before a corner gets between instead of jumping when it does
+      if (this.reach === undefined) { this.reach = to; this.reachV = 0; } ease(this, 'reach', 'reachV', to, to < this.reach ? 20 : 5, dt);
+      if (this.reach > most) { const r = this.reach * L, y = ey + dy * r, top = W.within(p.x + dx * r, p.z + dz * r, y - 0.2, y + 0.2) ? most : Math.max(short, far(0, 3) / L); if (this.reach > top) { this.reach = top; this.reachV = Math.min(0, this.reachV); } }      // behind a wall at once; a column or a kiosk may stand in between while the arm draws in, but the camera is never inside it
+      const r = this.reach * L, ce = this.ce ||= { x: 0, y: 0, z: 0 }; x = ce.x = p.x + dx * r; z = ce.z = p.z + dz * r; ce.y = ey + dy * r; W.eye(ce); if (!W.crosses(p.x, p.z, ce.x, ce.z, ce.y - 0.05, ce.y + 0.05)) { x = ce.x; z = ce.z; }
+      // looking up brings the camera down to the pavement: it rides over curbs there, beginning a moment before it reaches them
+      const here = W.floorAt(x, z, ey, 0.3) + 0.25, next = Math.max(here, W.floorAt(x + this.vx * 0.15, z + this.vz * 0.15, ey, 0.3) + 0.25); if (this.low === undefined || ce.y > Math.max(next, this.low) + 0.3) { this.low = next; this.lowV = 0; } else ease(this, 'low', 'lowV', next, 14, dt);
+      ey = Math.max(ce.y, this.low, here - 0.13);
+    } else this.reach = this.low = undefined;
+    cam.position.set(x, ey, z); cam.rotation.set(P.camPitch, -P.camYaw, Math.cos(a) * 0.001 * bob);
     return S.fov + (S.motionFx ? clamp((sp - 3.5) / 5) * 7 : 0);
   }
 }

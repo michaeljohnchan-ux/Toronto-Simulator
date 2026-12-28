@@ -50,7 +50,7 @@ export class Body {
       a.object.visible = third && this.far(); return;
     }
     if (m === 'ride' && P.ride.o) { this.ride(dt); a.object.visible = this.far(); return; } if (m !== 'walk') { a.object.visible = false; return; }
-    const w = P.walk, p = P.position; if (w.speed > 0.3) this.yaw += wrap(Math.atan2(w.vx, -w.vz) - this.yaw) * (1 - Math.exp(-11 * dt)); this.show(dt, p.x, p.y + Math.min(0, w.stepY) * 0 + w.stepY * 0.7, p.z, this.yaw, { speed: w.speed, grounded: w.grounded, crouch: w.crouch, swim: w.swim, look: w.speed < 0.3 ? clamp(-wrap(P.camYaw - this.yaw), -1, 1) * (Math.abs(wrap(P.camYaw - this.yaw)) < 1.9 ? 1 : 0) : 0 }); a.object.visible = this.far();
+    const w = P.walk, p = P.position; if (w.speed > 0.3) this.yaw += wrap(Math.atan2(w.vx, -w.vz) - this.yaw) * (1 - Math.exp(-11 * dt)); this.show(dt, p.x, p.y + w.stepY, p.z, this.yaw, { speed: w.speed, grounded: w.grounded, crouch: w.crouch, swim: w.swim, look: w.speed < 0.3 ? clamp(-wrap(P.camYaw - this.yaw), -1, 1) * (Math.abs(wrap(P.camYaw - this.yaw)) < 1.9 ? 1 : 0) : 0 }); a.object.visible = this.far();
   }
   /** the camera is not inside the head */
   far() { const c = this.P.camera.position, o = this.P.avatar.object.position; return Math.hypot(c.x - o.x, c.z - o.z) > 0.55 || c.y > o.y + 2.4; }
