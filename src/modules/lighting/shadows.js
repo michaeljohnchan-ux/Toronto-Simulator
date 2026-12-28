@@ -8,7 +8,7 @@ import { U, set, tier } from './shared.js';
 const V = () => new THREE.Vector3(), ALWAYS = { intersectsSphere: () => true, intersectsObject: () => true, intersectsBox: () => true, intersectsSprite: () => true, containsPoint: () => true };
 const EVERY = [1, 2, 4, 8], EVERY_LOW = [1, 4, 6, 8], BACK = 3200, MARGIN = [0.1, 0.3, 0.5, 0.6];      // refresh rate in frames; how far (rad) the view may turn before a cascade is drawn again
 /* Simple areas: nothing there moves but the player. The far cascades hold only what stands still and are kept until the sun, the view or the set of things has changed; the near ones run at half rate while the camera rests. A car or any other moving thing about: everything as usual. */
-const FIXED = new Set(['blockout', 'structures', 'ground']), BODY = new Set(['people', 'people-items']), FWD = V(), POS = V(), RIGHT = V(), UP = V(), CTR = V(), OFF = V();
+const FIXED = new Set(['blockout', 'structures', 'ground', 'cntower']), BODY = new Set(['people', 'people-items']), FWD = V(), POS = V(), RIGHT = V(), UP = V(), CTR = V(), OFF = V();
 
 export class Cascades {
   constructor(ctx) {
