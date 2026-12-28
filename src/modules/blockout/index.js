@@ -43,7 +43,7 @@ async function others(ctx, b, solids, walls) {
   for (let tx = T.tx0; tx <= T.tx1; tx++) for (let tz = T.tz0; tz <= T.tz1; tz++) jobs.push(Promise.all([ctx.loadPack(`data/buildings/${tx}_${tz}.bin`), ctx.terrain.load(tx, tz)]).then(([d]) => d && new Tile(d, tx, tz, [], ctx.heightAt)));
   for (const t of await Promise.all(jobs)) {
     if (!t) continue; const { d } = t, ox = t.ox, oz = t.oz, world = (p) => p.map(q => [q[0] + ox, q[1] + oz]);
-    for (let i = 0; i < t.n; i++) { const x = t.cx[i] + ox, z = t.cz[i] + oz; if (edgeDist(x, z) < -25 || Math.hypot(x - AX, z - AZ) < 34 || pointInPoly(x, z, drum)) t.skip[i] = 1; }
+    for (let i = 0; i < t.n; i++) { const x = t.cx[i] + ox, z = t.cz[i] + oz; if (edgeDist(x, z) < -25 || Math.hypot(x - AX, z - AZ) < 34 || /* kiosk, tickets, end of the SkyWalk: modules/cntower/base.js */ x > -80 && x < -47 && z > -25 && z < -5 && d.h[i] < 20 / .05 || pointInPoly(x, z, drum)) t.skip[i] = 1; }
     for (const [X, Z] of BRIDGES) for (let i = 0; i < t.n; i++) { if (t.skip[i] || d.min[i] || d.h[i] > 25 / .05 || !pointInPoly(X - ox, Z - oz, t.ring(i))) continue; d.min[i] = Math.round((ctx.heightAt(X, Z) + ROOM) / .05) - d.base[i]; }
     lift(t); await under(t, street); const skip = t.skip, one = new Uint8Array(t.n).fill(1); t.skip = one;
     for (let i = 0; i < t.n; i++) {
