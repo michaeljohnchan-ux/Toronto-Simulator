@@ -3,7 +3,7 @@
    The recess of the glass, the rails standing in front of it and what is behind are worked out in the shader of one flat face per valley: exact depth, and it fades cleanly with distance. */
 import * as THREE from 'three';
 import { boxAt, BOX, HEAD, patched, uDull } from './materials.js';
-export const Y = 60;
+export const Y = 60, NEAR = 130;      // the bolts beside the glazing are 15 cm: from further off they are less than a point on the screen
 const C60 = .5, S60 = Math.sin(Math.PI / 3), F = (n) => n.toFixed(4);
 /** end of a leg at height y: rt = reach of the flat nose, nw = its half width, bd = how far back the chamfer goes, tw = half width of the leg behind it, rr, rw = root of the leg in the corner beside the lift housing */
 export function legAt(M, y) { const s = M.shaft(y), b = boxAt(y), t = Math.min(1, Math.max(0, (y - 4.4) / 326)), k = Math.pow(1 - t, 1.5); return { rt: s.rt, nw: 2.95 + .4 * k, bd: .45 + 1.35 * (1 - Math.pow(t, 2.2)), tw: 3.5 + .42 * k, rr: b.c * C60 + b.s * S60, rw: b.c * S60 - b.s * C60 }; }

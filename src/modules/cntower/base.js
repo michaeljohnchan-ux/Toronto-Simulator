@@ -2,7 +2,7 @@
    and the city / OSM outlines (terrace building, entrance pavilion, walls and planting beds of the plaza, the two stairs down to the court). No photo of the foot itself exists in the sources: facades, doors, paving pattern, lamps and benches follow the usual look of the place, not a measurement.
    Two layers: always (the buildings) and near (paving, frames, rails, planting, pool). One material (base_mat.js). */
 import { baseMaterial, K } from './base_mat.js';
-export const Y = 5;
+export const Y = 5, NEAR = 150;
 const UP = 5.97, LOW = 4.96, TERR = 11.15, HALL = 18.15, FAST = .954, SOUTH = .302;      // plaza, court, terrace, soffit of the entrance roof; direction of the street grid
 // ---- outlines
 const NW = [-59.2, -25.7], NE = [38.9, -56.4];
