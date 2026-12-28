@@ -97,4 +97,4 @@
 @media (prefers-reduced-motion: reduce) { .ts *, .ts { animation: none !important; transition: none !important; } } .ts[data-calm] *, .ts[data-calm] { animation: none !important; transition: none !important; }
 @media (max-width: 1500px) { .ts:not([data-compact]) .ts-br { bottom: calc(var(--gap) + 62px + env(safe-area-inset-bottom)); } }
 .ts[data-compact] .ts-lm { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; } .ts[data-compact] .ts-lm .ts-actions { grid-area: 1 / 2; margin: 0; } .ts[data-compact] .ts-lm .facts { grid-column: 1 / 3; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ts-draw { margin-bottom: 12px }
+.ts p.ts-note.ts-draw { margin-bottom: 12px; }
