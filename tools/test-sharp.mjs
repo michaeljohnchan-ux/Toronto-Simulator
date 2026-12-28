@@ -1,4 +1,4 @@
-/* Is the picture sharp and steady? How many points are drawn on made-up computers and how often that changes, still camera = identical pictures, no jump when the size changes, edges, what is remembered. node tools/test-sharp.mjs [url] */
+/* Is the picture sharp and steady? How many points are drawn on made-up computers and how often that changes, still camera = identical pictures, no jump when the size changes, edges, what is remembered. Only on the dev server: it reads src/. node tools/test-sharp.mjs [url] */
 import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] || 'http://127.0.0.1:5173/', b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 640, height: 400 } }); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n, x); }, errs = [];
 p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
