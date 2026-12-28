@@ -48,7 +48,7 @@ function stadium(b) {
 const BRIDGES = [[188, -168], [218, -68]], ROOM = 5.2;
 const NEAR = [[-85, 225, -180, -84], [5, 115, -20, 70], [-75, 130, 140, 265]];        // Convention Centre, Aquarium, Roundhouse: on the street grid u0, u1, v0, v1
 /** The outlines go through the same preparation as in the detailed area (modules/buildings): footbridges are lifted, and where a street runs through below a building its wall stays open there. What is drawn is exactly what you bump into. */
-async function others(ctx, b, solids) {
+async function others(ctx, b, solids, walls) {
   const drum = DRUM.map(p => toWorld([p[0] * 1.03, p[1] * 1.03])), T = AREA.tiles, streets = new Map(), street = (x, z) => { const k = x + '_' + z; if (!streets.has(k)) streets.set(k, ctx.loadPack(`data/traffic/${k}.bin`).catch(() => null)); return streets.get(k); }, jobs = []; let n = 0;
   for (let tx = T.tx0; tx <= T.tx1; tx++) for (let tz = T.tz0; tz <= T.tz1; tz++) jobs.push(Promise.all([ctx.loadPack(`data/buildings/${tx}_${tz}.bin`), ctx.terrain.load(tx, tz)]).then(([d]) => d && new Tile(d, tx, tz, [], ctx.heightAt)));
   for (const t of await Promise.all(jobs)) {
@@ -64,6 +64,7 @@ async function others(ctx, b, solids) {
         const poly = []; for (let q = w.start[j]; q < w.start[j + 1]; q++) poly.push([w.xz[q * 2] + ox, w.xz[q * 2 + 1] + oz]); const body = j === 0, y0 = w.y0[j], y1 = body ? top : w.y1[j], holes = body ? yards : [], s = { poly, y0, y1 };
         b.prism(k, poly, y0, y1, { holes, floor: body && (d.min[i] > 0 || !!w.un[j] || d.style[i] === 22) });
         for (const q of holes) { const R = MeshBuilder.ccw(q); for (let e = 0; e < R.length; e++) { const A = R[e], B = R[(e + 1) % R.length]; b.quad(k, [A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], [A[0], y1, A[1]]); } }
+        if (body && !(d.min[i] > 0) && !w.un[j] && d.style[i] !== 22) screen(walls, poly, y1);
         if (w.un[j]) { s.under = []; for (let q = (w.un[j] >> 6) - 1, e = q + (w.un[j] & 63); q < e; q++) { const g = w.seg.subarray(q * 5, q * 5 + 5); s.under.push([g[0] + ox, g[1] + oz, g[2] + ox, g[3] + oz, g[4]]); } }
         if (!holes.length) solids.push(s); else for (const q of [poly, ...holes]) for (let e = 0; e < q.length; e++) { const A = q[e], B = q[(e + 1) % q.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (l < .1) continue; const nx = (B[1] - A[1]) / l * .15, nz = -(B[0] - A[0]) / l * .15; solids.push({ poly: [[A[0] + nx, A[1] + nz], [B[0] + nx, B[1] + nz], [B[0] - nx, B[1] - nz], [A[0] - nx, A[1] - nz]], y0, y1, under: s.under }); }
       }
@@ -71,10 +72,13 @@ async function others(ctx, b, solids) {
   }
   return n;
 }
+/** walls that hide what is behind them, for the culling module: x0, z0, x1, z1, top; outward side on the left-hand normal */
+function screen(out, poly, top) { let area = 0; const n = poly.length; for (let i = 0, j = n - 1; i < n; j = i++) area += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]; for (let i = 0, j = n - 1; i < n; j = i++) { const a = poly[area > 0 ? j : i], b = poly[area > 0 ? i : j]; if (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) >= 1.2) out.push(a[0], a[1], b[0], b[1], top); } }
 export default async function create(ctx) {
-  const b = new MeshBuilder(), solids = [{ poly: section(6), y0: -5, y1: 334 }, { poly: DRUM.map(toWorld), y0: -5, y1: EAVES }]; tower(b); stadium(b); const n = await others(ctx, b, solids);
+  const b = new MeshBuilder(), solids = [{ poly: section(6), y0: -5, y1: 334 }, { poly: DRUM.map(toWorld), y0: -5, y1: EAVES }], walls = []; tower(b); stadium(b); screen(walls, DRUM.map(toWorld), EAVES); const n = await others(ctx, b, solids, walls);
   const mats = {}; for (const k in COLOURS) mats[k] = ctx.materials.register(new THREE.MeshStandardMaterial({ color: COLOURS[k], roughness: k === 'glass' ? .35 : .85, side: k === 'roof' ? THREE.DoubleSide : THREE.FrontSide }));
   const g = b.build(mats); g.name = 'blockout'; for (const m of g.children) { m.matrixAutoUpdate = false; } ctx.scene.add(g); g.updateMatrixWorld(true); ctx.collision.addSolids('blockout', solids);
+  const occ = [{ key: 'blockout', occ: new Float32Array(walls) }]; ctx.services.provide('blockout', { occluders: () => occ });
   ctx.services.provide('landmarks', { list: [{ id: 'cn-tower', name: 'CN Tower', x: AX, z: AZ, info: { kind: 'Tower', built: '1976', height: 553.3 } }, { id: 'rogers-centre', name: 'Rogers Centre', x: RC.x, z: RC.z, info: { kind: 'Stadium', built: '1989', height: 86 } }] });
   return { stats: { buildings: n + 2, solids: solids.length } };
 }

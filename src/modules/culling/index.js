@@ -70,7 +70,7 @@ export default async function create(ctx) {
   };
   function work(dt) {
       f++; const p = camera.position; api.frame(); const v = dt > 0 ? last.distanceTo(p) / dt : 0; last.copy(p); speed += (Math.min(v, 200) - speed) * 0.2; if (!on) return;
-      const B = ctx.services.get('buildings'), tiles = B?.occluders?.(); const dist = eye.distanceTo(p), key = tiles ? tiles.map(t => t.key).join() : '', moved = dist > delta * 0.55, fresh = key !== seenKey; if (!moved && !fresh && f % 12) return;
+      const B = ctx.services.get('buildings') || ctx.services.get('blockout'), tiles = B?.occluders?.(); const dist = eye.distanceTo(p), key = tiles ? tiles.length === 1 ? tiles[0].key : tiles.map(t => t.key).join() : '', moved = dist > delta * 0.55, fresh = key !== seenKey; if (!moved && !fresh && f % 12) return;
       const t0 = performance.now(); if (moved || fresh || !valid) { eye.copy(p); seenKey = key; delta = Math.min(6, 0.9 + speed * 0.12); valid = !!tiles?.length && p.y - ctx.heightAt(p.x, p.z) < 160; if (valid) horizon(tiles); } if (fresh || f % 12 === 0 || !live.length) gather(); sweep(); stats.ms = performance.now() - t0;
   }
 }

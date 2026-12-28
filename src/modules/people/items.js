@@ -71,7 +71,7 @@ export class Items {
   constructor(ctx, crowd, M, B, back) {
     this.ctx = ctx; this.crowd = crowd; this.B = B; this.back = back; const cap = this.cap = crowd.cap, n = cap * UNI.SLOTS; this.data = new Float32Array(n * 12); this.tex = new THREE.DataTexture(this.data, 3, n, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; M.u.uItem.value = this.tex; M.u.uCap.value = cap;
     const G = NAMES.map(k => { const q = new Kit(); SHAPES[k](q); return q.geo(); }), b = this.mesh = new THREE.BatchedMesh(n, G.reduce((a, g) => a + g.attributes.position.count, 0), G.reduce((a, g) => a + g.index.count, 0), M.mat); b.sortObjects = false; b.perObjectFrustumCulled = false; b.frustumCulled = false; b.castShadow = true; b.receiveShadow = true; b.customDepthMaterial = M.depth; b.name = 'people-items';
-    this.id = {}; this.tris = {}; G.forEach((g, i) => { this.id[NAMES[i]] = b.addGeometry(g); this.tris[NAMES[i]] = g.index.count / 3; g.dispose(); }); for (let i = 0; i < n; i++) { b.addInstance(0); b.setVisibleAt(i, false); } b.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); b._matricesTexture.dispose(); b._matricesTexture = crowd.meshes[0]._matricesTexture; ctx.scene.add(b);
+    this.id = {}; this.tris = {}; G.forEach((g, i) => { this.id[NAMES[i]] = b.addGeometry(g); this.tris[NAMES[i]] = g.index.count / 3; g.dispose(); }); for (let i = 0; i < n; i++) { b.addInstance(0); b.setVisibleAt(i, false); } b.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); b._matricesTexture.dispose(); b._matricesTexture = crowd.meshes[0]._matricesTexture; b.visible = false; this.shown = 0; ctx.scene.add(b);
     this.kind = new Array(n).fill(null); this.on = new Uint8Array(n); b.onBeforeShadow = (r, o, cam, sc) => this.shadow(sc);
   }
   /** shadows of the nearest things only, in the finest cascade */
@@ -81,8 +81,9 @@ export class Items {
   }
   /** row: mode, bone, p (rest space), q or parameters, tint, mark, scale */
   set(slot, i, kind, mode, bone, p, q, tint, mark = 0, scale = 1) { const n = i + slot * this.cap, o = n * 12, D = this.data; D[o] = p[0]; D[o + 1] = p[1]; D[o + 2] = p[2]; D[o + 3] = mode * 32 + bone; for (let k = 0; k < 4; k++) D[o + 4 + k] = q[k]; D[o + 8] = tint[0]; D[o + 9] = tint[1]; D[o + 10] = tint[2]; D[o + 11] = mark + scale / 4; this.tex.needsUpdate = true; this.kind[n] = kind; this.mesh.setGeometryIdAt(n, this.id[kind]); }
-  show(i, dist) { for (let s = 0; s < UNI.SLOTS; s++) { const n = i + s * this.cap, k = this.kind[n], v = +(!!k && dist >= 0 && dist < (this.on[n] ? 1.1 : 1) * (FAR[k] || 48)); if (v !== this.on[n]) { this.on[n] = v; this.mesh.setVisibleAt(n, !!v); } } }
-  clear(i) { for (let s = 0; s < UNI.SLOTS; s++) { const n = i + s * this.cap; this.kind[n] = null; if (this.on[n]) { this.on[n] = 0; this.mesh.setVisibleAt(n, false); } } }
+  show(i, dist) { for (let s = 0; s < UNI.SLOTS; s++) { const n = i + s * this.cap, k = this.kind[n], v = +(!!k && dist >= 0 && dist < (this.on[n] ? 1.1 : 1) * (FAR[k] || 48)); if (v !== this.on[n]) { this.on[n] = v; this.mesh.setVisibleAt(n, !!v); this.count(v ? 1 : -1); } } }
+  clear(i) { for (let s = 0; s < UNI.SLOTS; s++) { const n = i + s * this.cap; this.kind[n] = null; if (this.on[n]) { this.on[n] = 0; this.mesh.setVisibleAt(n, false); this.count(-1); } } }
+  count(d) { this.shown += d; this.mesh.visible = this.shown > 0; }      // nothing carried in sight: no draw, no upload
   tilt(i, v) { this.data[(i + 0) * 12 + 4] = v; this.tex.needsUpdate = true; }
   dispose() { this.ctx.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh._indirectTexture?.dispose(); this.tex.dispose(); }
 }

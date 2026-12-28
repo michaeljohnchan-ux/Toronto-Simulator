@@ -1,5 +1,5 @@
 // Heads-up display: street plate, compass, clock, minimap, readout, dock, prompts, toasts, landmark card.
-import { h, ico, setText, show, clock, MONTHS } from './dom.js';
+import { h, ico, setText, show, sized, clock, MONTHS } from './dom.js';
 import { icon, weatherIcon, weatherName } from './icons.js';
 import { spoken } from './mapdata.js';
 import { clamp } from '../../core/util.js';
@@ -7,7 +7,7 @@ const PXD = 2.4, wrap = (d) => ((d % 360) + 540) % 360 - 180;
 function strip() {
   let s = ''; const names = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
   for (let d = -90; d <= 450; d += 15) { const x = (d + 90) * PXD, m = ((d % 360) + 360) % 360, n = names[m]; s += n ? `<text x="${x}" y="17" ${n.length > 1 ? 'class="s"' : ''}>${n}</text>` : `<path d="M${x} 7v7"/>`; }
-  return `<svg width="${540 * PXD}" height="42" aria-hidden="true">${s}</svg>`;
+  return `<svg width="${540 * PXD}" height="42" aria-hidden="true"><g>${s}</g></svg>`;
 }
 export const MODES = [{ id: 'walk', label: 'Walk', icon: 'walk' }, { id: 'drive', label: 'Drive', icon: 'drive' }, { id: 'bike', label: 'Bike', icon: 'bike' }, { id: 'fly', label: 'Fly', icon: 'fly' }, { id: 'ride', label: 'Transit', icon: 'ride' }];
 
@@ -15,7 +15,7 @@ export class Hud {
   constructor(U) {
     this.U = U; this.where = { idx: -1 }; const act = (name) => () => U.toggle(name);
     this.hood = h('small'); this.street = h('b'); this.plate = h('div.ts-plate', this.hood, this.street); this.at = h('div.ts-at.ts-over'); this.place = h('div.ts-place', { hidden: true }, this.plate, this.at);
-    this.compass = h('div.ts-tc', { role: 'img', 'aria-label': 'Compass', html: strip() + '<i></i>' }); this.strip = this.compass.firstChild; this.tower = h('span.ts-mark', { html: icon('tower', 22), title: 'CN Tower' }); this.tower.classList.add('ts-ico'); this.dest = h('span.ts-mark.dest', { hidden: true }); this.compass.append(this.tower, this.dest);
+    this.compass = h('div.ts-tc', { role: 'img', 'aria-label': 'Compass', html: strip() + '<i></i>' }); sized(this.compass); this.strip = this.compass.firstChild; this.tower = h('span.ts-mark', { html: icon('tower', 22), title: 'CN Tower' }); this.tower.classList.add('ts-ico'); this.dest = h('span.ts-mark.dest', { hidden: true }); this.compass.append(this.tower, this.dest);
     this.time = h('b'); this.wicon = h('span.ts-ico'); this.wtext = h('small'); this.clockBtn = h('button.ts-clock.ts-over', { 'aria-label': 'Time and weather', title: 'Time and weather (T)', onclick: act('time') }, this.wicon, this.time, this.wtext);
     this.menu = h('button.ts-tile.ts-menu', { 'aria-label': 'Menu', onclick: act('menu') }, ico('menu'));
     this.num = h('b'); this.unit = h('span'); this.read = h('div.ts-read.ts-over', { hidden: true }, this.num, this.unit);
@@ -28,7 +28,7 @@ export class Hud {
   setMode(m) { const q = MODES.find(x => x.id === m) || (m === 'tour' ? { icon: 'fly', label: 'Sky tour' } : MODES[0]); if (this.shownMode === q.label) return; this.shownMode = q.label; this.modeIcon.innerHTML = icon(q.icon); this.modeText.textContent = q.label; }
   setPanel(name) { for (const b of this.dock.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', String(b.dataset.panel === name)); this.modeBtn.setAttribute('aria-expanded', String(name === 'travel')); }
   update(dt) {
-    const U = this.U, p = U.pose; if (this.compass.offsetParent) { const yaw = ((p.yaw * 57.29578) % 360 + 360) % 360, k = yaw.toFixed(1); if (k !== this.ck) { this.ck = k; this.strip.style.transform = `translateX(${(this.compass.clientWidth / 2 - (yaw + 90) * PXD).toFixed(1)}px)`; this.bear(this.tower, 0, 0, yaw); } if (U.route) this.bear(this.dest, U.route.to[0], U.route.to[1], yaw); show(this.dest, !!U.route && !this.dest.__out); }
+    const U = this.U, p = U.pose; const W = this.compass.__w; if (W) { const yaw = ((p.yaw * 57.29578) % 360 + 360) % 360, k = Math.round(yaw * 10) + W * 4096; if (k !== this.ck) { this.ck = k; this.strip.style.transform = `translateX(${(W / 2 - (yaw + 90) * PXD).toFixed(1)}px)`; this.bear(this.tower, 0, 0, yaw); } if (U.route) this.bear(this.dest, U.route.to[0], U.route.to[1], yaw); show(this.dest, !!U.route && !this.dest.__out); }
     this.t += dt; if (this.t < .25) return; const step = this.t; this.t = 0; const e = U.ctx.env;
     setText(this.time, clock(e.time)); const w = weatherIcon(e.weather, e.night > .5); if (w !== this.wk) { this.wk = w; this.wicon.innerHTML = icon(w, 24); } setText(this.wtext, `${weatherName(e.weather)}, ${MONTHS[e.date.getMonth()]}`);
     this.setMode(p.mode); this.locate(p); this.gauge(p); this.landmark(step, p);

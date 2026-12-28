@@ -12,6 +12,8 @@ export function h(sel, props, ...kids) {
 }
 export const ico = (name, size) => { const s = document.createElement('span'); s.className = 'ts-ico'; s.setAttribute('aria-hidden', 'true'); s.innerHTML = icon(name, size); return s; };
 export const setText = (el, t) => { if (el.__t !== t) { el.__t = t; el.textContent = t; } };
+/** el.__w = its width, 0 while it is not shown. Asking the page itself (offsetParent, clientWidth) in every frame makes the browser work out the layout then and there. */
+export const sized = (el) => { el.__w = 0; new ResizeObserver(() => { el.__w = el.clientWidth; }).observe(el); return el; };
 export const show = (el, v) => { v = !!v; if (el.__v !== v) { el.__v = v; el.hidden = !v; } };
 export const clock = (t) => { t = ((t % 24) + 24) % 24; let H = Math.floor(t), m = Math.floor((t - H) * 60 + 1e-6); return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

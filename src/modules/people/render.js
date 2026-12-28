@@ -44,6 +44,11 @@ export async function textureArray(ctx, base, n, w, h, srgb, scale = 1) {
   t.source.dataReady = false; ctx.renderer.initTexture(t); maps.forEach((im, k) => { const s = new THREE.Texture(im); s.flipY = false; s.generateMipmaps = false; s.colorSpace = t.colorSpace; s.minFilter = THREE.LinearFilter; t.generateMipmaps = k === n - 1; ctx.renderer.copyTextureToTexture(s, t, null, new THREE.Vector3(0, 0, k)); s.dispose(); im.close(); });
   t.generateMipmaps = true; return t;
 }
+/** A float table of one row per person on the graphics card. Only the rows somebody wrote to are sent again (all of them while a crowd is about): most of the time that is the player's own body and nobody else. */
+class Rows {
+  constructor(tex, n) { this.tex = tex; this.n = n; this.set = new Set(); this.all = true; tex.onUpdate = () => { this.set.clear(); this.all = false; }; tex.needsUpdate = true; }
+  mark(i) { if (this.all || this.set.has(i)) return; const t = this.tex; this.set.add(i); if (this.set.size > 24) { this.all = true; t.clearUpdateRanges(); } else t.addUpdateRange(i * this.n, this.n); t.needsUpdate = true; }
+}
 export class Crowd {
   constructor(ctx, mats, geos, cap) {           // geos: [[solidGeo, hairGeo|null], ...] one per look
     this.ctx = ctx; this.cap = cap; this.inst = new Float32Array(cap * 6 * 4); this.instTex = new THREE.DataTexture(this.inst, 6, cap, THREE.RGBAFormat, THREE.FloatType); this.instTex.needsUpdate = true; mats.uni.uInst.value = this.instTex;
@@ -52,7 +57,7 @@ export class Crowd {
       b.lod = G.map(g => { if (!g) return null; const id = b.addGeometry(g), I = b._geometryInfo[id]; I.boundingBox = new THREE.Box3(new THREE.Vector3(-.75, -.1, -.75), new THREE.Vector3(.75, 2.3, .75)); I.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.35); return g.userData.lods.map(([s, c]) => { b._geometryInfo.push({ ...I, start: I.start + s, count: c, reservedIndexCount: 0, reservedVertexCount: 0 }); b._geometryCount++; return b._geometryInfo.length - 1; }); });
       const first = b.lod.find(Boolean)[0]; for (let i = 0; i < cap; i++) { b.addInstance(first); b.setVisibleAt(i, false); } b.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); ctx.scene.add(b); return b; });
     this.look = new Int16Array(cap).fill(-1); this.id = new Uint8Array(cap); this.dim = new Uint8Array(cap); this.shadowCams = new Map(); const S = this.meshes[0]; S.onBeforeShadow = (r, o, cam, shadowCam) => this.shadow(S, shadowCam);
-    this.meshes[1]._matricesTexture.dispose(); this.meshes[1]._matricesTexture = this.meshes[0]._matricesTexture; this.M = this.meshes[0]._matricesTexture.image.data; geos.forEach(g => g.forEach(x => x?.dispose()));
+    this.meshes[1]._matricesTexture.dispose(); this.meshes[1]._matricesTexture = this.meshes[0]._matricesTexture; this.M = this.meshes[0]._matricesTexture.image.data; this.rowsM = new Rows(this.meshes[0]._matricesTexture, 16); this.rowsI = new Rows(this.instTex, 24); geos.forEach(g => g.forEach(x => x?.dispose()));
   }
   /** shadow draw list: the two finest cascades only, people within 40 m of the viewer, coarsest level (one finer within 8 m) */
   shadow(b, cam) {
@@ -64,11 +69,10 @@ export class Crowd {
     b._multiDrawCount = n; b._indirectTexture.needsUpdate = true;
   }
   show(i, look, lod) { this.look[i] = lod < 0 ? -1 : look; for (const b of this.meshes) { const g = b.lod[look]; if (lod < 0 || !g) { b.setVisibleAt(i, false); continue; } b.setGeometryIdAt(i, g[lod]); b.setVisibleAt(i, true); } }
-  static(i, id, skin, cols) { const o = i * 24; this.id[i] = id; this.inst[o + 3] = id + 64 * 63; this.inst[o + 7] = skin; for (let k = 0; k < 5; k++) { const c = cols[k] || cols[0]; this.inst[o + 4 + k * 4] = c[0]; this.inst[o + 5 + k * 4] = c[1]; this.inst[o + 6 + k * 4] = c[2]; } }
+  static(i, id, skin, cols) { this.rowsI.mark(i); const o = i * 24; this.id[i] = id; this.inst[o + 3] = id + 64 * 63; this.inst[o + 7] = skin; for (let k = 0; k < 5; k++) { const c = cols[k] || cols[0]; this.inst[o + 4 + k * 4] = c[0]; this.inst[o + 5 + k * 4] = c[1]; this.inst[o + 6 + k * 4] = c[2]; } }
   /** sl: slope of the ground the way they face; the figure is sheared by it, so both feet touch */
-  pose(i, x, y, z, h, s, va, vb, w, sl = 0) { const c = Math.cos(h) * s, n = Math.sin(h) * s, M = this.M, o = i * 16, q = i * 24; M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = sl * s; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; this.inst[q] = va; this.inst[q + 1] = vb; this.inst[q + 2] = w; }
+  pose(i, x, y, z, h, s, va, vb, w, sl = 0) { this.rowsM.mark(i); this.rowsI.mark(i); const c = Math.cos(h) * s, n = Math.sin(h) * s, M = this.M, o = i * 16, q = i * 24; M[o] = c; M[o + 1] = 0; M[o + 2] = -n; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = n; M[o + 9] = sl * s; M[o + 10] = c; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; this.inst[q] = va; this.inst[q + 1] = vb; this.inst[q + 2] = w; }
   /** opacity 0..1 and metres the person is drawn nearer than they are */
-  fx(i, fade, bias = 0) { this.dim[i] = +(fade < .5); this.inst[i * 24 + 3] = this.id[i] + 64 * (Math.round(Math.min(1, Math.max(0, fade)) * 63) + 64 * Math.round(Math.min(2.5, Math.max(0, bias)) * 10)); }
-  flush() { this.meshes[0]._matricesTexture.needsUpdate = true; this.instTex.needsUpdate = true; }
+  fx(i, fade, bias = 0) { this.rowsI.mark(i); this.dim[i] = +(fade < .5); this.inst[i * 24 + 3] = this.id[i] + 64 * (Math.round(Math.min(1, Math.max(0, fade)) * 63) + 64 * Math.round(Math.min(2.5, Math.max(0, bias)) * 10)); }
   dispose() { for (const b of this.meshes) { this.ctx.scene.remove(b); b.geometry.dispose(); b._indirectTexture?.dispose(); } this.meshes[0]._matricesTexture.dispose(); this.instTex.dispose(); }
 }

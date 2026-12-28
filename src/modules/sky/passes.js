@@ -46,8 +46,8 @@ export function transmittance(mu, hKm, mieExt, out) {
 /** Volumetric cloud dome, ray-marched a few rows per frame into the spare of three panoramas; the two finished ones are
     re-projected with the wind and cross-faded, so a full-quality sky costs a fraction of a millisecond per frame. */
 export class CloudDome {
-  constructor(blit, tex, live, q) {
-    this.blit = blit; this.live = live; const [w, h, steps, l, cyc] = [[1024, 320, 36, 4, 2], [2048, 640, 56, 5, 1.2], [3072, 960, 80, 6, 1]][q]; Object.assign(this, { w, h, cycle: cyc });
+  constructor(blit, tex, live, q, calm) {
+    this.blit = blit; this.live = live; const [w, h, steps, l, cyc] = [[1024, 320, 36, 4, 2], [2048, 640, 56, 5, 1.2], [3072, 960, 80, 6, 1]][q]; Object.assign(this, { w, h, cycle: calm ? Math.max(cyc, 2.4) : cyc });
     this.slots = [0, 1, 2].map(() => { const t = rt(w, h); t.texture.wrapS = THREE.RepeatWrapping; return { t, P: new THREE.Vector4(), off: new THREE.Vector2(), mid: 1500, valid: 0 }; });
     this.mat = raw(G.F_DOME, { uRes: { value: new THREE.Vector2(w, h) }, uCam: { value: new THREE.Vector3() }, uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uFull: { value: 0 }, uSeed: { value: 0 }, ...frozen(tex) }, { STEPS: steps, LSTEPS: l });
     const s = this.sh = q ? 512 : 256; this.span = q ? 18000 : 20000; this.shSlots = [0, 1].map(() => ({ t: rt(s, s, { type: THREE.UnsignedByteType }), x: 0, z: 0, off: new THREE.Vector2(), dir: new THREE.Vector2() }));
@@ -69,7 +69,7 @@ export class CloudDome {
   }
   rotate() { this.slots.push(this.slots.shift()); this.solo = false; }
   update(dt, cam, dir) {
-    const cur = this.slots[1]; if (cur.dir && cur.dir.dot(dir) < 0.9998) this.boost = 1; const cyc = this.boost ? 0.25 : this.cycle, d = Math.min(dt, 0.05);
+    const cur = this.slots[1]; if (cur.dir && cur.dir.dot(dir) < 0.9998) this.boost = 1; const cyc = this.boost ? 0.25 : this.cycle, d = Math.min(dt, 0.02); /* a slow computer gets a slower sky, not more work per frame, which would make it slower still */
     const n = Math.max(4, Math.ceil(this.h * d / cyc)), r1 = Math.min(this.h, this.row + n); this.blit.draw(this.mat, this.slots[2].t, [this.row, r1]); this.row = r1; if (this.row >= this.h) { this.rotate(); this.boost = 0; this.beginDome(cam, dir); this.done = true; }
     const m = Math.max(2, Math.ceil(this.sh * d / (cyc * 0.8))), q1 = Math.min(this.sh, this.shRow + m); this.blit.draw(this.shMat, this.shSlots[1].t, [this.shRow, q1]); this.shRow = q1; if (q1 >= this.sh) { this.shSlots.reverse(); this.beginShadow(cam, dir); }
   }

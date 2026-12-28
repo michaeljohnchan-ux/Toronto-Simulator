@@ -47,6 +47,7 @@ ${t < 1 ? `  float s=0.; for(int i=0;i<4;i++) s+=tsTap(q.xy+tsDisc(i,4.,ph)*px*1
       : `  // contact hardening: how far away are the blockers? (depth-offset compares, no raw depth fetches)
   float pen=uTs[29].y,rs=clamp(150.*pen/tx,2.,18.),a0=0.; for(int i=0;i<6;i++) a0+=tsTap(q.xy+tsDisc(i,6.,ph)*px*rs,TS_NEARER(z,rs*tx*sl*.35*iz),c,sc); a0/=6.;
   float r=1.35; if(a0<.002&&tsTap(q.xy,z,c,sc)<.01) return 0.;
+  if(a0>.999&&tsTap(q.xy,z,c,sc)>.99) return 1.; // no blocker anywhere near
   if(a0<.999){ float a1=0.,a2=0.; for(int i=0;i<5;i++){ vec2 u=q.xy+tsDisc(i,5.,ph+1.)*px*rs; a1+=tsTap(u,TS_NEARER(z,9.*iz),c,sc); a2+=tsTap(u,TS_NEARER(z,45.*iz),c,sc); }
     float b=max(1.-a0,.05),f1=clamp((1.-a1*.2)/b,0.,1.),f2=clamp((1.-a2*.2)/b,0.,1.),d=mix(mix(2.,22.,f1),110.,f2); r=clamp(d*pen/tx,1.35,18.); }
   float s=0.; vec3 g=vec3(0.); z=TS_NEARER(z,max(0.,r-1.5)*tx*sl*.55*iz); for(int i=0;i<10;i++) s+=tsTap(q.xy+tsDisc(i,10.,ph)*px*r,z,c,sc); return s*.1;`}

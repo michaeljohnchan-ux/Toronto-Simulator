@@ -12,7 +12,13 @@ const CA = Math.cos(-17 * Math.PI / 180), SA = Math.sin(-17 * Math.PI / 180);   
 
 onmessage = (e) => { try { const r = build(e.data); postMessage(r, r.transfer); } catch (err) { postMessage({ id: e.data.id, error: err.stack || String(err) }); } };
 
-function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
+/** Flat colours: curb strips and rails, 15 cm wide, go to the end of their cell as a range of their own, which is left out where they are thinner than a pixel */
+function hairs(c, mat) {
+  const { idx, cells } = c, D = [], small = (i) => { const m = mat[idx[i]] & 255; return m === CURB || m === RAIL; };
+  for (let i = 0; i < cells.length; i += 8) { const a = cells[i], n = cells[i + 1], late = []; let w = a; for (let j = a; j < a + n; j += 3) { if (small(j)) late.push(idx[j], idx[j + 1], idx[j + 2]); else { idx[w] = idx[j]; idx[w + 1] = idx[j + 1]; idx[w + 2] = idx[j + 2]; w += 3; } } idx.set(late, w); cells[i + 1] = w - a; if (late.length) D.push(w, late.length, ...cells.subarray(i + 2, i + 8)); }
+  return new Float64Array(D);
+}
+function build({ id, pack, tx, tz, lod, terrain, refBase, excl, flat }) {
   const Q = 32, W = 1024 * Q, CELL = (lod ? 64 : 8) * Q, p = pack, T = terrain, wx = tx * 1024, wz = tz * 1024;
   const H = (x, z) => between(T.h, T.w, T.n, T.n, x / T.step, z / T.step);
   // the mesh bends on an 8 m grid; where the 4 m terrain is far from that (a pit, a wall, an embankment beside a street) the cell is cut into four, so that the drop stays where it is and does not pull the pavement down with it
@@ -252,5 +258,5 @@ function build({ id, pack, tx, tz, lod, terrain, refBase, excl }) {
   }
   let y0 = 1e9, y1 = -1e9; for (let i = 1; i < nv * 3; i += 3) { if (pos[i] < y0) y0 = pos[i]; if (pos[i] > y1) y1 = pos[i]; }
   let prm = null; if (RN) { prm = new Float32Array(RN * 16); for (let r = 0; r < RN; r++) for (let k = 0; k < 16; k++) prm[r * 16 + k] = p.rp[k * RN + r] / 32; }
-  const r = { id, pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 4), sta: sta.slice(0, nv * 2), mat: mat.slice(0, nv), idx, cs, prm, y0, y1, nt, bars: new Float32Array(bars) }; { const c = chunk(r.pos, idx, 128, 8); r.draw = c.idx; r.cells = c.cells; } r.transfer = [r.draw.buffer, r.pos.buffer, r.nrm.buffer, r.sta.buffer, r.mat.buffer, r.idx.buffer, r.cs.buffer]; if (prm) r.transfer.push(prm.buffer); return r;
+  const r = { id, pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 4), sta: sta.slice(0, nv * 2), mat: mat.slice(0, nv), idx, cs, prm, y0, y1, nt, bars: new Float32Array(bars) }; { const c = chunk(r.pos, idx, 128, 8); r.draw = c.idx; r.cells = c.cells; if (flat && !lod) r.thin = hairs(c, r.mat); } r.transfer = [r.draw.buffer, r.pos.buffer, r.nrm.buffer, r.sta.buffer, r.mat.buffer, r.idx.buffer, r.cs.buffer]; if (prm) r.transfer.push(prm.buffer); return r;
 }

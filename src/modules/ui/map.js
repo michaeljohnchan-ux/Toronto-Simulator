@@ -1,5 +1,5 @@
 // Minimap (rotating) and the full-screen city map. Both draw cached raster tiles; labels and live things go on top.
-import { h, ico, show, setText, distance, clock } from './dom.js';
+import { h, ico, show, setText, sized, distance, clock } from './dom.js';
 import { PX, LMIN, LMAX, LINE_COLOUR, createRaster } from './mapraster.js';
 import { clamp, TILE } from '../../core/util.js';
 import { EDGE, MIST, edgeDist, inside } from '../../core/edge.js';
@@ -44,11 +44,11 @@ const vehColour = (v) => v.color || v.colour || LINE_COLOUR[v.line] || (/sub|met
 export class Minimap {
   constructor(U) {
     this.U = U; this.zoom = 1; this.c = h('canvas', { 'aria-hidden': 'true' }); this.n = h('i.ts-north', { 'aria-hidden': 'true' }, ico('north', 12));
-    this.el = h('button.ts-mini', { 'aria-label': 'Open the map', title: 'Map (M)', onclick: () => U.openPanel('map') }, this.c, this.n); this.g = this.c.getContext('2d'); this.key = ''; this.scale = 0.55; U.tiles.subs.add(() => { this.key = ''; });
+    this.el = h('button.ts-mini', { 'aria-label': 'Open the map', title: 'Map (M)', onclick: () => U.openPanel('map') }, this.c, this.n); this.g = this.c.getContext('2d'); this.key = ''; this.scale = 0.55; U.tiles.subs.add(() => { this.key = ''; }); sized(this.el);
   }
   update(dt, pose) {
-    if (!this.el.offsetParent) return; this.t = (this.t || 0) + dt; if (this.t < 1 / 30) return; this.t = 0;
-    const U = this.U, r = this.el.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2), alt = Math.max(0, pose.alt), want = clamp(pose.mode === 'fly' ? 0.42 / (1 + alt / 260) : pose.speed > 7 ? 0.36 : 0.62, 0.028, 0.7); this.scale += (want - this.scale) * 0.06; if (Math.abs(want - this.scale) < 0.002) this.scale = want;
+    const r = this.el.__w; if (!r) return; this.t = (this.t || 0) + dt; if (this.t < 1 / 30) return; this.t = 0;
+    const U = this.U, dpr = Math.min(devicePixelRatio || 1, 2), alt = Math.max(0, pose.alt), want = clamp(pose.mode === 'fly' ? 0.42 / (1 + alt / 260) : pose.speed > 7 ? 0.36 : 0.62, 0.028, 0.7); this.scale += (want - this.scale) * 0.06; if (Math.abs(want - this.scale) < 0.002) this.scale = want;
     const th = U.theme, key = `${pose.x.toFixed(1)}|${pose.z.toFixed(1)}|${pose.yaw.toFixed(3)}|${this.scale.toFixed(4)}|${th}|${r}|${U.route?.v || 0}|${U.vehiclesTick}`; if (key === this.key) return; this.key = key;
     fitCanvas(this.c, r, r, dpr); const g = this.g, w = this.c.width, s = this.scale * dpr; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK[th].land; g.fillRect(0, 0, w, w); const off = w * 0.12;
     g.translate(w / 2, w / 2 + off); g.rotate(-pose.yaw); const R = w * 0.86; U.tiles.paintView(g, pose.x, pose.z, s, R, R, th); this.outside(g, pose.x, pose.z, s, R, th); routeLine(g, U.route?.pts, pose.x, pose.z, s, 4 * dpr, th);
@@ -59,10 +59,14 @@ export class Minimap {
     const a = -pose.yaw - Math.PI / 2, m = r / 2 - 11, dx = Math.cos(a), dy = Math.sin(a), k = m / Math.max(Math.abs(dx), Math.abs(dy)); this.n.style.transform = `translate(${(r / 2 + dx * k - 10).toFixed(1)}px,${(r / 2 + dy * k - 10).toFixed(1)}px)`; this.n.firstChild.style.transform = `rotate(${(-pose.yaw * 57.2958).toFixed(1)}deg)`;
   }
   /** the map ends in mist, like the city */
-  outside(g, cx, cz, s, R, th) {      // worked out on 72 x 72 points and blown up: the mist is soft anyway
-    const n = 72, Q = R * 1.45, st = 2 * Q / n, rgb = th === 'day' ? [238, 241, 241] : [30, 37, 41]; let any = false; const c = this.fogC ||= Object.assign(document.createElement('canvas'), { width: n, height: n }), k = c.getContext('2d'), I = this.fogI ||= k.createImageData(n, n), D = I.data;
-    for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 4) { const d = edgeDist(cx + ((i + .5) * st - Q) / s, cz + ((j + .5) * st - Q) / s) / MIST, a = d >= 1 ? 0 : d <= 0 ? 1 : d > .45 ? (1 - d) : .55 + (.45 - d); D[o] = rgb[0]; D[o + 1] = rgb[1]; D[o + 2] = rgb[2]; D[o + 3] = a * 255; if (a) any = true; }
-    if (!any) return; k.putImageData(I, 0, 0); g.save(); g.imageSmoothingEnabled = true; g.drawImage(c, -Q, -Q, 2 * Q, 2 * Q); g.restore();
+  outside(g, cx, cz, s, R, th) {      // one small picture of the whole edge, worked out once and blown up (the mist is soft anyway); beyond it there is nothing but mist
+    const Q = R * 1.45, C = this.fog?.th === th ? this.fog : this.fog = this.edgeMist(th), m = C.m, x = (BOUND.x0 - m - cx) * s, y = (BOUND.z0 - m - cz) * s, w = C.w * s, hh = C.h * s;
+    g.save(); g.imageSmoothingEnabled = true; g.drawImage(C.c, x, y, w, hh); if (x > -Q || y > -Q || x + w < Q || y + hh < Q) { g.fillStyle = C.fill; g.beginPath(); g.rect(-Q, -Q, 2 * Q, 2 * Q); g.rect(x + .5, y + .5, w - 1, hh - 1); g.fill('evenodd'); } g.restore();
+  }
+  edgeMist(th) {
+    const m = 24, w = BOUND.x1 - BOUND.x0 + 2 * m, hh = BOUND.z1 - BOUND.z0 + 2 * m, st = Math.max(w, hh) / 144, nx = Math.ceil(w / st), ny = Math.ceil(hh / st), rgb = th === 'day' ? [238, 241, 241] : [30, 37, 41], c = Object.assign(document.createElement('canvas'), { width: nx, height: ny }), k = c.getContext('2d'), I = k.createImageData(nx, ny), D = I.data;
+    for (let j = 0, o = 0; j < ny; j++) for (let i = 0; i < nx; i++, o += 4) { const d = edgeDist(BOUND.x0 - m + (i + .5) * w / nx, BOUND.z0 - m + (j + .5) * hh / ny) / MIST, a = d >= 1 ? 0 : d <= 0 ? 1 : d > .45 ? (1 - d) : .55 + (.45 - d); D[o] = rgb[0]; D[o + 1] = rgb[1]; D[o + 2] = rgb[2]; D[o + 3] = a * 255; }
+    k.putImageData(I, 0, 0); return { c, th, m, w, h: hh, fill: `rgb(${rgb})` };
   }
 }
 

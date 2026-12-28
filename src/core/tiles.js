@@ -2,10 +2,10 @@ import { TILE, inRange } from './util.js';
 /** Ring-streamed layers. layer({name, lods:[{radius, load(tx,tz,signal,lod)->handle|null}], unload(handle)}).
  *  radius = metres from camera to nearest tile edge; lods sorted near->far; one lod is shown per tile. */
 export class Tiles {
-  constructor(ctx) { this.ctx = ctx; this.layers = []; this.maxConcurrent = 6; this.active = 0; this.scale = 1; }
+  constructor(ctx) { this.ctx = ctx; this.layers = []; this.maxConcurrent = 6; this.active = 0; this.scale = 1; /** things the start page also has to wait for: () => true while busy */ this.holds = []; }
   layer(def) { const L = { hyst: 1.12, ...def, tiles: new Map() }; this.layers.push(L); return L; }
   static dist(tx, tz, x, z) { const dx = Math.max(tx * TILE - x, 0, x - (tx + 1) * TILE), dz = Math.max(tz * TILE - z, 0, z - (tz + 1) * TILE); return Math.hypot(dx, dz); }
-  get busy() { return this.active + this.layers.reduce((a, L) => a + (L.queued || 0), 0); }
+  get busy() { return this.holds.reduce((a, f) => a + (f() ? 1 : 0), 0) + this.active + this.layers.reduce((a, L) => a + (L.queued || 0), 0); }
   update(cam) {
     const x = cam.x, z = cam.z, jobs = [];
     for (const L of this.layers) {

@@ -42,7 +42,7 @@ export default async function create(ctx) {
 
   const wm = new WeatherMachine(ctx), blit = new Blit(renderer), atm = new Atmosphere(blit);
   const live = { uCl: { value: V4() }, uCl2: { value: V4() }, uCl3: { value: V4() }, uMix: { value: V4() }, uWindOff: { value: V(37000, 12000, 0) } };
-  let dome = new CloudDome(blit, tex, live, ctx.quality.clouds);
+  let dome = new CloudDome(blit, tex, live, ctx.quality.clouds, ctx.area.simple);
 
   const pub = { ...edgeUniforms, uFogCol0: { value: V() }, uFogCol1: { value: V() }, uFogCol2: { value: V() }, uFogCol3: { value: V() }, uFogSun: { value: V(1, 0, 0) }, uFogBeta: { value: V() }, uFogA: { value: V4() }, uFogLayer: { value: V4() },
     uCloudShadow: { value: null }, uCloudShadowRect: { value: V4() }, uCloudShadowDir: { value: V4() } };
@@ -84,7 +84,8 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
 
   // ---- key light ----
   const sun = new THREE.DirectionalLight(0xffffff, 5); sun.name = 'key'; scene.add(sun, sun.target);
-  let cap = new EnvCapture(blit, U, ctx.quality.clouds || ctx.quality.reflections);
+  let cap = new EnvCapture(blit, U, ctx.area.simple ? 0 : ctx.quality.clouds || ctx.quality.reflections);      // flat colours reflect no detail
+  const REST = ctx.area.simple ? 5 : 1.1;      // seconds between captures while only the clouds drift
 
   // ---- probe: 32 x 16 panorama of the sky read back without stalling. Rows 0-7 cloudless air, 8-15 the full sky ----
   const pT = rt(PW, PH, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), pBuf = new Float32Array(PW * PH * 4), pNext = new Float32Array(PW * PH * 4), ELEV = [1.2, 6, 14, 24, 36, 50, 65, 82].map(d => d / DEG);
@@ -123,7 +124,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     if (alt > -1) { transmittance(Math.max(sunDirV.y, 0.002), 0.1, mieE, T); I = curve(KEY, alt); T.multiplyScalar(1 / Math.max(lum(T), 1e-6)); T.lerp(tmp.set(1, 1, 1), alt < 6 ? 0.12 : 0.04); sun.position.copy(sunDirV); }
     else { transmittance(Math.max(moonLocal.y, 0.03), 0.1, mieE, T); T.multiplyScalar(1 / Math.max(lum(T), 1e-6)).multiply(tmp.set(0.78, 0.9, 1.15)); I = 0.055 * moonLum * smoothstep(-3, -8, alt); sun.position.copy(moonLocal); }
     S.keyClear = I; I *= c.key; const mx = Math.max(T.x, T.y, T.z); sun.color.setRGB(T.x / mx, T.y / mx, T.z / mx); sun.intensity = I * mx + flash * 0.35; sun.position.y = Math.max(sun.position.y, 0.012); sun.position.normalize().multiplyScalar(2000).add(camera.position); sun.target.position.copy(camera.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
-    sunColor.copy(sun.color).multiplyScalar(sun.intensity); S.key = T.clone().multiplyScalar(S.keyClear);
+    sunColor.copy(sun.color).multiplyScalar(sun.intensity); (S.key ||= V()).copy(T).multiplyScalar(S.keyClear);
     // city glow: LED white with leftover sodium, brighter with haze
     const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.79, 0.62).multiplyScalar(0.052 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0185 * n); U.uNightK.value = n;
     // cloud lighting
@@ -169,7 +170,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyW;\n' + (/uniform vec3 uCamPos/.test(s.fragmentShader) ? '' : 'uniform vec3 uCamPos;\n') + G.FOG).replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=skyApplyFog(gl_FragColor.rgb,vSkyW,uCamPos);\n#include <tonemapping_fragment>'); } }); };
   if (ctx.engine.loaded) fogFallback(); else ctx.events.on('loaded', fogFallback);
   let dirty = true, envT = 0, lastSun = V().copy(sunDirV), lastPos = V().copy(camera.position), lastDeck = 0;
-  ctx.events.on?.('quality', (q) => { dome.dispose(); dome = new CloudDome(blit, tex, live, q.clouds); U.uDomeRes.value.set(dome.w, dome.h); refreshAll(); });
+  ctx.events.on?.('quality', (q) => { dome.dispose(); dome = new CloudDome(blit, tex, live, q.clouds, ctx.area.simple); U.uDomeRes.value.set(dome.w, dome.h); refreshAll(); });
   refreshAll();
 
   const service = {
@@ -192,7 +193,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
       lastPos.copy(camera.position); const lut = compute(dt); blit.begin();
       dome.update(dt, camera.position, lightDir); bindDome(); const moved = lastSun.distanceToSquared(sunDirV) > 1e-7 || Math.abs(lum(S.deck) - lastDeck) > lastDeck * 0.01;
       probeAge += dt; if (!probeBusy && probeAge > (moved || lut ? 0.05 : 0.5)) { probeAge = 0; lastDeck = lum(S.deck); probeAsync(); }
-      envT += dt; if (cap.idle && envT > (moved ? 0.35 : 1.1)) { envT = 0; lastSun.copy(sunDirV); cap.start(); } const env2 = cap.step(); if (env2) scene.environment = env2;
+      envT += dt; if (cap.idle && envT > (moved ? 0.35 : REST)) { envT = 0; lastSun.copy(sunDirV); cap.start(); } const env2 = cap.step(); if (env2) scene.environment = env2;
       blit.end(); scene.environmentIntensity = 1 + 1.2 * U.uNightK.value + flash * 2; 
       if (!ctx.services.get('lighting')) renderer.toneMappingExposure = exposure;
     },

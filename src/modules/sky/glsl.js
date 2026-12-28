@@ -159,15 +159,15 @@ float mn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1
 /** mist beyond the edge of the map along a view ray: how much of it (0..1), and the light and shade of its top seen from above */
 float ebD; vec2 edgeBank(vec3 d){ vec2 eo=edgeUV(uCamPos.xz),ed=edgeUV(d.xz); float t=edgeRay(eo,ed,60.); ebD=t; vec2 p=uCamPos.xz+d.xz*t; float land=edgeLand(p.y);
   if(d.y<0.){ float q=(uCamPos.y-land-105.)/-d.y; if(q<0.) return vec2(1.,0.); ebD=max(q,t); p=uCamPos.xz+d.xz*q; return vec2(1.,smoothstep(0.,700.,-edgeIn(p))*((edgeTop(p)-122.)*.0156*exp(-q*.00008)+(mn(p*.0042+uMist.z)+.5*mn(p*.0113-uMist.z)-.75)*1.3*exp(-q*.00022))); }
-  float y=uCamPos.y+d.y*t,u=p.x-p.y,w=(mn(vec2(u,y*2.2)*.0105+vec2(uMist.z*3.,0.))+.5*mn(vec2(u,y*2.)*.031)-.75)*70.*exp(-t*.0004); return vec2(smoothstep(0.,1.,(edgeTop(p)*.9+w-y+land)*.0125),0.); }
+  float y=uCamPos.y+d.y*t,u=p.x-p.y; if(y-land>224.) return vec2(0.); /* above the highest it can reach: no noise needed */ float w=(mn(vec2(u,y*2.2)*.0105+vec2(uMist.z*3.,0.))+.5*mn(vec2(u,y*2.)*.031)-.75)*70.*exp(-t*.0004); return vec2(smoothstep(0.,1.,(edgeTop(p)*.9+w-y+land)*.0125),0.); }
 #endif
 vec4 sky(vec3 d,float disc){
   vec3 du=normalize(vec3(d.x,max(d.y,.0015),d.z)); float camR=Rg+.08+max(uCamPos.y,0.)*.001; float csun=dot(d,uSunD);
   vec3 col=skyView(du); float el=max(d.y,0.),north=.5-.5*du.z*1.; vec3 fogc=skyFogColor(d);
   vec3 glow=(uGlowZ+uGlow*(exp(-el*5.5)*.8+.2*exp(-el*1.6)))*mix(.5,1.,smoothstep(.1,.9,north)); col+=glow;
-  float mask=1.; vec3 Tv=transAt(camR,max(du.y,.002));
-  if(disc>.5){ float th=acos(clamp(csun,-1.,1.)); const float R=.00475; if(th<R*1.4){ float q=clamp(1.-th*th/(R*R),0.,1.),w=smoothstep(R*1.08,R*.94,th); col+=uDiscSun*Tv*w*(.35+.65*sqrt(q)); }
-    float cm=dot(d,uMoonDir); if(cm>.9999){ const float RM=.0056; vec2 q=vec2(dot(d,uMoonX),dot(d,uMoonY))/RM; float r2=dot(q,q); if(r2<1.1){ vec3 n=uMoonX*q.x+uMoonY*q.y-uMoonDir*sqrt(max(0.,1.-r2)); float l=clamp(dot(n,uSunD)*1.15+.02,0.,1.); float w=smoothstep(1.05,.93,r2); mask=1.-w; col+=uMoonCol*Tv*w*(pow(l,.65)*textureLod(uMoonTex,q*.5+.5,0.).r+.004); } }
+  float mask=1.; float cm=dot(d,uMoonDir);
+  if(disc>.5&&(csun>.9999||cm>.82)){ vec3 Tv=transAt(camR,max(du.y,.002)); const float R=.00475; float th=csun>.9999?acos(min(csun,1.)):1.; if(th<R*1.4){ float q=clamp(1.-th*th/(R*R),0.,1.),w=smoothstep(R*1.08,R*.94,th); col+=uDiscSun*Tv*w*(.35+.65*sqrt(q)); }
+    if(cm>.9999){ const float RM=.0056; vec2 q=vec2(dot(d,uMoonX),dot(d,uMoonY))/RM; float r2=dot(q,q); if(r2<1.1){ vec3 n=uMoonX*q.x+uMoonY*q.y-uMoonDir*sqrt(max(0.,1.-r2)); float l=clamp(dot(n,uSunD)*1.15+.02,0.,1.); float w=smoothstep(1.05,.93,r2); mask=1.-w; col+=uMoonCol*Tv*w*(pow(l,.65)*textureLod(uMoonTex,q*.5+.5,0.).r+.004); } }
     col+=uMoonCol*Tv*.0006*(pow(max(cm,0.),900.)*6.+pow(max(cm,0.),90.)); }
   float opa=0.;
   // --- cirrus sheet at 9 km

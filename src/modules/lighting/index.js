@@ -28,7 +28,7 @@ export default async function create(ctx) {
   const { renderer, scene, camera, env } = ctx, { events } = ctx, st = renderer.state.buffers.depth;
   // reversed float depth: 0.1 m to 60 km without z-fighting
   if (renderer.extensions.has('EXT_clip_control') && ctx.params.get('revz') !== '0') st.setReversed(true); else renderer.shadowMap.enabled = true;
-  const dbg = DEBUG[ctx.params.get('debug')] || 0, S = { sky: ctx.services.get('sky'), rev: 0, debug: dbg, frame: 0, ssr: false }, casc = new Cascades(ctx), lights = new LocalLights(ctx), field = new Field(ctx);
+  const dbg = DEBUG[ctx.params.get('debug')] || 0, S = { sky: ctx.services.get('sky'), rev: 0, debug: dbg, frame: 0, ssr: false, plain: !!ctx.area.simple, open: false, stale: true }, casc = new Cascades(ctx), lights = new LocalLights(ctx), field = new Field(ctx);
   const own = { ...U }, uniforms = () => ({ ...own, ...(S.sky?.uniforms || {}) });
   const fogGlsl = () => S.sky?.glsl ? G.fogFromSky(S.sky.glsl) : G.FOG_FALLBACK;
   // ---- the material patch ----
@@ -44,13 +44,13 @@ export default async function create(ctx) {
       rep('#include <opaque_fragment>', `#include <opaque_fragment>\n${add ? 'gl_FragColor.rgb*=tsFogT(cameraPosition,cameraPosition+vTsRel);' : 'gl_FragColor.rgb=tsFog(gl_FragColor.rgb,cameraPosition+vTsRel);'}`) || rep('#include <tonemapping_fragment>', `gl_FragColor.rgb=tsFog(gl_FragColor.rgb,cameraPosition+vTsRel);\n#include <tonemapping_fragment>`);
       rep('#include <fog_fragment>', ''); s.fragmentShader = f; return;
     }
-    const std = !!mat.isMeshStandardMaterial, free = room(mat), hasF = free >= 1, hasS = o.shadows && free >= 2, hasL = o.lights && free >= 3, hasC = o.shadows && free >= 4 && q.clouds > 0 && !!S.sky?.glslCloudShadow, hasR = std && S.ssr && free >= 5 && !o.noReflect;
+    const std = !!mat.isMeshStandardMaterial, free = room(mat), hasF = free >= 1, hasS = o.shadows && free >= 2, hasL = o.lights && free >= 3 && !S.plain, hasC = o.shadows && free >= 4 && q.clouds > 0 && !!S.sky?.glslCloudShadow, hasR = std && S.ssr && free >= 5 && !o.noReflect, wx = (o.wet || o.snow) && !S.plain;
     const anchor = ['physical', 'lambert', 'phong', 'toon'].map(n => `#include <lights_${n}_fragment>`).find(a => f.includes(a)), lb = f.includes('#include <lights_fragment_begin>'); if (!anchor || !f.includes('#include <common>')) { console.warn('lighting: cannot patch', mat.name || mat.type); return; }
     f = f.replace('#include <fog_pars_fragment>', '').replace('#include <fog_fragment>', ''); s.vertexShader = s.vertexShader.replace('#include <fog_pars_vertex>', '').replace('#include <fog_vertex>', '');
     rep('#include <common>', '#include <common>\n' + G.HEAD + (o.fog ? fogGlsl() : '') + (hasS ? G.SHADOW(T) : '') + (hasF ? G.FIELD : '') + (hasL ? G.LOCAL : '') + (hasC ? S.sky.glslCloudShadow : '') + (hasR ? G.SSR(T > 2 ? 30 : 20) : ''));
-    rep(anchor, `vec3 tsRel=(vec4(-vViewPosition,0.)*viewMatrix).xyz,tsW=cameraPosition+tsRel,tsNg=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz),tsLocalSum=vec3(0.); float tsSun=1.,tsSsrA=0.; int tsCa=0; bool tsNight=uTs[1].w>.02;
+    rep(anchor, `vec3 tsRel=(vec4(-vViewPosition,0.)*viewMatrix).xyz,tsW=cameraPosition+tsRel,tsNg=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz),tsLocalSum=vec3(0.); float tsSun=1.,tsSsrA=0.; int tsCa=0; ${S.plain ? 'const bool tsNight=false' : 'bool tsNight=uTs[1].w>.02'};
       ${hasF ? 'TsField tsF=tsFieldAt(tsW.xz+tsNg.xz*3.,tsNight); vec4 tsV=tsVisAt(tsF,tsW.y);' : ''}
-      ${o.wet || o.snow ? G.WEATHER(+o.wet, +o.snow, std, hasF) : ''}
+      ${wx ? G.WEATHER(+o.wet, +o.snow, std, hasF) : ''}
       ${hasS || hasF ? `if(uTs[0].w>.5${o.translucent ? '' : '&&dot(tsNg,uTs[0].xyz)>-.02'}){ ${hasS ? `tsSun=tsShadow(tsW-uTs[21].xyz,${o.translucent ? 'faceforward(tsNg,-uTs[0].xyz,tsNg)' : 'tsNg'},tsCa);` : 'tsSun=-1.; tsCa=9;'}
         if(tsSun<0.){ tsSun=1.; ${hasF ? 'tsSun=mix(1.,smoothstep(tsF.i.z-max(1.,uTs[24].w*.12),tsF.i.z+max(1.5,uTs[24].w*.2),tsW.y),tsF.w);' : ''} } ${hasC ? 'tsSun*=skyCloudShadow(tsW);' : ''} }` : ''}
       ${anchor}`);
@@ -79,7 +79,7 @@ export default async function create(ctx) {
       }`);
     // direct share in alpha for ambient occlusion in post, then haze
     const view = S.debug && S.debug < 20 ? `{ vec3 d=vec3(0.); int m=int(uTs[3].w); vec3 cc=tsCa==0?vec3(1,.2,.2):tsCa==1?vec3(.2,1,.2):tsCa==2?vec3(.3,.4,1):tsCa==3?vec3(1,1,.2):vec3(1,.2,1);
-      if(m==1) d=vec3(tsSun); else if(m==2) d=cc*(.3+.7*tsSun); else if(m==3) d=tsLocalSum*.3; ${hasF ? 'else if(m==4) d=vec3(dot(tsV,vec4(.25))); else if(m==5) d=vec3(tsF.lamp,0.); else if(m==8) d=vec3(smoothstep(tsF.i.z-1.,tsF.i.z+1.,tsW.y));' : ''} else if(m==9) d=reflectedLight.indirectDiffuse; ${o.wet || o.snow ? 'else if(m==6) d=vec3(tsWetA,tsPud,tsSnowA);' : ''} else if(m==7) d=(vec4(normal,0.)*viewMatrix).xyz*.5+.5; ${hasR ? 'else if(m==10) d=vec3(tsSsrA);' : ''} gl_FragColor.rgb=d; }` : '';
+      if(m==1) d=vec3(tsSun); else if(m==2) d=cc*(.3+.7*tsSun); else if(m==3) d=tsLocalSum*.3; ${hasF ? 'else if(m==4) d=vec3(dot(tsV,vec4(.25))); else if(m==5) d=vec3(tsF.lamp,0.); else if(m==8) d=vec3(smoothstep(tsF.i.z-1.,tsF.i.z+1.,tsW.y));' : ''} else if(m==9) d=reflectedLight.indirectDiffuse; ${wx ? 'else if(m==6) d=vec3(tsWetA,tsPud,tsSnowA);' : ''} else if(m==7) d=(vec4(normal,0.)*viewMatrix).xyz*.5+.5; ${hasR ? 'else if(m==10) d=vec3(tsSsrA);' : ''} gl_FragColor.rgb=d; }` : '';
     rep('#include <opaque_fragment>', `#include <opaque_fragment>
       #ifdef OPAQUE
       { vec3 k=vec3(.2126,.7152,.0722); float a=dot(reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular,k),t=max(dot(gl_FragColor.rgb,k),1e-6),fr=clamp(a/t,0.,1.); ${o.fog ? 'vec3 T=tsFogT(cameraPosition,tsW); fr*=T.g; gl_FragColor.rgb=tsFog(gl_FragColor.rgb,tsW);' : ''} gl_FragColor.a=uTs[4].x>.5?1.-fr:1.; }
@@ -91,8 +91,25 @@ export default async function create(ctx) {
   }
   function setup(mat) {
     if (mat.shadowSide === null) mat.shadowSide = THREE.DoubleSide;
-    const k = mat.customProgramCacheKey; mat.customProgramCacheKey = () => `${k.call(mat)}|ts${S.rev}|${mat.isMeshStandardMaterial ? room(mat) : 0}|${mat.userData.regOpts?.translucent ? 1 : 0}`;
+    const k = mat.customProgramCacheKey; mat.customProgramCacheKey = () => `${k.call(mat)}|ts${S.rev}|${mat.isMeshStandardMaterial ? room(mat) : 0}|${mat.userData.regOpts?.translucent ? 1 : 0}|${+S.plain}`;
   }
+  /* ---- programs ----
+     In a simple area lit materials come in two versions: 'plain' leaves out what does nothing on a dry day (rain and snow, lamp glow, the loop over local lights), which is more than half of the shader. The full one is built in the
+     background as soon as dusk, rain or a lamp is near, and takes over when it is ready, so nothing stops for it. While the start page is up nothing is drawn: all programs are built side by side instead of one after the other. */
+  const wall = () => !!globalThis.tosimWall?.up, need = () => !ctx.area.simple || env.night > 0.0005 || env.rain > 0 || env.snowfall > 0 || env.wet > 0.001 || env.snow > 0.001 || lights.active.length > 0; let coming = null, next = false, shown = 0, late = 0;
+  function build(plain) {
+    const old = S.plain, t = renderer.getRenderTarget(), n = renderer.info.programs, had = new Set(n), seen = scene.visible; S.plain = plain; scene.visible = true; renderer.setRenderTarget(casc.map); if (plain !== old) for (const m of ctx.materials.all) m.needsUpdate = true;
+    try { renderer.compile(scene, camera); } catch (e) { console.warn('lighting: programs', e); } renderer.setRenderTarget(t); scene.visible = seen; S.plain = old; if (plain !== old) for (const m of ctx.materials.all) m.needsUpdate = true; return n.filter(p => !had.has(p));
+  }
+  const done = (L) => { while (L.length && L[L.length - 1].isReady()) L.pop(); return !L.length; };
+  function programs(dt) {
+    if (!S.open) {      // start page
+      if (S.stale) { S.stale = false; (coming ||= []).push(...build(S.plain = !need())); } late += ctx.engine.loaded ? dt : 0; const ok = ctx.engine.loaded && done(coming || []) || late > 9;
+      if (!ok && wall()) { scene.visible = false; return; } scene.visible = true; if (!shown++) events.emit('weather', env.weather);      /* the eye adapts at once to what now appears */ if (ctx.engine.loaded && shown > 4) { S.open = true; coming = null; } return;
+    }
+    const plain = !need(); if (coming) { if (done(coming)) { coming = null; if (S.plain !== next) { S.plain = next; for (const m of ctx.materials.all) m.needsUpdate = true; } } } else if (plain !== S.plain) { next = plain; coming = build(plain); }
+  }
+  events.on('load', () => { S.stale = true; }); events.on('loaded', () => { S.stale = true; }); ctx.tiles.holds.push(() => !S.open);
   // unregistered lit materials would miss everything: adopt them
   const seen = new WeakSet(); function adopt() { scene.traverse(o => { const m = o.material; if (!m || seen.has(o)) return; seen.add(o); for (const x of Array.isArray(m) ? m : [m]) if (!ctx.materials.all.has(x) && (x.isMeshStandardMaterial || x.isMeshLambertMaterial || x.isMeshPhongMaterial)) { console.warn('lighting: material was not registered:', x.name || o.name || o.parent?.name || x.type); ctx.materials.register(x); x.needsUpdate = true; } }); }
 
@@ -112,7 +129,7 @@ export default async function create(ctx) {
   S.sky = ctx.services.get('sky');
   ctx.materials.addPatch({ name: 'lighting', setup, compile }); scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
   events.on('quality', q => { casc.build(q); lights.quality(q); field.build(q); bump(); }); events.on('teleport', () => { casc.force = true; lights.snap = true; S.snap = true; });
-  const city = new CityLights(ctx, service), fallback = { dir: v3(0, 1, 0), col: new THREE.Color(), amb: new THREE.Color(0.3, 0.4, 0.55) }, fwd = v3(), pos = v3(); let sun = null, first = 30;
+  const city = new CityLights(ctx, service), fallback = { dir: v3(0, 1, 0), col: new THREE.Color(), amb: new THREE.Color(0.3, 0.4, 0.55) }, fwd = v3(), pos = v3(), O = v3(), tgt = v3(); let sun = null, first = 30;
 
   return {
     service, lights, get busy() { return !field.city; },
@@ -120,13 +137,13 @@ export default async function create(ctx) {
       const u = env.uniforms, f = S.frame++; if (f % 60 === 5) adopt(); if (!S.sky && f % 30 === 0 && (S.sky = ctx.services.get('sky'))) bump();
       if (!sun?.parent) { sun = S.sky?.sunLight || null; if (!sun) scene.traverse(o => { if (!sun && o.isDirectionalLight) sun = o; }); if (sun) sun.castShadow = false; }
       camera.updateMatrixWorld(); pos.setFromMatrixPosition(camera.matrixWorld); fwd.set(0, 0, -1).transformDirection(camera.matrixWorld);
-      const d = fallback.dir, col = fallback.col; if (sun) { d.setFromMatrixPosition(sun.matrixWorld).sub(v3().setFromMatrixPosition(sun.target.matrixWorld)).normalize(); col.copy(sun.color).multiplyScalar(sun.intensity); } else { d.copy(env.sunDir); col.setRGB(0, 0, 0); }
+      const d = fallback.dir, col = fallback.col; if (sun) { d.setFromMatrixPosition(sun.matrixWorld).sub(tgt.setFromMatrixPosition(sun.target.matrixWorld)).normalize(); col.copy(sun.color).multiplyScalar(sun.intensity); } else { d.copy(env.sunDir); col.setRGB(0, 0, 0); }
       const I = Math.max(col.r, col.g, col.b); casc.on = I > 0.004 && !S.noShadow && ctx.params.get('shadows') !== '0'; casc.want.copy(d); if (first > 0) { first--; casc.force = true; }
       const amb = S.sky?.ambientColor ? fallback.amb.copy(S.sky.ambientColor) : fallback.amb.copy(u.uSkyColor.value).multiplyScalar(1 - 0.9 * env.night), sinE = Math.max(d.y, 0), cosE = Math.sqrt(1 - sinE * sinE);
       set(0, d.x, d.y, d.z, casc.on ? 1 : 0); set(1, col.r, col.g, col.b, env.night); set(2, u.uWet.value, u.uSnow.value, u.uRain.value, env.elapsed % 3600);
       const kA = Math.PI * 0.30, kS = 0.30 * (0.32 * cosE + 0.18 * sinE); set(3, amb.r * kA * 1.03, amb.g * kA, amb.b * kA * 0.94, S.debug); set(25, col.r * kS * 1.04, col.g * kS, col.b * kS * 0.92, sinE / Math.max(cosE, 1e-3));
       set(4, 0, S.jitter ? f % 64 : 0, casc.far || ctx.quality.shadowFar); const n = env.lightsOn ? env.night : 0, g0 = Math.min(lights.cut, 300); set(26, 3.8 * n, 3.15 * n, 2.4 * n, g0 * 0.75); set(27, 3.2 * n, 3.1 * n, 2.9 * n, 1 / (g0 * 0.4 + 20)); set(28, u.uFogDensity.value, 1 / 1100, 0, 0); set(36, env.wind.x, env.wind.y, 0, 0);
-      field.update(pos, d, S.snap); const O = v3(Math.round(pos.x / 16) * 16, Math.round(pos.y / 16) * 16, Math.round(pos.z / 16) * 16); if (!casc.on) set(21, O.x, O.y, O.z); lights.update(dt, pos, fwd, O); city.update(dt, pos); S.snap = false; if (!ctx.services.get('post')) renderer.toneMappingExposure = S.sky?.exposure ?? 1;
+      field.update(pos, d, S.snap); O.set(Math.round(pos.x / 16) * 16, Math.round(pos.y / 16) * 16, Math.round(pos.z / 16) * 16); if (!casc.on) set(21, O.x, O.y, O.z); lights.update(dt, pos, fwd, O); city.update(dt, pos); S.snap = false; programs(dt); if (!ctx.services.get('post')) renderer.toneMappingExposure = S.sky?.exposure ?? 1;
     },
   };
 }

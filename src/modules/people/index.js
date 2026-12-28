@@ -13,7 +13,7 @@ const CAP = 460, LOD = [2.6, 9, 24, 62];
 export default async function create(ctx) {
   const mode = ctx.params.get('people'); if (mode === 'off') return {};
   const G = new Graph(ctx), P = await ctx.loadPack('models/people/people.bin'); if (!P) { console.warn('people: no asset pack'); return {}; }
-  const still = mode === 'lineup' || mode === 'items' || mode === 'itemwalk'; if (!still) ctx.tiles.layer({ name: 'people', priority: -390, lods: [{ radius: 260, load: (tx, tz, s) => G.load(tx, tz, s) }], unload: (t) => t && G.unload(t) });
+  const still = mode === 'lineup' || mode === 'items' || mode === 'itemwalk'; let walks = still; const paths = () => { if (walks || !ctx.options.npcs) return; walks = true; ctx.tiles.layer({ name: 'people', priority: -390, lods: [{ radius: 260, load: (tx, tz, s) => G.load(tx, tz, s) }], unload: (t) => t && G.unload(t) }); }; paths();      // where they walk is only fetched once somebody does
   const B = open(P), rnd = ctx.util.rng(20260621), ly = B.m.layers, hi = ctx.quality.people > 200;
   const W = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }), ask = (m) => new Promise((ok, no) => { W.onmessage = (e) => ok(e.data); W.onerror = (e) => no(new Error('people worker: ' + e.message)); W.postMessage(m); });
   const first = ask({ pack: P, combos: COMBOS }).then(async ({ bake, back }) => [bake, back, await ask({ season: ctx.env.season, seed: 77 })]);
@@ -51,7 +51,7 @@ export default async function create(ctx) {
   const sim = new Sim(ctx, G, rnd, api);
   ctx.events.on('teleport', () => { while (sim.list.length) sim.kill(sim.list.length - 1); sim.at = [1e9, 0]; sim.life.reset(); });
   // off in Settings: the streets are empty, only the player's own body stays
-  ctx.events.on('options', (o) => { if (o.npcs) sim.warm = 40; else while (sim.list.length) sim.kill(sim.list.length - 1); });
+  ctx.events.on('options', (o) => { paths(); if (o.npcs) sim.warm = 40; else while (sim.list.length) sim.kill(sim.list.length - 1); });
   ctx.services.when('roads').then((R) => R.addObstacles?.((add) => { for (const a of sim.list) if ((a.e?.k === 1 || a.eyes === 2) && a.st !== 'go' && a.dist < 150) add(a.x, a.z, .4, a.vx, a.vz); }));
   await dress(look0.season, look0);
   let line = null; const lineup = () => { const [x0, z0, h] = (ctx.params.get('row') || '491,-1513,180').split(',').map(Number), a = h * Math.PI / 180, n = mode === "lineup" ? 12 : 7; line = looks.map((l, k) => { const p = api.make('casual', null, false, true); if (!p) return null; const c = k % n, r = Math.floor(k / n), u = (c - (n - 1) / 2) * .85, w = r * 1.5; crowd.static(p.i, l.id, 1, colours(l, rnd)); p.look = l; p.k = k; p.hip = B.J(l.id, 0, 1) * p.sc; p.x = x0 + Math.cos(a) * u - Math.sin(a) * w; p.z = z0 - Math.sin(a) * u - Math.cos(a) * w; p.h = a; p.c = null; if (mode !== 'lineup') { const K = KITS[k % KITS.length]; if (k >= KITS.length * 2) { api.gone(p); return null; } const g = api.carry(p, K); api.clip(p, (mode === 'items' ? 'idle' : 'walk') + (g ? '+' + g : ''), true); p.ph = k * .13 % 1; p.v = mode === 'items' ? 0 : 1.3; return p; } api.clip(p, l.tags.has('jog') ? 'run' : ['idle', 'idle2', 'walk', 'talk'][k % 4], true); p.v = 0; return p; }).filter(Boolean); };
@@ -69,7 +69,6 @@ export default async function create(ctx) {
       if (!crowd) return; if (av?.a && !av.object.visible && av.a.lod >= 0) { crowd.show(av.a.i, av.a.k, -1); av.a.lod = -2; } if (ctx.env.season !== season && !building) { line = null; dress(ctx.env.season); } dt = Math.min(dt, .1); const cam = ctx.camera; cam.updateMatrixWorld(); pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(pm);
       if (building) return; if (still) { if (!line) lineup(); for (const p of line) { p.dist = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); const g = ctx.services.get('ground'); p.y = g?.surfaceY ? g.surfaceY(p.x, p.z) : ctx.heightAt(p.x, p.z); api.draw(p, dt); } } else if (ctx.options.npcs) sim.update(dt); else sim.F.run(.05);
       if (ctx.quality.taa) mats.uni.uDith.value = (mats.uni.uDith.value + .618034) % 1;      // the temporal filter turns the pattern into a veil
-      crowd.flush();
     },
   };
 }

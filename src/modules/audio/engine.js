@@ -42,20 +42,23 @@ export class AudioEngine {
     // everything outdoors passes one "wall" (car body, building, tunnel mouth, water); inner things do not
     this.wall = B('lowpass', 20000, 0.3); this.wallG = G(); this.wall.connect(this.wallG).connect(this.sum); this.bus = {};
     for (const b of BUSES) { this.bus[b] = G(this.volumes[b]); this.bus[b].connect(b === 'ambience' || b === 'world' ? this.wall : this.sum); } this.bus.inner = G(this.volumes.ambience); this.bus.inner.connect(this.sum);
-    // two convolvers so a change of space crossfades
-    this.send = G(); this.rev = [0, 1].map(() => { const c = ac.createConvolver(), g = G(0); c.normalize = false; g.connect(this.sum); c.connect(g); return { c, g, name: '' }; }); this.ri = 0; this.irs = {}; this.space = ''; this.wet = 0;
+    // one convolver per kind of space, made once: giving a convolver its room costs 5-12 ms, too much for every change from a street to an open place. A change crossfades; the others are unplugged and cost nothing
+    this.send = G(); this.G = G; this.rooms = {}; this.cur = null; this.space = ''; this.wet = 0;
     this.freeH = []; this.freeS = []; this.voices = new Set(); this.emitters = new Set(); this.order = []; this.nH = 0; this.amb = 60; this.E = -25 - 63; this.k = 0; this.occluder = null; this.occT = 0; this.beat = 0; this.stats = { voices: 0, emitters: 0, ms: 0 };
     this.L = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, m: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]) }; this.cam = [0, 0, 0];
   }
   setVolume(b, v) { v = clamp(+v || 0, 0, 1.5); this.volumes[b] = v; const n = b === 'master' ? this.master : this.bus[b]; if (n) n.gain.setTargetAtTime(v, this.ac.currentTime, 0.05); if (b === 'ambience') this.bus.inner.gain.setTargetAtTime(v, this.ac.currentTime, 0.05); }
   setMuted(m) { this.muted = !!m; this.out.gain.setTargetAtTime(m ? 0 : 1, this.ac.currentTime, 0.04); }
   setWall(hz, db) { if (Math.abs(hz - this.wHz) < 20 && Math.abs(db - this.wDb) < 0.2) return; this.wHz = hz; this.wDb = db; const t = this.ac.currentTime; this.wall.frequency.setTargetAtTime(clamp(hz, 80, 20000), t, 0.18); this.wallG.gain.setTargetAtTime(dB(db), t, 0.18); }
-  ir(name) { return this.irs[name] ||= impulse(this.ac, SPACES[name]); }
+  /** the room, or null while it is being made, in two short steps */
+  room(name) {
+    const r = this.rooms[name]; if (r) return r.on === undefined ? null : r; const q = this.rooms[name] = {}; setTimeout(() => { const b = impulse(this.ac, SPACES[name]); setTimeout(() => { const c = this.ac.createConvolver(), g = this.G(0); c.normalize = false; c.buffer = b; c.connect(g); g.connect(this.sum); q.c = c; q.g = g; q.on = false; }, 40); }, 0); return null;
+  }
   setSpace(name, wet = SPACES[name]?.wet ?? 0) {
     const t = this.ac.currentTime; if (name !== this.space && SPACES[name] && t >= (this.revT || 0)) {
-      this.revT = t + 1.6; this.space = name; this.ir(name); const o = this.rev[this.ri], n = this.rev[this.ri ^= 1]; if (n.on) this.send.disconnect(n.c); n.c.buffer = this.irs[name]; this.send.connect(n.c); n.on = true; o.g.gain.setTargetAtTime(0, t, 0.25); this.wet = -1; }
-    if (Math.abs(wet - this.wet) > 0.004) { this.wet = wet; this.rev[this.ri].g.gain.setTargetAtTime(wet, t, 0.25); }
-    const idle = this.rev[this.ri ^ 1]; if (idle.on && t > (this.revT || 0) + 1.5) { this.send.disconnect(idle.c); idle.on = false; }
+      const n = this.room(name); if (n) { this.revT = t + 1.6; this.space = name; this.cur?.g.gain.setTargetAtTime(0, t, 0.25); this.cur = n; if (!n.on) this.send.connect(n.c); n.on = true; this.wet = -1; } }
+    if (Math.abs(wet - this.wet) > 0.004) { this.wet = wet; this.cur?.g.gain.setTargetAtTime(wet, t, 0.25); }
+    if (t > (this.revT || 0) + 1.5) for (const k in this.rooms) { const r = this.rooms[k]; if (r.on && r !== this.cur) { this.send.disconnect(r.c); r.on = false; } }
   }
   /** Surrounding level in dB; the exposure follows it at about 55 %, like ears do. */
   setAmbient(db, dt = 0.1) { this.amb = db; const e = -25 - (68 + 0.55 * (clamp(db, 30, 86) - 68)), k = 1 - Math.exp(-dt / (e < this.E ? 1.2 : 3.5)); this.E += (e - this.E) * (this.warm ? k : 1); this.warm = true; }
