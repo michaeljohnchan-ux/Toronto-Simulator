@@ -4,7 +4,7 @@
    Hidden meshes leave layer 0 (the main camera) for layer 1, where the shadow pass still finds them. It is conservative: the horizon is shrunk by how far the camera may move until the next one.
    ctx.services.get('culling'): hidden(x, yTop, z, r) -> true when something that size cannot be seen (cars, people);  inView(x, y, z, r) frustum test of this frame;  stats.   ?occ=0 switches it off */
 import * as THREE from 'three';
-import { all as rangeMeshes } from '../../core/ranges.js';
+import { all as rangeMeshes } from '../../core/ranges.js'; import { edgeDist } from '../../core/edge.js';
 export const order = 92;
 const TILE = 1024, NB = 512, NR = 28, D0 = 5, Q = Math.log(1.22), STEP = Math.PI * 2 / NB, RMAX = 900, ROOTS = new Set(['buildings', 'furniture', 'landmarks', 'storefronts', 'structures', 'vegetation', 'ground', 'inland-water']);
 export default async function create(ctx) {
@@ -30,6 +30,8 @@ export default async function create(ctx) {
     for (let k = 0; k < NR; k++) { const o = k * NB; for (let b = 0; b < NB; b++) { let v = H[o + b]; if (v > 0) for (let w = win[b], j = 1; j <= w && v > 0; j++) { const p = H[o + ((b + j) & (NB - 1))], q = H[o + ((b - j) & (NB - 1))]; if (p < v) v = p; if (q < v) v = q; } C[o + b] = v; } } stats.walls = n;
   }
   const covered = (a0, a1, D, tan) => { const k = Math.floor(Math.log(D / D0) / Q); if (k < 0) return false; const o = Math.min(k, NR - 1) * NB, i0 = Math.floor(a0 / STEP), i1 = Math.floor(a1 / STEP); for (let i = i0; i <= i1; i++) if (C[o + (i & (NB - 1))] < tan) return false; return true; };
+  /** wholly past the edge of the map, where the mist hides everything */
+  const beyond = (b) => { const x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2; return edgeDist(x, z) < -Math.hypot(b.max.x - x, b.max.z - z) - 5; };
   function boxHidden(b, back = 0) {      // back: m by which it may stand inside the outline of its own building
     const x0 = b.min.x - eye.x, x1 = b.max.x - eye.x, z0 = b.min.z - eye.z, z1 = b.max.z - eye.z, dx = Math.max(x0, 0, -x1), dz = Math.max(z0, 0, -z1), D = Math.hypot(dx, dz) - delta - back; if (D < D0) return false;
     const mid = Math.atan2(z0 + z1, x0 + x1), cm = Math.cos(mid), sm = Math.sin(mid); let lo = 0, hi = 0; for (let i = 0; i < 4; i++) { const x = i & 1 ? x1 : x0, z = i & 2 ? z1 : z0, a = Math.atan2(cm * z - sm * x, cm * x + sm * z); if (a < lo) lo = a; if (a > hi) hi = a; }
@@ -51,7 +53,7 @@ export default async function create(ctx) {
     else { if (S0) { s = sph.copy(S0).applyMatrix4(o.matrixWorld); b.min.copy(s.center).addScalar(-s.radius); b.max.copy(s.center).addScalar(s.radius); r.box = b; return b; } if (g.boundingBox) b.copy(g.boundingBox).applyMatrix4(o.matrixWorld); if (g.boundingSphere) { s = sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); box.min.copy(s.center).addScalar(-s.radius); box.max.copy(s.center).addScalar(s.radius); g.boundingBox ? b.intersect(box) : b.copy(box); } }
     r.box = Number.isFinite(b.min.x + b.max.x + b.max.y) ? b : null; return r.box;
   }
-  function sweep() { let h = 0; for (const o of live) { const b = bounds(o), hide = !!b && valid && !api.off && boxHidden(b, o.userData.slack); if (hide) h++; if (hide === !!(o.layers.mask & 1)) set(o, hide); } let n = live.length; for (const m of rangeMeshes) for (const r of m.ranges) { n++; r.hidden = valid && !api.off && boxHidden(r.box); if (r.hidden) h++; } stats.tested = n; stats.hidden = h; }
+  function sweep() { let h = 0; for (const o of live) { const b = bounds(o), hide = !!b && !api.off && (beyond(b) || valid && boxHidden(b, o.userData.slack)); if (hide) h++; if (hide === !!(o.layers.mask & 1)) set(o, hide); } let n = live.length; for (const m of rangeMeshes) for (const r of m.ranges) { n++; r.hidden = !api.off && (beyond(r.box) || valid && boxHidden(r.box)); if (r.hidden) h++; } stats.tested = n; stats.hidden = h; }
 
   const api = {
     stats, /** for tools/test-culling.mjs: hide nothing */ off: false, get valid() { return valid; },

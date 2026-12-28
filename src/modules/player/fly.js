@@ -1,7 +1,7 @@
 // Free flight (drone with inertia), landing glide, cinematic opening and the guided sky tour.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../core/util.js';
-import { EDGE } from '../../core/edge.js';
+import { edgeDist, pullIn } from '../../core/edge.js';
 const R = 0.7;
 
 export class Fly {
@@ -26,7 +26,7 @@ export class Fly {
       const go = Math.max(0, hit - R); p.x += dx * go; p.y += dy * go; p.z += dz * go; left -= go / s; const vn = v.x * w.rnx + v.y * w.rny + v.z * w.rnz; if (vn < 0) { v.x -= vn * w.rnx; v.y -= vn * w.rny; v.z -= vn * w.rnz; } else break;
     }
     if (w.push(p.x, p.z, R, p.y - 0.4, p.y + 0.4)) { if (w.depth > 6) { p.y = Math.min(p.y + 40 * dt, w.hitRef.y1 + 1.5); } else { p.x = w.px; p.z = w.pz; } }
-    p.x = clamp(p.x, EDGE.x0, EDGE.x1); p.z = clamp(p.z, EDGE.z0, EDGE.z1);       // player/edge.js turns you back before this
+    if (edgeDist(p.x, p.z) < 0) [p.x, p.z] = pullIn(p.x, p.z);       // player/edge.js turns you back before this
     let g = w.ground(p.x, p.z); if (w.wy === w.wy) g = w.wy; g = Math.max(g, w.floorAt(p.x, p.z, p.y, 0.2)) + 1.2; if (p.y < g) { p.y = g; if (v.y < 0) v.y *= -0.05; } if (p.y > 6000) { p.y = 6000; v.y = Math.min(0, v.y); }
   }
   camera(cam) { const P = this.P; cam.position.copy(P.position); cam.rotation.set(P.camPitch, -P.camYaw, this.roll); return P.settings.fov + (P.settings.motionFx ? clamp(this.v.length() / 400) * 10 + (P.input.run && P.input.moving ? 5 : 0) : 0); }
@@ -57,10 +57,10 @@ export function dropKeys(end) {
   return [{ p: [end.x - s * 3, end.y + H, end.z - c * 3], look: [end.x + s * 90, end.y, end.z + c * 90], t: 0, v: 0.4 }, { p: [end.x - s * 1.5, end.y + 34, end.z - c * 1.5], look: [end.x + s * 75, end.y + 4, end.z + c * 75], t: 2.6 }, { p: [end.x, end.y, end.z], look, t: 4.4 }];
 }
 export const TOUR = [
-  { p: [900, 160, 760], look: [100, 170, -100], text: 'Inner Harbour and the skyline' }, { p: [-60, 300, 700], look: [-10, 300, 0], text: 'CN Tower, 553 m' }, { p: [-620, 330, 330], look: [-60, 200, 40], text: 'Rogers Centre' }, { p: [-1300, 230, 380], look: [-1000, 40, 250], text: 'Fort York and CityPlace' },
-  { p: [-1560, 230, -700], look: [-900, 40, -1000], text: 'Queen Street West' }, { p: [-1600, 230, -2250], look: [-1000, 40, -2300], text: 'Kensington Market and Spadina' }, { p: [-1250, 230, -3250], look: [-640, 40, -2700], text: 'Royal Ontario Museum and Bloor Street' }, { p: [-300, 220, -3300], look: [-250, 60, -2500], text: 'Yorkville' },
-  { p: [-150, 220, -2650], look: [-150, 60, -1900], text: "Queen's Park" }, { p: [250, 340, -1950], look: [330, 60, -1200], text: 'City Hall and the Financial District' }, { p: [1250, 330, -1500], look: [600, 100, -900], text: 'Yonge and Dundas' },
-  { p: [2350, 210, -1500], look: [2150, 20, -900], text: 'Distillery District and the Don' }, { p: [2150, 190, 60], look: [1300, 120, -400], text: 'St. Lawrence and the waterfront' }, { p: [1500, 160, 640], look: [300, 150, -100], text: '' }, { p: [900, 160, 760], look: [100, 170, -100], text: '' },
+  { p: [700, 150, 480], look: [100, 170, -100], text: 'Inner Harbour and the skyline' }, { p: [-40, 300, 560], look: [-10, 300, 0], text: 'CN Tower, 553 m' }, { p: [-560, 330, 330], look: [-60, 200, 40], text: 'Rogers Centre' }, { p: [-900, 230, -120], look: [-600, 40, -300], text: 'The Well and King Street West' },
+  { p: [-1000, 230, -640], look: [-500, 40, -760], text: 'Queen Street West' }, { p: [-1180, 220, -1080], look: [-950, 30, -1350], text: 'Chinatown and Kensington Market' }, { p: [-1230, 200, -1560], look: [-1080, 40, -1700], text: 'Spadina and College' }, { p: [-640, 220, -1800], look: [-450, 40, -1200], text: 'Art Gallery of Ontario and University Avenue' },
+  { p: [200, 340, -1950], look: [300, 60, -1200], text: 'City Hall and Nathan Phillips Square' }, { p: [640, 320, -1560], look: [560, 100, -1100], text: 'Yonge and Dundas' }, { p: [900, 300, -780], look: [560, 120, -620], text: 'Financial District' }, { p: [1000, 200, -60], look: [560, 60, -250], text: 'Union Station and the waterfront' },
+  { p: [900, 150, 380], look: [300, 150, -100], text: '' }, { p: [700, 150, 480], look: [100, 170, -100], text: '' },
 ].map((k, i) => ({ ...k, t: i * 11, v: 1 }));
 
 export class Cinematic {

@@ -2,16 +2,18 @@
 export const TILE = 1024;
 /** the day shown for a month (0-11): the 21st, but early May for the cherry blossom */
 export const midMonth = (m) => new Date(2026, m, m === 4 ? 6 : 21);
-export const RANGE = { tx0: -2, tx1: 2, tz0: -4, tz1: 0 };       // the map: Bathurst to the Don, Yorkville to the inner harbour (same as TX0..TZ1 in pipeline/common.py)
+export const RANGE = { tx0: -2, tx1: 1, tz0: -3, tz1: 0 };       // the tiles of the map (same as TX0..TZ1 in pipeline/common.py); its real outline is in core/edge.js
+/** corners of that block of tiles which lie wholly beyond the edge */
+const GONE = new Set(['-2_-3', '1_-3']);
 export const CORE = { tx0: -5, tx1: 5, tz0: -6, tz1: 3 };           // full-detail downtown core
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const mod = (a, n) => ((a % n) + n) % n;
 export const tileOf = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
-export const inRange = (tx, tz) => tx >= RANGE.tx0 && tx <= RANGE.tx1 && tz >= RANGE.tz0 && tz <= RANGE.tz1;
+export const inRange = (tx, tz) => tx >= RANGE.tx0 && tx <= RANGE.tx1 && tz >= RANGE.tz0 && tz <= RANGE.tz1 && !GONE.has(tx + '_' + tz);
 /** a data file for a tile that is not on the map: there is nothing to ask the server for */
-export const offMap = (path) => { const m = /^data\/(?!ui\/)(.*\/)[a-z_]*?(-?\d+)_(-?\d+)\.\w+$/.exec(path); if (!m) return false; const k = m[1] === 'buildings/far/' ? 4 : 1, x = +m[2] * k, z = +m[3] * k; return x > RANGE.tx1 || x + k - 1 < RANGE.tx0 || z > RANGE.tz1 || z + k - 1 < RANGE.tz0; };
+export const offMap = (path) => { const m = /^data\/(?!ui\/)(.*\/)[a-z_]*?(-?\d+)_(-?\d+)\.\w+$/.exec(path); if (!m) return false; const k = m[1] === 'buildings/far/' ? 4 : 1, x = +m[2] * k, z = +m[3] * k; return x > RANGE.tx1 || x + k - 1 < RANGE.tx0 || z > RANGE.tz1 || z + k - 1 < RANGE.tz0 || (k === 1 && GONE.has(x + '_' + z)); };
 export const isCore = (tx, tz) => tx >= CORE.tx0 && tx <= CORE.tx1 && tz >= CORE.tz0 && tz <= CORE.tz1;
 
 /** Deterministic PRNG: const r = rng(seed); r() -> [0,1) */

@@ -5,7 +5,7 @@ import gzip, json, re, struct, sys
 import numpy as np
 from common import *
 DRY = "--dry" in sys.argv; T8 = {"u8": np.uint8, "i8": np.int8, "u16": np.uint16, "i16": np.int16, "u32": np.uint32, "i32": np.int32, "f32": np.float32}
-IN = lambda x, z: TX0 <= x <= TX1 and TZ0 <= z <= TZ1
+IN = lambda x, z: TX0 <= x <= TX1 and TZ0 <= z <= TZ1 and (x, z) not in GONE
 BX = (TX0 * TILE, TZ0 * TILE, (TX1 + 1) * TILE, (TZ1 + 1) * TILE)
 def read(p):
     b = p.read_bytes(); b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b; n = struct.unpack("<I", b[:4])[0]; h = json.loads(b[4:4 + n])
@@ -24,7 +24,7 @@ def tiles():
             m = re.fullmatch(r"(?:p|t_|core_)?(-?\d+)_(-?\d+)\.bin", f.name)
             if not m: continue
             x, z = int(m[1]) * k, int(m[2]) * k
-            if x + k - 1 < TX0 or x > TX1 or z + k - 1 < TZ0 or z > TZ1:
+            if x + k - 1 < TX0 or x > TX1 or z + k - 1 < TZ0 or z > TZ1 or (k == 1 and (x, z) in GONE):
                 n += 1; s += f.stat().st_size
                 if not DRY: f.unlink()
     print("tiles deleted", n, "MB", round(s / 1e6, 1))

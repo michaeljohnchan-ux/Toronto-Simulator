@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EDGE } from '../../core/edge.js';
+import { EDGE, edgeDist } from '../../core/edge.js';
 /** CDLOD quadtree over the whole lake: one instanced grid patch, squares without lake skipped, frustum culled on the CPU. One draw call. */
 const LEAF = 8, LEVELS = 15, MAX = 420;
 export class Lake {
@@ -19,7 +19,7 @@ export class Lake {
     this.geo.instanceCount = this.n; this.node.clearUpdateRanges(); this.node.addUpdateRange(0, this.n * 4); this.range.clearUpdateRanges(); this.range.addUpdateRange(0, this.n * 2); this.node.needsUpdate = this.range.needsUpdate = true; this.mesh.visible = this.n > 0;
   }
   sel(x, z, s, l) {
-    if (x > EDGE.x1 || z > EDGE.z1 || x + s < EDGE.x0 || z + s < EDGE.z0) return;       // beyond the edge the sky module draws mist
+    if (x > EDGE.x1 || z > EDGE.z1 || x + s < EDGE.x0 || z + s < EDGE.z0 || edgeDist(x + s / 2, z + s / 2) < -s * .71) return;       // beyond the edge the sky module draws mist
     const dx = Math.max(x - this.x, 0, this.x - x - s), dz = Math.max(z - this.z, 0, this.z - z - s), d = Math.sqrt(dx * dx + dz * dz + this.y * this.y);
     this.box.min.set(x, -1, z); this.box.max.set(x + s, 1, z + s); if (!this.fr.intersectsBox(this.box)) return; if (!this.D.levels.any(x, z, s)) return;
     if (l > 0 && d < this.R[l - 1]) { const h = s / 2; this.sel(x, z, h, l - 1); this.sel(x + h, z, h, l - 1); this.sel(x, z + h, h, l - 1); this.sel(x + h, z + h, h, l - 1); return; }

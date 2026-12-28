@@ -21,7 +21,7 @@ export class CityData {
   labels() { return this._labels ||= this.ctx.loadPack('data/ui/labels.bin').catch(() => null); }
   hoodAt(x, z) { if (!this.ok) return ''; for (const h of this.hoods) { const b = h.bb; if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) continue; for (const r of h.rings) if (pointInPoly(x, z, r)) return h.name; } return z > 1200 || x > 14000 ? 'Lake Ontario' : ''; }
   tile(tx, tz) {
-    const k = tx + '_' + tz; if (!inRange(tx * 2, tz * 2) && !inRange(tx * 2 + 1, tz * 2 + 1)) return null; const e = this.tiles.get(k); if (e !== undefined) return e;
+    const k = tx + '_' + tz; if (![0, 1, 2, 3].some(i => inRange(tx * 2 + (i & 1), tz * 2 + (i >> 1)))) return null; const e = this.tiles.get(k); if (e !== undefined) return e;
     this.tiles.set(k, null); this.ctx.loadBin(`data/ui/map/2/${k}.bin`).then(b => { this.tiles.set(k, b ? decode(b) : null); if (this.tiles.size > 12) for (const q of this.tiles.keys()) { if (this.tiles.size <= 8) break; if (q !== k) this.tiles.delete(q); } }).catch(() => { }); return null;
   }
   /** nearest named street from the map tiles: {name, idx, dist, k, ax, az (unit direction)} */

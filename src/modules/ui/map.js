@@ -2,7 +2,7 @@
 import { h, ico, show, setText, distance, clock } from './dom.js';
 import { PX, LMIN, LMAX, LINE_COLOUR, createRaster } from './mapraster.js';
 import { clamp, TILE } from '../../core/util.js';
-import { EDGE, MIST, inside } from '../../core/edge.js';
+import { EDGE, MIST, SIDES, toGrid, inside } from '../../core/edge.js';
 const BOUND = { x0: EDGE.x0, z0: EDGE.z0, x1: EDGE.x1, z1: EDGE.z1 };
 const INK = { day: { land: '#e3e7e6', water: '#b4cdd6', ink: '#1b2123', soft: '#5b686b', halo: 'rgba(233,237,236,.92)', waterInk: '#47707f', park: '#4b6b48', red: '#da251d', tile: '#f1f4f3' }, night: { land: '#171c1f', water: '#0c2430', ink: '#e4eae9', soft: '#93a1a4', halo: 'rgba(18,23,26,.92)', waterInk: '#6fa0b3', park: '#86ab86', red: '#ff5a4a', tile: '#20272a' } };
 
@@ -60,8 +60,9 @@ export class Minimap {
   }
   /** the map ends in mist, like the city */
   outside(g, cx, cz, s, R, th) {
-    const c = th === 'day' ? '238,241,241' : '30,37,41', w = MIST * s, side = (e, vert, sg) => { const a = e * sg; if (a - w > R) return; const q = g.createLinearGradient(...(vert ? [0, e - sg * w, 0, e] : [e - sg * w, 0, e, 0])); q.addColorStop(0, `rgba(${c},0)`); q.addColorStop(.55, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},1)`); g.fillStyle = q; const o = Math.max(-R, a - w), l = R - o + 2; vert ? g.fillRect(-R, sg > 0 ? o : -R - 2, R * 2, l) : g.fillRect(sg > 0 ? o : -R - 2, -R, l, R * 2); };
-    side((BOUND.z1 - cz) * s, true, 1); side((BOUND.z0 - cz) * s, true, -1); side((BOUND.x1 - cx) * s, false, 1); side((BOUND.x0 - cx) * s, false, -1);
+    const c = th === 'day' ? '238,241,241' : '30,37,41', w = MIST * s, [u, v] = toGrid(cx, cz); g.save(); g.rotate(-EDGE.tilt);      // from here on x runs along the east-west streets
+    for (const [a, b, e] of SIDES) { const d = (e - u * a - v * b) * s; if (d - w > R * 1.42) continue; g.save(); g.rotate(Math.atan2(b, a)); const q = g.createLinearGradient(d - w, 0, d, 0); q.addColorStop(0, `rgba(${c},0)`); q.addColorStop(.55, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},1)`); g.fillStyle = q; const o = Math.max(-R * 1.5, d - w); g.fillRect(o, -R * 1.5, R * 1.5 - o, R * 3); g.restore(); }
+    g.restore();
   }
 }
 

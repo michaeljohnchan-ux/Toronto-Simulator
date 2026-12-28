@@ -1,4 +1,5 @@
 // Decodes a building tile (docs/buildings-format.md) into per-building records with classified edges.
+import { edgeDist } from '../../core/edge.js';
 import { K, F, L, FR, CELL, TILE, NC } from './consts.js';
 import * as P from './poly.js';
 
@@ -49,7 +50,7 @@ export class Tile {
     return B;
   }
 }
-function excluded(list, x, z) { for (const e of list) { const b = e.bb; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && P.inside(x, z, e.poly)) return true; } return false; }
+function excluded(list, x, z) { if (edgeDist(x, z) < -12) return true; for (const e of list) { const b = e.bb; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && P.inside(x, z, e.poly)) return true; } return false; }
 
 /** Storey grid + the wall treatment that dominates the building (used alone by far LODs). */
 export function spec(B) {

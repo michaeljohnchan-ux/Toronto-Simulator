@@ -1,3 +1,4 @@
+import { edgeDist } from './edge.js';
 export class Events {
   constructor() { this.m = new Map(); }
   on(t, f) { if (!this.m.has(t)) this.m.set(t, new Set()); this.m.get(t).add(f); return () => this.m.get(t)?.delete(f); }
@@ -45,6 +46,7 @@ export class Exclusions {
   /** areas by 256 m square, so that a query looks only at its neighbourhood */
   near(x, z) { for (; this.seen < this.list.length; this.seen++) { const e = this.list[this.seen], b = e.bb; for (let i = Math.floor(b[0] / 256); i <= Math.floor(b[2] / 256); i++) for (let j = Math.floor(b[1] / 256); j <= Math.floor(b[3] / 256); j++) { const k = (i + 512) * 1024 + j + 512; let a = this.g.get(k); if (!a) this.g.set(k, a = []); a.push(e); } } return this.g.get((Math.floor(x / 256) + 512) * 1024 + Math.floor(z / 256) + 512) || NONE; }
   has(kind, x, z) {
+    if (kind !== 'ground' && kind !== 'water' && edgeDist(x, z) < -12) return true;        // beyond the edge of the map (core/edge.js)
     for (const e of this.near(x, z)) { const b = e.bb; if (x < b[0] || x > b[2] || z < b[1] || z > b[3] || !e.kinds.includes(kind)) continue;
       let c = false; const p = e.poly; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; if (c) return true; }
     return false;

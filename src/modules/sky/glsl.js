@@ -1,5 +1,5 @@
 // GLSL shared by the sky, clouds, environment capture and (through services.sky) every lit material.
-import { EDGE, EDGE_GLSL } from '../../core/edge.js';
+import { EDGE_RAY, EDGE_GLSL } from '../../core/edge.js';
 
 /** PUBLIC, sampler-free. Needs sky.uniforms. Haze + ground fog + elevated lake-fog layer, integrated analytically along the view ray. */
 export const FOG = EDGE_GLSL + /* glsl */`
@@ -157,7 +157,7 @@ float hg(float c,float g){ return (1.-g*g)/(12.566*pow(max(1.+g*g-2.*g*c,1e-4),1
 #ifndef ENV
 float mn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h13(vec3(i,0.)),h13(vec3(i+vec2(1,0),0.)),f.x),mix(h13(vec3(i+vec2(0,1),0.)),h13(vec3(i+vec2(1,1),0.)),f.x),f.y); }
 /** mist beyond the edge of the map along a view ray: how much of it (0..1), and the light and shade of its top seen from above */
-float ebD; vec2 edgeBank(vec3 d){ vec2 g=sign(d.xz),k=max(abs(d.xz),vec2(1e-5)),q2=(g*vec2(${(EDGE.x0 + EDGE.x1) / 2}.,${(EDGE.z0 + EDGE.z1) / 2}.)+vec2(${(EDGE.x1 - EDGE.x0) / 2 - 60}.,${(EDGE.z1 - EDGE.z0) / 2 - 60}.)-uCamPos.xz*g)/k; float t=max(min(q2.x,q2.y),0.); ebD=t; vec2 p=uCamPos.xz+d.xz*t; float land=edgeLand(p.y);
+float ebD; vec2 edgeBank(vec3 d){ vec2 eo=edgeUV(uCamPos.xz),ed=edgeUV(d.xz); float t=${EDGE_RAY('eo', 'ed', 60)}; ebD=t; vec2 p=uCamPos.xz+d.xz*t; float land=edgeLand(p.y);
   if(d.y<0.){ float q=(uCamPos.y-land-105.)/-d.y; if(q<0.) return vec2(1.,0.); ebD=max(q,t); p=uCamPos.xz+d.xz*q; return vec2(1.,smoothstep(0.,700.,-edgeIn(p))*((edgeTop(p)-122.)*.0156*exp(-q*.00008)+(mn(p*.0042+uMist.z)+.5*mn(p*.0113-uMist.z)-.75)*1.3*exp(-q*.00022))); }
   float y=uCamPos.y+d.y*t,u=p.x-p.y,w=(mn(vec2(u,y*2.2)*.0105+vec2(uMist.z*3.,0.))+.5*mn(vec2(u,y*2.)*.031)-.75)*70.*exp(-t*.0004); return vec2(smoothstep(0.,1.,(edgeTop(p)*.9+w-y+land)*.0125),0.); }
 #endif
