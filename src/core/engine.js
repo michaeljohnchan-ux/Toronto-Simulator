@@ -5,7 +5,7 @@ import { Tiles } from './tiles.js';
 import { Materials } from './materials.js';
 import { Assets, loadPack, loadBin, loadJSON, url } from './loader.js';
 import { Events, Services, Interact, Collision, Exclusions } from './services.js';
-import { makeQuality, detectQuality } from './quality.js';
+import { makeQuality, detectQuality, savedQuality, saveQuality } from './quality.js';
 import * as util from './util.js';
 import { AREA, AREA_ID } from './area.js';
 import { Options } from './options.js';
@@ -32,8 +32,7 @@ export class Engine {
     const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false;
-    let saved = null; try { saved = localStorage.getItem('tosim.quality'); } catch { }
-    this.quality = makeQuality(q.get('q') || saved || detectQuality(renderer.getContext()));
+    this.quality = makeQuality(q.get('q') || savedQuality()?.name || detectQuality(renderer.getContext()));
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, 0.3, 60000); this.camera.rotation.order = 'YXZ'; this.scene.add(this.camera);
     this.clock = new Clock(); this.frame = 0; this.modules = new Map(); this.render = () => { renderer.setRenderTarget(null); renderer.render(this.scene, this.camera); };
     const engine = this;
@@ -47,9 +46,11 @@ export class Engine {
   }
   /** Post-processing module replaces the final draw: setRenderer((dt)=>void). */
   setRenderer(fn) { this.render = fn; }
-  setQuality(name) { this.quality = makeQuality(name); try { localStorage.setItem('tosim.quality', name); } catch { } this.ctx.tiles.scale = this.quality.viewScale; this.resize(); this.ctx.events.emit('quality', this.quality); }
+  /** by: 'user' (kept for good) or 'auto' (the governor of the post module; kept for a few days) */
+  setQuality(name, by = 'user') { this.quality = makeQuality(name); saveQuality(this.quality.name, by); this.ctx.tiles.scale = this.quality.viewScale; this.resize(); this.ctx.events.emit('quality', this.quality); }
   resize() {
-    const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * Math.min(1, this.quality.pixelRatio)); this.renderer.setSize(w, h, false);
+    // The canvas has exactly the points of the screen, or the browser would blur it once more; how many of them are really drawn is up to the post module. Only past 9 million (more than 4K) fewer. Setting the size clears the canvas, so only when it changed.
+    const w = innerWidth, h = innerHeight, r = this.renderer, pr = Math.min(devicePixelRatio, 2, Math.max(1, Math.sqrt(9e6 / (w * h)))), s = r.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h || Math.abs(r.getPixelRatio() - pr) > 1e-6) { r.setPixelRatio(pr); r.setSize(w, h, false); }
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.ctx.events.emit('resize', { w, h });
   }
   /** x,y,z metres; yaw deg (0 = north, 90 = east); pitch deg (+ up). y may be '+1.7' = above ground. */

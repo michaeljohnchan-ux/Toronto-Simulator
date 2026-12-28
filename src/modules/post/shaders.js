@@ -43,7 +43,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); float w=dAt(p),ao=uK.x>.5&&w<330.?a
   o=vec4(itm(clamp(toR(cur),vec3(0.),vec3(.9975))),1.);
 #endif
   if(!(o.r>=0.)||!(o.g>=0.)||!(o.b>=0.)) o.rgb=vec3(0.); }`;
-export const HALF = DEPTH + /* glsl */`uniform sampler2D tCol; void main(){ ivec2 p=ivec2(gl_FragCoord.xy)*2; float w=min(min(dAt(p),dAt(p+ivec2(1,0))),min(dAt(p+ivec2(0,1)),dAt(p+ivec2(1,1)))); o=vec4(min(textureLod(tCol,uv0,0.).rgb,vec3(3000.)),min(w,6e4)); }`;
+export const HALF = DEPTH + /* glsl */`uniform sampler2D tCol; void main(){ ivec2 p=ivec2(gl_FragCoord.xy)*2; float w=min(min(dAt(p),dAt(p+ivec2(1,0))),min(dAt(p+ivec2(0,1)),dAt(p+ivec2(1,1)))); vec3 c=min(textureLod(tCol,uv0,0.).rgb,vec3(3000.)); if(!(c.r+c.g+c.b>=0.)) c=vec3(0.); /* not a number: would spread through the bloom */ o=vec4(c,min(w,6e4)); }`;
 export const DOWN = /* glsl */`uniform sampler2D tCol; uniform float uFirst; float K(vec3 c){ return uFirst>.5?1./(1.+max(c.r,max(c.g,c.b))):1.; } 
 void main(){ vec2 e=1./vec2(textureSize(tCol,0)); vec4 s=vec4(0.);
 #define T(x,y,w) { vec3 c=textureLod(tCol,uv0+e*vec2(x,y),0.).rgb; float k=w*K(c); s+=vec4(c*k,k); }
@@ -75,7 +75,7 @@ vec3 agx(vec3 c){
   float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)*uG1.y,0.);
   c=Out*c; c=O709*pow(max(c,0.),vec3(2.2)); return clamp(c,0.,1.); }
 vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)); }
-void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec3 c=texelFetch(tCol,p,0).rgb;
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec3 c=texelFetch(tCol,p,0).rgb; if(!(c.r+c.g+c.b>=0.)) c=vec3(0.);
 #ifdef SHARP
   { ivec2 M=ivec2(uRes)-1; vec3 a=texelFetch(tCol,max(p-ivec2(1,0),0),0).rgb,b=texelFetch(tCol,min(p+ivec2(1,0),M),0).rgb,d=texelFetch(tCol,max(p-ivec2(0,1),0),0).rgb,e=texelFetch(tCol,min(p+ivec2(0,1),M),0).rgb; vec3 mn=min(c,min(min(a,b),min(d,e))),mx=max(c,max(max(a,b),max(d,e))); float k=uG2.x/(1.+2.*lum(mx-mn)/max(lum(c),.02)); c=clamp(c+(c-(a+b+d+e)*.25)*k,mn*.85,mx*1.15); }
 #endif
@@ -91,3 +91,15 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec3 c=texelFetch(tCol,p,0).rgb;
 export const FXAA = /* glsl */`uniform sampler2D tCol; float L(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
 void main(){ vec2 e=1./vec2(textureSize(tCol,0)); vec3 m=textureLod(tCol,uv0,0.).rgb; float M=L(m),a=L(textureLod(tCol,uv0+e*vec2(-1,-1),0.).rgb),b=L(textureLod(tCol,uv0+e*vec2(1,-1),0.).rgb),c=L(textureLod(tCol,uv0+e*vec2(-1,1),0.).rgb),d=L(textureLod(tCol,uv0+e*vec2(1,1),0.).rgb),mn=min(M,min(min(a,b),min(c,d))),mx=max(M,max(max(a,b),max(c,d)));
  if(mx-mn<max(.035,mx*.1)){ o=vec4(m,1.); return; } vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); float r=max((a+b+c+d)*.03125,.0078),k=1./(min(abs(g.x),abs(g.y))+r); g=clamp(g*k,-8.,8.)*e; vec3 A=.5*(textureLod(tCol,uv0+g*(1./3.-.5),0.).rgb+textureLod(tCol,uv0+g*(2./3.-.5),0.).rgb),B=A*.5+.25*(textureLod(tCol,uv0-g*.5,0.).rgb+textureLod(tCol,uv0+g*.5,0.).rgb); float l=L(B); o=vec4(l<mn||l>mx?A:B,1.); }`;
+export const COPY = /* glsl */`uniform sampler2D tCol; void main(){ o=textureLod(tCol,uv0,0.); }`;
+/** Enlarges the finished picture along its edges: 12 points around, weighted by a narrow window that is turned along the local edge and stretched on it (the method AMD published as FSR 1 EASU). Where the 4 nearest points are alike, most of a flat-coloured scene, plain blending gives the same and is done after 4 reads. */
+export const ENLARGE = /* glsl */`uniform sampler2D tCol; float L(vec3 c){ return c.g+.5*(c.r+c.b); }
+void edge(inout vec2 dir,inout float len,float w,float a,float b,float c,float d,float e){ float x=max(abs(d-c),abs(c-b)),y=max(abs(e-c),abs(c-a)); vec2 g=vec2(d-b,e-a); dir+=g*w; x=clamp(abs(g.x)/max(x,1e-5),0.,1.); y=clamp(abs(g.y)/max(y,1e-5),0.,1.); len+=(x*x+y*y)*w; }
+void main(){ ivec2 M=textureSize(tCol,0)-1; vec2 p=uv0*vec2(M+1)-.5,fl=floor(p); ivec2 q=ivec2(fl); p-=fl;
+#define T(x,y) texelFetch(tCol,clamp(q+ivec2(x,y),ivec2(0),M),0).rgb
+  vec3 f=T(0,0),g=T(1,0),j=T(0,1),k=T(1,1),mn=min(min(f,g),min(j,k)),mx=max(max(f,g),max(j,k)),df=mx-mn; if(max(df.r,max(df.g,df.b))<.013){ o=vec4(mix(mix(f,g,p.x),mix(j,k,p.x),p.y),1.); return; }
+  vec3 b=T(0,-1),c=T(1,-1),e=T(-1,0),h=T(2,0),i=T(-1,1),l=T(2,1),n=T(0,2),r=T(1,2); float F=L(f),G=L(g),J=L(j),K=L(k); vec2 dir=vec2(0.); float len=0.;
+  edge(dir,len,(1.-p.x)*(1.-p.y),L(b),L(e),F,G,J); edge(dir,len,p.x*(1.-p.y),L(c),F,G,L(h),K); edge(dir,len,(1.-p.x)*p.y,F,L(i),J,K,L(n)); edge(dir,len,p.x*p.y,G,J,K,L(l),L(r));
+  float d2=dot(dir,dir); dir=d2<3e-5?vec2(1.,0.):dir*inversesqrt(d2); len*=.5; len*=len; vec2 s=vec2(1.+(1./max(abs(dir.x),abs(dir.y))-1.)*len,1.-.5*len); float lob=.5-.29*len,clp=1./lob; vec3 C=vec3(0.); float W=0.;
+#define A(ax,ay,col) { vec2 v=vec2(ax,ay)-p; v=vec2(dot(v,dir),dot(v,vec2(-dir.y,dir.x)))*s; float d=min(dot(v,v),clp),u=.4*d-1.,t=lob*d-1.; u=(1.5625*u*u-.5625)*t*t; C+=col*u; W+=u; }
+  A(0.,-1.,b) A(1.,-1.,c) A(-1.,0.,e) A(0.,0.,f) A(1.,0.,g) A(2.,0.,h) A(-1.,1.,i) A(0.,1.,j) A(1.,1.,k) A(2.,1.,l) A(0.,2.,n) A(1.,2.,r) o=vec4(clamp(C/W,mn,mx),1.); }`;
