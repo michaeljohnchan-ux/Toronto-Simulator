@@ -242,6 +242,8 @@ export default async function create(ctx) {
   };
   ctx.services.provide('player', api); await P.world.init(); P.begin();
   P.edge = new EdgeGuard(P);              // turns you back in the mist at the edge of the map
+  // the start page also waits for the character, or they would pop up a second after the city; not for long, and only this once
+  let met = P.passive; const until = () => { if (met || !ctx.engine.loaded) return false; until.t ||= performance.now(); if (!P.settings.third || !ctx.services.get('people') || performance.now() - until.t > 6000) met = true; else { const v = P.makeAvatar(); met = !v || v.ready; } return !met; }; ctx.tiles.holds.push(until);
   return { order, update: (dt) => { P.update(dt); P.edge.update(dt); }, get busy() { return !!P.hold && !P.passive; } };
 }
 export { typing };
