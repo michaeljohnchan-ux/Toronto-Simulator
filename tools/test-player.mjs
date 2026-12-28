@@ -12,7 +12,7 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); }, near = (a, w, tol, msg
 async function open(query = 'only=player&nointro=1', opt = {}) {
   const cx = await b.newContext({ viewport: { width: 640, height: 360 }, ...opt }), pg = await cx.newPage(); pg.on('pageerror', e => errs.push('PAGEERROR ' + (e.stack || e).slice(0, 600))); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 600)); });
   await pg.addInitScript(() => { const i = setInterval(() => { if (window.__sim) { window.__sim.render = () => { }; clearInterval(i); } }, 1); });
-  await pg.goto(`${URL0}?q=low&${query}`, { waitUntil: 'commit' }); await pg.waitForFunction(() => window.__sim?.loaded, null, { timeout: 110000 });
+  await pg.goto(`${URL0}?area=downtown&traffic=1&npcs=1&q=low&${query}`, { waitUntil: 'commit' }); await pg.waitForFunction(() => window.__sim?.loaded, null, { timeout: 110000 });
   await pg.evaluate(() => {
     document.getElementById('wall')?.remove(); const e = window.__sim; e.paused = true; e.setRenderer(() => { }); window.P = e.ctx.services.get('player'); window.C = e.ctx.collision; window.log = []; for (const t of ['mode', 'footstep', 'land', 'horn', 'engine', 'crash', 'splash', 'jump', 'intro', 'teleport']) e.ctx.events.on(t, d => window.log.push([t, d && typeof d === 'object' ? { ...d } : d]));
     window.run = async (sec, dt = 1 / 60) => { const n = Math.round(sec / dt); for (let i = 0; i < n; i++) { e.step(dt); if (i % 20 === 0) await new Promise(r => setTimeout(r)); } const p = P.position; return { x: p.x, y: p.y, z: p.z, yaw: P.yaw, mode: P.mode, kmh: P.speedKmh, v: { ...P.velocity }, g: e.ctx.heightAt(p.x, p.z), cam: e.camera.position.toArray() }; };

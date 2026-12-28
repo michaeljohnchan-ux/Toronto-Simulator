@@ -27,15 +27,17 @@ export default async function create(ctx) {
     /** remove a vehicle from traffic so that somebody else can own it */
     takeVehicle(v) { if (!v?.alive || !sim.cars.includes(v)) return null; const o = { type: v.type, color: v.color, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.v }; sim.remove(v); return o; },
     /** parked cars within r: live objects {x,y,z,yaw,type,color,D} */
-    parkedNear(x, z, r) { const out = []; for (const T of net.tiles.values()) { if (!T.cars || x < T.tx * TILE - r || x > (T.tx + 1) * TILE + r || z < T.tz * TILE - r || z > (T.tz + 1) * TILE + r) continue; for (const c of T.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c); } return out; },
+    parkedNear(x, z, r) { const out = []; if (!on) return out; for (const T of net.tiles.values()) { if (!T.cars || x < T.tx * TILE - r || x > (T.tx + 1) * TILE + r || z < T.tz * TILE - r || z > (T.tz + 1) * TILE + r) continue; for (const c of T.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 < r * r) out.push(c); } return out; },
     /** somebody drives a parked car away: stops drawing it and frees its collision box. null if it is already gone */
     takeParked(c) { const T = c?.T, i = T?.cars ? T.cars.indexOf(c) : -1; if (i < 0 || !net.tiles.has(T.tx + '_' + T.tz)) return null; T.cars.splice(i, 1); solidsOf(T); parkedDirty = true; return { type: c.type, color: c.color, x: c.x, y: c.y, z: c.z, yaw: c.yaw }; },
     /** fn(add) is called every frame; add(x, z, radius, vx, vz, who) marks something vehicles must not hit (who = 1: the player, they honk). Returns remove(). */
     addObstacles(fn) { providers.add(fn); return () => providers.delete(fn); },
   };
   await net.init();
+  // ---- switched off in Settings: no cars, no lamps, no collision boxes; the road graph stays for the player's own car
+  let on = true; ctx.events.on('options', (o) => { if (o.traffic === on) return; on = o.traffic; root.visible = far.root.visible = on; for (const T of net.tiles.values()) if (T.cars) on ? solidsOf(T) : ctx.collision.removeKey(`parked:${T.tx}_${T.tz}`); if (on) fresh = true; else { sim.clear(); night.begin(cam.position); night.end(0, 0); } });
   // ---- parked cars
-  const solidsOf = (T) => { const k = `parked:${T.tx}_${T.tz}`; ctx.collision.removeKey(k); ctx.collision.addSolids(k, T.cars.map(c => c.solid)); };
+  const solidsOf = (T) => { const k = `parked:${T.tx}_${T.tz}`; ctx.collision.removeKey(k); if (on) ctx.collision.addSolids(k, T.cars.map(c => c.solid)); };
   const parkedTile = (T) => { T.cars = parkedCars(ctx, T); if (T.cars.length) solidsOf(T); };
   ctx.tiles.layer({ name: 'traffic', priority: 100, lods: [{ radius: 900, load: async (tx, tz, sg) => { const T = await net.load(tx, tz, sg); if (T) { parkedTile(T); parkedDirty = true; } return T; } }], unload: (T) => { net.unload(T); ctx.collision.removeKey(`parked:${T.tx}_${T.tz}`); parkedDirty = true; } });
   ctx.services.provide('roads', api); await Promise.all([night.init(), far.init()]);
@@ -48,9 +50,9 @@ export default async function create(ctx) {
     parkedDirty = left > 0; last.copy(cam.position);
   };
   return {
-    api, get busy() { return fresh || parkedDirty || ctx.tiles.layers.some(L => L.name === 'traffic' && [...L.tiles.values()].some(t => t.busy)); }, get stats() { return { moving: sim.cars.length, want: sim.want, parked: parkedCount, tiles: net.tiles.size }; },
+    api, get busy() { return on && (fresh || parkedDirty || ctx.tiles.layers.some(L => L.name === 'traffic' && [...L.tiles.values()].some(t => t.busy))); }, get stats() { return { moving: sim.cars.length, want: sim.want, parked: parkedCount, tiles: net.tiles.size }; },
     update(dt) {
-      frame++; const p = cam.position, q = ctx.quality, env = ctx.env, alt = Math.max(0, p.y - ctx.heightAt(p.x, p.z)); net.t = env.uniforms.uTime.value; sim.max = q.cars; sim.R = clamp(420 + alt * 1.1, 420, 850); vehicleUniforms.uSalt.value = env.season === 'winter' ? 0.55 + 0.3 * env.snow : 0.1 + 0.12 * env.wet;
+      if (!on) return; frame++; const p = cam.position, q = ctx.quality, env = ctx.env, alt = Math.max(0, p.y - ctx.heightAt(p.x, p.z)); net.t = env.uniforms.uTime.value; sim.max = q.cars; sim.R = clamp(420 + alt * 1.1, 420, 850); vehicleUniforms.uSalt.value = env.season === 'winter' ? 0.55 + 0.3 * env.snow : 0.1 + 0.12 * env.wet;
       if (Math.hypot(p.x - origin.x, p.z - origin.z) > 700) { origin.set(Math.round(p.x / 256) * 256, 0, Math.round(p.z / 256) * 256); root.position.copy(origin); root.updateMatrixWorld(true); parkedDirty = true; }
       frustum.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const loaded = net.tiles.size > 0 && net.tiles.has(Math.floor(p.x / TILE) + '_' + Math.floor(p.z / TILE)), busy = ctx.tiles.layers.some(L => L.name === 'traffic' && [...L.tiles.values()].some(t => t.busy));
       if (fresh && (loaded || frame > 600) && !busy) { sim.clear(); sim.cand = null; sim.populate(p.x, p.z, true); for (let i = 0; i < 120; i++) { net.t = env.uniforms.uTime.value - (120 - i) / 15; sim.step(1 / 15); } net.t = env.uniforms.uTime.value; fresh = false; parkedDirty = true; }

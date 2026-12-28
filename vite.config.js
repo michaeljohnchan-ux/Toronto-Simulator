@@ -28,5 +28,5 @@ export default defineConfig({
   optimizeDeps: { noDiscovery: true, include: ['three', 'earcut'] },
   // Stable file names and one landmarks chunk: a republish then only replaces files, and stays far below the host's file limit.
   worker: { format: 'es', rolldownOptions: { output: { entryFileNames: (c) => `assets/w-${path.basename(path.dirname(c.facadeModuleId || ''))}-[name].js`, chunkFileNames: 'assets/w-[name].js', assetFileNames: 'assets/[name][extname]' } } },
-  build: { target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, rolldownOptions: { output: { entryFileNames: 'assets/[name].js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]', codeSplitting: { groups: [{ name: 'landmarks-all', test: /\/src\/landmarks\// }] } } } },
+  build: { target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, rolldownOptions: { output: { entryFileNames: 'assets/[name].js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]', codeSplitting: { groups: [{ name: 'three', test: /\/node_modules\/three\// }, { name: 'landmarks-all', test: /\/src\/landmarks\// }] } } } },
 });

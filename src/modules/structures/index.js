@@ -30,7 +30,7 @@ export default async function create(ctx) {
     const m = new THREE.Mesh(g, ctx.materials.register(new THREE.MeshStandardMaterial({ map: t, roughness: .5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .12, side: THREE.DoubleSide }), { snow: false })); m.userData.own = true; m.castShadow = true; G.add(m); m.updateMatrixWorld(true); };
   const load = (full) => async (tx, tz, signal) => {
     const k = tx + '_' + tz; if (!have.has(k)) return null; const p = await ctx.loadPack(`data/structures/${k}.bin`, signal); if (!p) return null;
-    const out = await run({ type: 'tile', pack: p, full, ox: tx * TILE, oz: tz * TILE }), ox = tx * TILE, oz = tz * TILE, G = meshes(out, ox, oz, full), key = 'st:' + k + (full ? ':n' : ':m'); if (full) signs(G, p); group.add(G);
+    const out = await run({ type: 'tile', pack: p, full, ox: tx * TILE, oz: tz * TILE }), ox = tx * TILE, oz = tz * TILE, G = meshes(out, ox, oz, full), key = 'st:' + k + (full ? ':n' : ':m'); if (full && !ctx.area?.simple) signs(G, p); group.add(G);
     if (!refs.get(k)) { decks.add(tx, tz, p); refs.set(k, 1); } else refs.set(k, refs.get(k) + 1); farDirty = true; const h = { G, key, k, tx, tz };
     if (full) { if (out.solids?.length) collision.addSolids(key, world(out.solids, ox, oz)); if (out.lights.length) { const L = out.lights; for (let i = 0; i < L.length; i += 8) { L[i] += ox; L[i + 2] += oz; for (let c = 3; c < 6; c++) L[i + c] = L[i + c]; } ctx.services.when('lighting').then(l => { if (!h.dead) l.addLights?.(key, L); }); } }
     return h;

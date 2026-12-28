@@ -6,6 +6,7 @@ float stF(vec2 p){ return stN(p)*.55+stN(p*2.13+7.)*.3+stN(p*4.7+3.)*.15; }`;
 const scaleUV = (s, k) => s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv*=${k};\n#endif\n#ifdef USE_NORMALMAP\nvNormalMapUv*=${k};\n#endif\n#ifdef USE_ROUGHNESSMAP\nvRoughnessMapUv*=${k};\n#endif\n#ifdef USE_METALNESSMAP\nvMetalnessMapUv*=${k};\n#endif\n#ifdef USE_AOMAP\nvAoMapUv*=${k};\n#endif\nvStUv=uv; vStY=abs(normal.y);`).replace('#include <common>', '#include <common>\nvarying vec2 vStUv; varying float vStY;');
 const head = (s) => s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vStUv; varying float vStY;' + NOISE);
 export function materials(ctx) {
+  if (ctx.area?.simple) { const flat = (color, o) => ctx.materials.register(new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide, ...o })); return { conc: flat(0xb5b1a8), road: flat(0x5c6064), ball: flat(0x8f8a80), plain: flat(0x9a9c9c), far: flat(0xb5b1a8) }; }
   const std = (name, o) => { const p = ctx.assets.pbr(name); delete p.metalnessMap; p.metalness = 0; return new THREE.MeshStandardMaterial({ ...p, vertexColors: true, side: THREE.DoubleSide, ...o }); }, M = {};
   // grey, stained, spalled concrete
   const c = M.conc = std('concrete', { roughness: 1 }); c.onBeforeCompile = (s) => { scaleUV(s, .25); head(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `

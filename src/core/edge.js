@@ -1,17 +1,17 @@
 // The edge of the map: the ONE definition of where the city ends, how the mist in front of that edge looks, and where the player is turned back.
-// The city is two boxes with rounded corners laid along the street grid (17 degrees off north): downtown from Spadina to just past Yonge, Dundas to the harbour,
-// and an arm up Spadina to College (Chinatown, Kensington). From MIST metres inside the edge a bank of mist rises to 60-200 m; at the edge itself nothing can be seen through it.
+// The area that is loaded (core/area.js) is two boxes with rounded corners laid along the street grid (17 degrees off north). From MIST metres inside the edge a bank of mist rises to 60-200 m; at the edge itself nothing can be seen through it.
 // JS: edgeDist(x, z), inside(x, z, margin), mistAt(x, y, z), edgeUniforms (the sky module carries them, so that everything with haze has them). GLSL twin: EDGE_GLSL.
 import { clamp } from './util.js';
-const TILT = 17 * Math.PI / 180, C = Math.cos(TILT), S = Math.sin(TILT), V1 = 860;
+import { AREA } from './area.js';
+const TILT = 17 * Math.PI / 180, C = Math.cos(TILT), S = Math.sin(TILT), V1 = AREA.boxes[0][3];
 /** u0, u1, v0, v1, corner radius. u: metres along the east-west streets, v: down the north-south ones, from the CN Tower. They overlap by more than MIST, so that the larger of the two distances is the one to the outline */
-const BOX = [[-1000, 1260, -1550, V1, 350], [-1000, -190, -2200, -800, 300]].map(([u0, u1, v0, v1, r]) => ({ cu: (u0 + u1) / 2, cv: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, r }));
+const BOX = AREA.boxes.map(([u0, u1, v0, v1, r]) => ({ cu: (u0 + u1) / 2, cv: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, r }));
 /** street-grid coordinates of a world point, and back */
 export const toGrid = (x, z) => [x * C - z * S, x * S + z * C], fromGrid = (u, v) => [u * C + v * S, v * C - u * S];
 /** the smallest upright box around the map */
 export const EDGE = BOX.reduce((e, b) => { const ex = (b.hu - b.r) * C + (b.hv - b.r) * S + b.r, ez = (b.hu - b.r) * S + (b.hv - b.r) * C + b.r, [x, z] = fromGrid(b.cu, b.cv); return { x0: Math.min(e.x0, x - ex), x1: Math.max(e.x1, x + ex), z0: Math.min(e.z0, z - ez), z1: Math.max(e.z1, z + ez) }; }, { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 });
 /** the bank of mist starts this far inside; it closes around you from THICK; at TURN the player is taken back */
-export const MIST = 250, THICK = 200, TURN = 50;
+export const MIST = AREA.mist, THICK = AREA.thick, TURN = AREA.turn;
 /** metres to the edge of the map: + inside, - outside */
 export function edgeDist(x, z) { const u = x * C - z * S, v = x * S + z * C; let m = -1e9; for (const k of BOX) { const a = Math.abs(u - k.cu) - k.hu + k.r, b = Math.abs(v - k.cv) - k.hv + k.r, d = k.r - (a > 0 && b > 0 ? Math.hypot(a, b) : Math.max(a, b)); if (d > m) m = d; } return m; }
 /** true when the point is on the map and at least margin metres from its edge */
@@ -44,6 +44,6 @@ vec2 edgeSlab(vec2 o,vec2 d,vec2 c,vec2 h){ vec2 k=1./mix(vec2(1e-5),abs(d),step
 float edgeRay(vec2 o,vec2 d,float m){ vec2 a=${slab(BOX[0])},b=${slab(BOX[1])}; float t=0.; if(a.x<=0.&&a.y>0.) t=a.y; if(b.x<=t&&b.y>t) t=b.y; if(a.x<=t&&a.y>t) t=a.y; return t; }
 float edgeTop(vec2 p){ return 122.+40.*sin(p.x*.0083+2.1*sin(p.y*.0047)+uMist.z)+24.*sin(p.y*.0131-p.x*.0067-uMist.z*2.); }
 float edgeLand(float z){ return -.017*min(z,0.); }
-float edgeClear(vec3 w,float dist){ float d=edgeIn(w.xz),b=${f(MIST)}+max(edgeUV(w.xz).y-${f(V1 - 420)},0.)*.6; if(d>b) return 1.; float c=min(1.-d/b,1.2),e=edgeTop(w.xz),m=clamp(c*(.82+e*.0031)-(w.y-edgeLand(w.z))/e,0.,1.); return 1.-m*m*(3.-2.*m)*(1.-exp(-dist*(.012+.03*c*c))); }
+float edgeClear(vec3 w,float dist){ float d=edgeIn(w.xz),b=${f(MIST)}+max(edgeUV(w.xz).y-${f(AREA.lake ? V1 - 420 : 1e6)},0.)*.6; if(d>b) return 1.; float c=min(1.-d/b,1.2),e=edgeTop(w.xz),m=clamp(c*(.82+e*.0031)-(w.y-edgeLand(w.z))/e,0.,1.); return 1.-m*m*(3.-2.*m)*(1.-exp(-dist*(.012+.03*c*c))); }
 #endif
 `;

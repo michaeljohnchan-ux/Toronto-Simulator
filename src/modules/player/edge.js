@@ -2,7 +2,8 @@
 // passengers are set down at the last stop their line has on the map. Where the edge is and what the mist looks like: core/edge.js.
 import { edgeDist, pullIn, inside, fade, TURN, THICK } from '../../core/edge.js';
 import { clamp } from '../../core/util.js';
-const DEG = 180 / Math.PI, HEART = [350, -900], KEEP = THICK + 20;           // HEART: downtown, what you look towards; KEEP: clear of the mist that closes around you
+import { AREA } from '../../core/area.js';
+const DEG = 180 / Math.PI, HEART = AREA.heart, KEEP = THICK + 20;           // HEART: the middle of the area, what you look towards; KEEP: clear of the mist that closes around you
 const FOOT = { sidewalk: 0, paving: 1, plaza: 0, path: 2, platform: 3, grass: 5, garden: 9, gravel: 6, dirt: 7, wood: 3, sand: 7, curb: 9, court: 9, pitch: 9 };
 
 export class EdgeGuard {
@@ -10,7 +11,7 @@ export class EdgeGuard {
   get S() { return this.P.ctx.services; }
   update(dt) {
     const P = this.P, p = P.position; if (this.state) return this.run(dt); if (P.passive || P.cine.rail || !P.opened || P.hold) { this.x = NaN; return; }
-    const d = edgeDist(p.x, p.z); if (d > 400) { this.x = NaN; return; } const step = Number.isFinite(this.x) && dt > 0 ? (this.d - d) / dt : 0; this.x = p.x; this.d = d;        // speed towards the edge
+    const d = edgeDist(p.x, p.z); if (d > 2 * THICK) { this.x = NaN; return; } const step = Number.isFinite(this.x) && dt > 0 ? (this.d - d) / dt : 0; this.x = p.x; this.d = d;        // speed towards the edge
     if (d > TURN + clamp(step * 0.6, 0, 160)) return; const v = this.S.get('transit')?.riding || null, r = P.mode === 'ride' ? P.ride.o : null;
     this.state = 'out'; this.t = 0; this.dur = step > 60 ? 0.35 : 0.7; this.from = [p.x, p.z]; this.line = v ? v.route : null; this.why = r ? `${v ? (v.mode === 'subway' ? 'Line ' + v.route.id : v.headsign || v.route.name) : 'The ferry'} goes on beyond the map` : 'The map ends here'; this.ferry = !!r && !v; P.emit('edge', { state: 'out' });
   }

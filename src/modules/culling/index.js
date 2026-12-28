@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { all as rangeMeshes } from '../../core/ranges.js'; import { edgeDist } from '../../core/edge.js';
 export const order = 92;
-const TILE = 1024, NB = 512, NR = 28, D0 = 5, Q = Math.log(1.22), STEP = Math.PI * 2 / NB, RMAX = 900, ROOTS = new Set(['buildings', 'furniture', 'landmarks', 'storefronts', 'structures', 'vegetation', 'ground', 'inland-water']);
+const TILE = 1024, NB = 512, NR = 28, D0 = 5, Q = Math.log(1.22), STEP = Math.PI * 2 / NB, RMAX = 900, ROOTS = new Set(['buildings', 'furniture', 'landmarks', 'storefronts', 'structures', 'vegetation', 'ground', 'inland-water', 'blockout']);
 export default async function create(ctx) {
   const { scene, camera } = ctx, on = ctx.params.get('occ') !== '0', cx = new Float32Array(NB), sx = new Float32Array(NB), H = new Float32Array(NB * NR), C = new Float32Array(NB * NR), near = new Float32Array(NB), win = new Uint16Array(NB), eye = new THREE.Vector3(1e9, 0, 0), last = new THREE.Vector3(1e9, 0, 0), box = new THREE.Box3(), frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), rec = new WeakMap(); let live = [], valid = false, f = 0, speed = 0, delta = 1, seenKey = '', stats = { walls: 0, tested: 0, hidden: 0, ms: 0 };
   for (let i = 0; i < NB; i++) { cx[i] = Math.cos((i + 0.5) * STEP); sx[i] = Math.sin((i + 0.5) * STEP); }

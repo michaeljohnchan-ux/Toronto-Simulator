@@ -10,7 +10,7 @@ const SCENES = [
 ];
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 320, height: 200 } }); let bad = 0; p.on('pageerror', e => { console.log('ERR', e.stack?.slice(0, 700)); bad++; }); p.on('console', m => { if (m.type() === 'error') { console.log('[console]', m.text().slice(0, 500)); if (!/Failed to load/.test(m.text())) bad++; } });
 await p.addInitScript(() => { let v; Object.defineProperty(window, '__sim', { configurable: true, get: () => v, set(e) { v = e; Object.defineProperty(e, 'render', { get: () => () => { }, set() { } }); } }); });
-await p.goto(`${url}?q=medium&auto=0&nointro=1&time=16.5&month=6&only=ground,culling,people,traffic,transit,storefronts,shops,buildings,structures,landmarks&cam=-700,%2B2,-330,0,0`, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__sim?.loaded, null, { timeout: 60000 });
+await p.goto(`${url}?area=downtown&traffic=1&npcs=1&q=medium&auto=0&nointro=1&time=16.5&month=6&only=ground,culling,people,traffic,transit,storefronts,shops,buildings,structures,landmarks&cam=-700,%2B2,-330,0,0`, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__sim?.loaded, null, { timeout: 60000 });
 const say = (ok, t) => { console.log((ok ? '  ok   ' : '  FAIL ') + t); if (!ok) bad++; };
 for (const [name, x, z, sec, need, up = 2] of SCENES) {
   if (!only.test(name)) continue; const t0 = Date.now();

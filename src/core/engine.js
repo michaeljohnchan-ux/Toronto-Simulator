@@ -7,6 +7,8 @@ import { Assets, loadPack, loadBin, loadJSON, url } from './loader.js';
 import { Events, Services, Interact, Collision, Exclusions } from './services.js';
 import { makeQuality, detectQuality } from './quality.js';
 import * as util from './util.js';
+import { AREA, AREA_ID } from './area.js';
+import { Options } from './options.js';
 import { loadLandmarks } from './landmarks.js';
 
 const mods = import.meta.glob('../modules/*/index.js');
@@ -26,9 +28,9 @@ export class Engine {
     const ctx = this.ctx = {
       THREE, engine, renderer, scene: this.scene, camera: this.camera, canvas, ui, params: q, util, loadPack, loadBin, loadJSON, url,
       env: new Env(), terrain: new Terrain(), events: new Events(), services: new Services(), interact: new Interact(), collision: new Collision(), exclusions: new Exclusions(),
-      get quality() { return engine.quality; }, assets: new Assets(renderer), modules: this.modules,
+      area: AREA, areaId: AREA_ID, get quality() { return engine.quality; }, assets: new Assets(renderer), modules: this.modules,
     };
-    ctx.tiles = new Tiles(ctx); ctx.materials = new Materials(ctx); ctx.heightAt = (x, z) => ctx.terrain.heightAt(x, z);
+    ctx.options = new Options(q, ctx.events); ctx.tiles = new Tiles(ctx); ctx.materials = new Materials(ctx); ctx.heightAt = (x, z) => ctx.terrain.heightAt(x, z);
     addEventListener('resize', () => this.resize()); this.resize();
   }
   /** Post-processing module replaces the final draw: setRenderer((dt)=>void). */
@@ -45,20 +47,22 @@ export class Engine {
   }
   async start() {
     const { ctx, params } = this, ev = ctx.events;
-    ctx.tiles.scale = this.quality.viewScale; await Promise.all([ctx.terrain.init(), loadLandmarks(ctx)]);
+    ctx.tiles.scale = this.quality.viewScale; await Promise.all([ctx.terrain.init(), AREA.simple ? null : loadLandmarks(ctx)]);
     if (params.has('time')) ctx.env.time = +params.get('time'); if (params.has('month')) ctx.env.date = util.midMonth(+params.get('month') - 1); if (params.has('weather')) ctx.env.weather = params.get('weather');
     ctx.env.update(0);
     const c = (params.get('cam') || '').split(',');
     if (c.length >= 3) this.setCam(+c[0], c[1].trim().startsWith('+') || c[1].startsWith(' ') ? '+' + c[1].trim().replace('+', '') : +c[1], +c[2], +(c[3] || 0), +(c[4] || 0)); else this.setCam(-250, 260, 1500, 12, -4);
     const only = params.get('only')?.split(','), skip = params.get('skip')?.split(',') || [];
-    const list = Object.keys(mods).map(p => [p.split('/').at(-2), mods[p]]).filter(([n]) => (!only || only.includes(n)) && !skip.includes(n));
+    const list = Object.keys(mods).map(p => [p.split('/').at(-2), mods[p]]).filter(([n]) => (!only || only.includes(n)) && !skip.includes(n) && !AREA.skip.includes(n) && (n !== 'traffic' || ctx.options.traffic));
     let done = 0; ev.emit('load', { done, total: list.length });
     this.loop();
-    await Promise.all(list.map(async ([name, imp]) => {
+    const add = async ([name, imp]) => {
       try { const m = await imp(), inst = (await m.default(ctx)) || {}; inst.order = m.order ?? inst.order ?? 50; this.modules.set(name, inst); this.sorted = [...this.modules.entries()].sort((a, b) => a[1].order - b[1].order); }
       catch (e) { console.error(`module ${name} failed:`, e); }
-      ev.emit('load', { done: ++done, total: list.length, name });
-    }));
+    };
+    // traffic that is off is not even loaded; the first time it is switched on it is fetched, after that it switches itself (modules/traffic)
+    let cars = list.some(([n]) => n === 'traffic'); ev.on('options', (o) => { if (!o.traffic || cars || skip.includes('traffic') || AREA.skip.includes('traffic')) return; cars = true; add(['traffic', mods['../modules/traffic/index.js']]); });
+    await Promise.all(list.map(async (e) => { await add(e); ev.emit('load', { done: ++done, total: list.length, name: e[0] }); }));
     this.loaded = true; ev.emit('loaded');
   }
   loop() {

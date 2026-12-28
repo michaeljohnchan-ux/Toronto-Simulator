@@ -1,4 +1,5 @@
 // Free flight (drone with inertia), landing glide, cinematic opening and the guided sky tour.
+import { AREA } from '../../core/area.js';
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../core/util.js';
 import { edgeDist, pullIn } from '../../core/edge.js';
@@ -44,24 +45,19 @@ export class Rail {
   }
 }
 
-/** Where every visit starts: HTO Park on the harbour, looking up at the CN Tower. A light spot (tools/perf-spots.mjs compares places); slow computers need time to load before they meet the busy streets. */
-export const LANDING = { x: -96, z: 521, yaw: 7, pitch: 4 };
-/** first visit: in low over the harbour, out of the mist, down onto the beach. Stays out of the city, which is still loading */
+/** Where every visit starts, the way in and the sky tour: core/area.js */
+export const LANDING = AREA.landing;
+/** first visit: along the area's way in, down to where the visit starts */
 export function introKeys(end) {
-  const P = [[620, 28, 610], [480, 36, 660], [310, 34, 660], [120, 22, 620], [-30, 11, 580]], L = [[-60, 150, 0], [-60, 170, 0], [-40, 180, -60], [-30, 150, -120], [-20, 120, -200]], T = [0, 3.2, 6.2, 9, 11];
-  const k = P.map((p, i) => ({ p: [p[0], Math.max(p[1], end.y + 6), p[2]], look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 1800; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: 13 }); return k;
+  const { p: P, look: L, t: T } = AREA.intro;
+  const k = P.map((p, i) => ({ p: [p[0], Math.max(p[1], end.y + 6), p[2]], look: L[i], t: T[i] })), y = end.yaw * Math.PI / 180, q = end.pitch * Math.PI / 180, D = 1800; k.push({ p: [end.x, end.y, end.z], look: [end.x + Math.sin(y) * Math.cos(q) * D, end.y + Math.sin(q) * D, end.z - Math.cos(y) * Math.cos(q) * D], t: T.at(-1) + 2 }); return k;
 }
 /** short drop-in for returning visitors */
 export function dropKeys(end) {
   const y = end.yaw * Math.PI / 180, s = Math.sin(y), c = -Math.cos(y), D = 80, H = 130; const look = [end.x + s * D, end.y + Math.sin(end.pitch * Math.PI / 180) * D, end.z + c * D];
   return [{ p: [end.x - s * 3, end.y + H, end.z - c * 3], look: [end.x + s * 90, end.y, end.z + c * 90], t: 0, v: 0.4 }, { p: [end.x - s * 1.5, end.y + 34, end.z - c * 1.5], look: [end.x + s * 75, end.y + 4, end.z + c * 75], t: 2.6 }, { p: [end.x, end.y, end.z], look, t: 4.4 }];
 }
-export const TOUR = [
-  { p: [700, 150, 480], look: [100, 170, -100], text: 'Inner Harbour and the skyline' }, { p: [-40, 300, 560], look: [-10, 300, 0], text: 'CN Tower, 553 m' }, { p: [-560, 330, 330], look: [-60, 200, 40], text: 'Rogers Centre' }, { p: [-900, 230, -120], look: [-600, 40, -300], text: 'The Well and King Street West' },
-  { p: [-1000, 230, -640], look: [-500, 40, -760], text: 'Queen Street West' }, { p: [-1180, 220, -1080], look: [-950, 30, -1350], text: 'Chinatown and Kensington Market' }, { p: [-1230, 200, -1560], look: [-1080, 40, -1700], text: 'Spadina and College' }, { p: [-640, 220, -1800], look: [-450, 40, -1200], text: 'Art Gallery of Ontario and University Avenue' },
-  { p: [200, 340, -1950], look: [300, 60, -1200], text: 'City Hall and Nathan Phillips Square' }, { p: [640, 320, -1560], look: [560, 100, -1100], text: 'Yonge and Dundas' }, { p: [900, 300, -780], look: [560, 120, -620], text: 'Financial District' }, { p: [1000, 200, -60], look: [560, 60, -250], text: 'Union Station and the waterfront' },
-  { p: [900, 150, 380], look: [300, 150, -100], text: '' }, { p: [700, 150, 480], look: [100, 170, -100], text: '' },
-].map((k, i) => ({ ...k, t: i * 11, v: 1 }));
+export const TOUR = [...AREA.tour, AREA.tour[0].with(6, '')].map((k, i) => ({ p: k.slice(0, 3), look: k.slice(3, 6), text: k[6], t: i * 11, v: 1 }));
 
 export class Cinematic {
   constructor(P) { this.P = P; this.rail = null; this.t = 0; }
