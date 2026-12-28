@@ -25,7 +25,7 @@ export function pullIn(x, z, margin = 0) { for (let i = 0; i < 6; i++) { const d
 export const edgeUniforms = { uMist: { value: { x: 0, y: 0, z: 0, w: 0 } } };
 /** 0..1: the fade to white asked for by the player module */
 export const fade = { value: 0 };
-export function updateMist(cam, t) { const u = edgeUniforms.uMist.value, c = clamp(1 - (edgeDist(cam.x, cam.z) - 15) / (THICK - 15)); u.x = 0.04 * c * c * c; const f = clamp(fade.value); u.y = f >= 0.999 ? 40 : -Math.log(1 - f); u.z = (t * 0.012) % 6283.1853; }
+export function updateMist(cam, t) { const u = edgeUniforms.uMist.value, c = clamp(1 - (edgeDist(cam.x, cam.z) - 15) / (THICK - 15)); u.x = 0.04 * c * c * c * (1 - clamp((cam.y - 110) / 80)); /* the bank is 60-190 m high: above it the air is clear */ const f = clamp(fade.value); u.y = f >= 0.999 ? 40 : -Math.log(1 - f); u.z = (t * 0.012) % 6283.1853; }
 
 export const glf = (v) => { const s = String(+v.toFixed(7)); return s.includes('.') ? s : s + '.'; };
 const f = glf;
