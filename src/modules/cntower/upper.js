@@ -7,7 +7,7 @@ export const Y = 450;
 const FOOT = 363.5, SOFFIT = 442.9, apothem = (y) => 4.95 - .1 * (y - 365) / 78, S60 = Math.tan(Math.PI / 6), TAU = Math.PI * 2;
 // paint: colour (linear), roughness, metalness, kind: 0 plain, 1 mast shell, 2 SkyPod soffit, 3 SkyPod glass, 4 red lamp, 5 white lamp, 6 tip lattice, 7 pale panels at the foot, 8 dark steel of the mast joints
 const PAINT = {
-  shell: [.395, .423, .447, .6, 0, 1], joint: [.100, .101, .102, .75, 0, 8], band: [.100, .097, .096, .75, 0, 8], soffit: [.044, .039, .034, .9, 0, 2], glass: [.020, .020, .021, .3, 0, 3], fin: [.058, .053, .048, .8, 0, 10], lip: [.46, .47, .475, .5, 0, 0], roof: [.40, .405, .39, .8, 0, 0], parapet: [.31, .32, .325, .6, 0, 9],
+  shell: [.425, .455, .482, .6, 0, 1], joint: [.100, .101, .102, .75, 0, 8], band: [.100, .097, .096, .75, 0, 8], soffit: [.078, .069, .060, .9, 0, 2], glass: [.020, .020, .021, .3, 0, 3], fin: [.058, .053, .048, .8, 0, 10], lip: [.46, .47, .475, .5, 0, 0], roof: [.40, .405, .39, .8, 0, 0], parapet: [.31, .32, .325, .6, 0, 9],
   steel: [.30, .31, .315, .45, .5, 0], dark: [.035, .036, .04, .6, .2, 0], white: [.66, .665, .65, .5, 0, 0], red: [.17, .012, .01, .35, 0, 4], strobe: [.17, .175, .18, .35, 0, 5], tip: [.095, .078, .084, .55, .2, 6], panel: [.50, .50, .465, .6, 0, 7], opening: [.02, .02, .022, .85, 0, 0],
 };
 const FALLBACK = 'uniform float uNight; vec3 cnLed(float y,float a){return vec3(1.,.09,.06);}';
