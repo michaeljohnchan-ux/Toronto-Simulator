@@ -70,7 +70,7 @@ export class CityMap {
   constructor(U) {
     this.U = U; this.x = 300; this.z = -900; this.s = 0.25; this.ptr = new Map(); this.inertia = [0, 0]; this.dirty = true; this.pin = null;
     this.c = h('canvas.ts-mapc', { tabindex: '0', 'aria-label': 'Map of Toronto. Arrow keys pan, plus and minus zoom, Enter picks the centre.', role: 'application' }); this.g = this.c.getContext('2d', { alpha: false });
-    this.card = h('div.ts-mapcard', { hidden: true }); this.legend = h('div.ts-legend', ...[['1', 'Line 1'], ['2', 'Line 2']].map(([n, t]) => h('span', h('i', { style: { background: LINE_COLOUR[n] } }), t)));
+    this.card = h('div.ts-mapcard', { hidden: true }); this.legend = h('div.ts-legend', ...[['1', 'Line 1']].map(([n, t]) => h('span', h('i', { style: { background: LINE_COLOUR[n] } }), t)));
     const btn = (i, t, f) => h('button.ts-tile', { 'aria-label': t, title: t, onclick: f }, ico(i));
     this.scaleBar = h('div.ts-scale', h('span'));
     this.el = h('section.ts-map', { hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Map' }, this.c,
