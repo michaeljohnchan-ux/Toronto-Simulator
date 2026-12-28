@@ -65,12 +65,12 @@ export default async function create(ctx) {
         float can=tsF.i.w<1.?tsF.i.w:0.,dk=tsF.i.w>1.5&&tsW.y<gy+tsF.i.w-.6?1.:0.; vis*=mix(1.,.55,can*sf*smoothstep(9.,4.,tsW.y-gy)*max(N.y,.4)); vis*=mix(1.,.22,dk*sf);
         float lit=mix(1.,clamp(1.-(tsF.i.z-gy)/max(Ho,4.),0.,1.),sf),gl=mix(1.,mix(max(uTs[28].z,smoothstep(3.,45.,tsW.y-gy)),1.,smoothstep(3.,-3.,tsF.i.z-gy)),sf); /* light the ground sends up: where it lies in shadow only the sky's share, but from high up one looks past that shadow */ vec3 bnc=uTs[3].rgb+uTs[25].rgb*(.12+.88*lit);
         #if defined( RE_IndirectDiffuse )
-          irradiance*=(1.-wG)*vis+wG*gl; irradiance+=bnc*(1.-wG)*(1.-vis);
+          irradiance*=(1.-wG)*vis+wG*gl; irradiance+=bnc*(1.-wG)*(1.-vis); irradiance=mix(irradiance,dot(irradiance,vec3(.3,.6,.1))*vec3(1.,1.,.98),uTs[28].w); /* a camera set for daylight, and warm walls and ground all round: shade is far less blue than the sky */
           if(tsNight){ vec3 lf=uTs[26].rgb*tsF.lamp.x+uTs[27].rgb*tsF.lamp.y; float far=clamp((length(tsRel)-uTs[26].w)*uTs[27].w,0.,1.),hy=max(0.,tsW.y-gy); float up=clamp(N.y,0.,1.); vec3 bn=lf*sf*mix(.34,.2,up)*exp(-hy*.035); lf*=exp(-hy*.09)*mix(.32,1.,up)*sf; irradiance+=mix(bn,lf,far)+vec3(.15,.14,.14)*uTs[1].w*mix(.55,1.,vis); }
         #endif
         #if defined( RE_IndirectSpecular ) && defined( STANDARD )
           vec3 Rw=(vec4(reflect(-geometryViewDir,normal),0.)*viewMatrix).xyz; vec2 r2=Rw.xz*Rw.xz; float rh=r2.x+r2.y+1e-5,vd=((Rw.x>0.?tsV.x:tsV.y)*r2.x+(Rw.z>0.?tsV.z:tsV.w)*r2.y)/rh,te=sqrt(max(1./max(vd,.004)-1.,0.)),tr=Rw.y/sqrt(rh),sp=mix(1.,smoothstep(te*(.75-.5*material.roughness)-.04-.3*material.roughness,te*(1.15+.6*material.roughness)+.06+.2*material.roughness,tr),sf*step(.01,te));
-          vec3 occ=bnc*.24+vec3(.012,.010,.008)*uTs[1].w; if(Rw.y<0.) sp=mix(gl,1.,1.-sf); radiance=mix(occ,radiance,sp);
+          vec3 occ=bnc*.24+vec3(.012,.010,.008)*uTs[1].w; if(Rw.y<0.) sp=mix(gl,1.,1.-sf); radiance=mix(occ,mix(radiance,vec3(dot(radiance,vec3(.3,.6,.1))),uTs[28].w*material.roughness*1.6),sp);
           ${hasR ? 'if(uTs[34].z>.5&&material.roughness<.4){ vec4 sr=tsSsr(tsRel+tsNg*.03,Rw,material.roughness); radiance=mix(radiance,sr.rgb,sr.a); tsSsrA=sr.a; }' : ''}
           #ifdef USE_CLEARCOAT
             clearcoatRadiance=mix(occ,clearcoatRadiance,sp);
@@ -142,7 +142,7 @@ export default async function create(ctx) {
       const amb = S.sky?.ambientColor ? fallback.amb.copy(S.sky.ambientColor) : fallback.amb.copy(u.uSkyColor.value).multiplyScalar(1 - 0.9 * env.night), sinE = Math.max(d.y, 0), cosE = Math.sqrt(1 - sinE * sinE);
       set(0, d.x, d.y, d.z, casc.on ? 1 : 0); set(1, col.r, col.g, col.b, env.night); set(2, u.uWet.value, u.uSnow.value, u.uRain.value, env.elapsed % 3600);
       const kA = Math.PI * 0.30, kS = 0.30 * (0.32 * cosE + 0.18 * sinE); set(3, amb.r * kA * 1.03, amb.g * kA, amb.b * kA * 0.94, S.debug); set(25, col.r * kS * 1.04, col.g * kS, col.b * kS * 0.92, sinE / Math.max(cosE, 1e-3));
-      set(4, 0, S.jitter ? f % 64 : 0, casc.far || ctx.quality.shadowFar); const n = env.lightsOn ? env.night : 0, g0 = Math.min(lights.cut, 300); set(26, 3.8 * n, 3.15 * n, 2.4 * n, g0 * 0.75); set(27, 3.2 * n, 3.1 * n, 2.9 * n, 1 / (g0 * 0.4 + 20)); const sk = (amb.r + amb.g + amb.b) / 3, sg = (col.r + col.g + col.b) / 3 * sinE / Math.PI; set(28, u.uFogDensity.value, 1 / 1100, Math.max(0.3, sk / Math.max(sk + sg, 1e-4)), 0); set(36, env.wind.x, env.wind.y, 0, 0);
+      set(4, 0, S.jitter ? f % 64 : 0, casc.far || ctx.quality.shadowFar); const n = env.lightsOn ? env.night : 0, g0 = Math.min(lights.cut, 300); set(26, 3.8 * n, 3.15 * n, 2.4 * n, g0 * 0.75); set(27, 3.2 * n, 3.1 * n, 2.9 * n, 1 / (g0 * 0.4 + 20)); const sk = (amb.r + amb.g + amb.b) / 3, sg = (col.r + col.g + col.b) / 3 * sinE / Math.PI; set(28, u.uFogDensity.value, 1 / 1100, Math.max(0.3, sk / Math.max(sk + sg, 1e-4)), (1 - env.night) * (0.55 - 0.1 * (S.sky?.state?.over ?? 0))); set(36, env.wind.x, env.wind.y, 0, 0);
       field.update(pos, d, S.snap); O.set(Math.round(pos.x / 16) * 16, Math.round(pos.y / 16) * 16, Math.round(pos.z / 16) * 16); if (!casc.on) set(21, O.x, O.y, O.z); lights.update(dt, pos, fwd, O); city.update(dt, pos); S.snap = false; programs(dt); if (!ctx.services.get('post')) renderer.toneMappingExposure = S.sky?.exposure ?? 1;
     },
   };
