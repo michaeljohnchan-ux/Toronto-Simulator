@@ -6,11 +6,31 @@ import fcntl, gzip, sys
 import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as spl
 from scipy.spatial import cKDTree
 from common import *
-from smooth_roads import read, write, bil, tracks, SRC, LAST, X0, Z0, NX, NZ, S
+from smooth_roads import read, write, walls, tracks, SRC, LAST, X0, Z0, NX, NZ, S
 STEP, RAMP = 2.0, 12.0; DIR = DATA / "structures"; TY = {"u8": "<u1", "i8": "<i1", "u16": "<u2", "i16": "<i2", "u32": "<u4", "i32": "<i4", "f32": "<f4"}
 
 
 def load(f): b = gzip.decompress(f.read_bytes()); n = struct.unpack("<I", b[:4])[0]; h = json.loads(b[4:4 + n]); return h["meta"], {k: np.frombuffer(b, TY[t], c, 4 + n + o).copy() for k, (t, o, c) in h["arrays"].items()}
+class Ground:
+    """the drawn ground between the 4 m nodes, walls included, as src/core/height.js has it. Z: heights of all nodes, then those of the other level beside a wall"""
+    def __init__(self, files):
+        H = np.zeros((NZ, NX)); self.c = np.zeros(NZ * NX, bool); self.w = {}; g = {}
+        for (tx, tz), f in files.items():
+            j, i = (tz - TZ0) * 256, (tx - TX0) * 256; H[j:j + 257, i:i + 257] = read(f); w = walls(f); at = lambda k: (j + k // 257) * NX + i + k % 257
+            if w is not None and len(w["w"]): self.w[tx, tz] = w | {"at": at(w["i"])}; self.c[at(w["w"])] = True; g.update(zip(at(w["i"]).tolist(), zip(w["s"], w["g"])))
+        self.k = np.array(sorted(g), int); self.e = np.full(NZ * NX, 0); self.e[self.k] = np.arange(len(self.k)); q = np.array([g[k] for k in self.k.tolist()]).reshape(-1, 2); self.s = q[:, 0]; self.Z = np.r_[H.ravel(), q[:, 1]]
+    def wts(self, P):
+        """indices into Z and weights, 8 x n"""
+        fx, fz = np.clip((P[:, 0] - X0) / S, 0, NX - 1.0001), np.clip((P[:, 1] - Z0) / S, 0, NZ - 1.0001); i, j = fx.astype(int), fz.astype(int); u, v = fx - i, fz - j; k = j * NX + i; n = np.stack([k, k + 1, k + NX, k + NX + 1]); f = np.stack([(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v]); g, o = np.zeros_like(f), n.copy(); z = np.flatnonzero(self.c[k])
+        if len(z):
+            e = self.e[n[:, z]]; a, b, c, d = self.s[e]; U, V = u[z], v[z]; t = np.clip(np.where(U > V, a + (b - a) * U + (d - b) * V, a + (c - a) * V + (d - c) * U) / .3 + .5, 0, 1); up = np.where(self.s[e] > 0, t, 1 - t); g[:, z] = f[:, z] * (1 - up); f[:, z] *= up; o[:, z] = NZ * NX + e
+        return np.vstack([n, o]), np.vstack([f, g])
+    def at(self, P): n, w = self.wts(P); return (self.Z[n] * w).sum(0)
+    def tile(self, tx, tz):
+        """-> heights and walls for write()"""
+        w = self.w.get((tx, tz)); return self.Z[:NZ * NX].reshape(NZ, NX)[(tz - TZ0) * 256:(tz - TZ0) * 256 + 257, (tx - TX0) * 256:(tx - TX0) * 256 + 257], w and {k: w[k] for k in "wis"} | {"g": self.Z[NZ * NX + self.e[w["at"]]]}
+
+
 class Deck:
     """height of the drawn bridge decks, as src/modules/structures/decks.js has it"""
     def __init__(self, packs, kinds=None):
@@ -60,18 +80,19 @@ def rails_on_decks(packs, D):
 
 def main(dry):
     from track_profile import offsets
-    seen = []; lock = open(RAW.parent / "ground.lock", "w"); dry or "--nolock" in sys.argv or fcntl.flock(lock, fcntl.LOCK_EX); files = {(tx, tz): SRC / f"{tx}_{tz}.bin" for tz in range(TZ0, TZ1 + 1) for tx in range(TX0, TX1 + 1)}; H = np.zeros((NZ, NX)); was = {}
+    seen = []; lock = open(RAW.parent / "ground.lock", "w"); dry or "--nolock" in sys.argv or fcntl.flock(lock, fcntl.LOCK_EX); files = {(tx, tz): SRC / f"{tx}_{tz}.bin" for tz in range(TZ0, TZ1 + 1) for tx in range(TX0, TX1 + 1)}; was, src = {}, {}
     B0, B1 = RAW / "terrain_before_tracks", RAW / "terrain_after_tracks"; B0.mkdir(exist_ok=True); B1.mkdir(exist_ok=True)      # run twice, it starts from the same terrain
     for (tx, tz), f in files.items():
         was[f] = f.read_bytes(); mine = (B1 / f.name).exists() and (B0 / f.name).exists() and (B1 / f.name).read_bytes() == was[f]
         if not mine and not dry: (B0 / f.name).write_bytes(was[f])
-        H[(tz - TZ0) * 256:(tz - TZ0) * 256 + 257, (tx - TX0) * 256:(tx - TX0) * 256 + 257] = read(B0 / f.name if mine else f)
+        src[tx, tz] = B0 / f.name if mine else f
+    GR = Ground(src); H = GR.Z
     S0, S1 = RAW / "structures_before_tracks", RAW / "structures_after_tracks"; S0.mkdir(exist_ok=True); S1.mkdir(exist_ok=True); packs = {}
     for f in sorted(DIR.glob("*_*.bin")):
         mine = (S1 / f.name).exists() and (S0 / f.name).exists() and (S1 / f.name).read_bytes() == f.read_bytes(); packs[f] = load(S0 / f.name if mine else f)
         if not mine and not dry: (S0 / f.name).write_bytes(f.read_bytes())
     old = {f: {k: v.copy() for k, v in a.items()} for f, (_, a) in packs.items()}; D = Deck(packs)
-    P, up, C, SQ = offsets(STEP); g = bil(H, P); inside = (P[:, 0] > X0) & (P[:, 0] < X0 + (NX - 1) * S) & (P[:, 1] > Z0) & (P[:, 1] < Z0 + (NZ - 1) * S)
+    P, up, C, SQ = offsets(STEP); g = GR.at(P); inside = (P[:, 0] > X0) & (P[:, 0] < X0 + (NX - 1) * S) & (P[:, 1] > Z0) & (P[:, 1] < Z0 + (NZ - 1) * S)
     # which stations lie on a bridge, and how high: the rails' own strips know roughly
     Q = []
     for f, (_, a) in packs.items():
@@ -123,17 +144,17 @@ def main(dry):
     # the terrain nodes
     ty = y - up; near = cKDTree(P[on]).query(P)[0] if on.any() else np.full(n, 1e9); off = cKDTree(P[~on & inside]).query(P)[0]; t = np.gradient(P, axis=0); t /= np.hypot(*t.T)[:, None] + 1e-9; nr = np.c_[-t[:, 1], t[:, 0]]
     a = np.flatnonzero(inside & ~on); b = a; c = np.flatnonzero(inside & on & (off < 14)); f = np.flatnonzero(inside & on & ((off < 3) | (off < 8.5) & (g > dk - 1.2)))      # on the track; beside its rails, so that no slope next to the track tilts it; below the first metres of a bridge, the ground mesh bends every 8 m, so it goes on close under the deck and must not come through it
-    PT = np.vstack([P[a], P[b] - nr[b] * 1.3, P[b] + nr[b] * 1.3, P[f], P[c] - nr[c] * 1.4, P[c], P[c] + nr[c] * 1.4]); TY = np.r_[ty[a], ty[b], ty[b], dk[f] - np.where(off[f] < 2.1, .005, .08), np.tile(dk[c] - np.clip(off[c] * .02 - .035, .0, .12), 3)]; WS = np.r_[np.where(near[a] < 5, 25., np.where(near[a] < 14, 6., 2.)), np.full(2 * len(b), 1.), np.where(off[f] < 2.1, 25., 3.), np.full(3 * len(c), 30.)]; cap = np.r_[np.zeros(len(a) + 2 * len(b) + len(f), bool), np.ones(3 * len(c), bool)]
-    jj, ii = np.mgrid[0:NZ, 0:NX]; N = np.c_[ii.ravel() * S + X0, jj.ravel() * S + Z0]; d_, q = cKDTree(P[c]).query(N, distance_upper_bound=3); m_ = np.flatnonzero(np.isfinite(d_)); v_ = D(N[m_], dk[c][q[m_]]); m_, v_ = m_[np.isfinite(v_)], v_[np.isfinite(v_)]; PT = np.vstack([PT, N[m_] + 1e-6]); TY = np.r_[TY, v_ - .04]; WS = np.r_[WS, np.full(len(m_), 30.)]; cap = np.r_[cap, np.ones(len(m_), bool)]      # the nodes themselves stay under the deck, too
-    k = (PT[:, 0] > X0) & (PT[:, 0] < X0 + (NX - 1) * S) & (PT[:, 1] > Z0) & (PT[:, 1] < Z0 + (NZ - 1) * S); PT, TY, WS, cap = PT[k], TY[k], WS[k], cap[k]; dn = cKDTree(PT).query(N, distance_upper_bound=14)[0]
-    V = np.flatnonzero(np.isfinite(dn)); ix = np.full(len(N), -1); ix[V] = np.arange(len(V)); fx, fz = (PT[:, 0] - X0) / S, (PT[:, 1] - Z0) / S; i, j = np.minimum(fx.astype(int), NX - 2), np.minimum(fz.astype(int), NZ - 2); s, t = fx - i, fz - j; r = np.arange(len(PT))
-    nd4 = np.stack([j * NX + i, j * NX + i + 1, (j + 1) * NX + i, (j + 1) * NX + i + 1]); w4 = np.stack([(1 - s) * (1 - t), s * (1 - t), (1 - s) * t, s * t]); w4 = np.where(H.ravel()[nd4] < TY - 1.2, 0, w4); sm = w4.sum(0); ok = sm > .15; w4 = np.where(ok, w4 / np.maximum(sm, 1e-9), 0); WS = np.where(ok, WS, 0)      # nodes at the foot of an abutment belong to what is down there: they stay, and the edge is drawn as a wall (src/core/height.js)
-    A = sp.csr_matrix((w4.ravel(), (np.r_[r, r, r, r], ix[nd4.ravel()])), (len(PT), len(V)))
-    I = ix.reshape(NZ, NX); rows = []
+    PT = np.vstack([P[a], P[b] - nr[b] * 1.3, P[b] + nr[b] * 1.3, P[f], P[c] - nr[c] * 1.4, P[c], P[c] + nr[c] * 1.4]); TY = np.r_[ty[a], ty[b], ty[b], dk[f] - up[f] - np.where(off[f] < 2.1, .005, .08), np.tile(dk[c] - up[c] - np.clip(off[c] * .02 - .035, .0, .12), 3)]; WS = np.r_[np.where(near[a] < 5, 25., np.where(near[a] < 14, 6., 2.)), np.full(2 * len(b), 1.), np.where(off[f] < 2.1, 25., 3.), np.full(3 * len(c), 30.)]; cap = np.r_[np.zeros(len(a) + 2 * len(b) + len(f), bool), np.ones(3 * len(c), bool)]
+    jj, ii = np.mgrid[0:NZ, 0:NX]; N = np.c_[ii.ravel() * S + X0, jj.ravel() * S + Z0]; d_, q = cKDTree(P[c]).query(N, distance_upper_bound=3); m_ = np.flatnonzero(np.isfinite(d_)); v_ = D(N[m_], dk[c][q[m_]]); v_ = v_ - up[c][q[m_]]; m_, v_ = m_[np.isfinite(v_)], v_[np.isfinite(v_)]; PT = np.vstack([PT, N[m_] + 1e-6]); TY = np.r_[TY, v_ - .04]; WS = np.r_[WS, np.full(len(m_), 30.)]; cap = np.r_[cap, np.ones(len(m_), bool)]      # the nodes themselves stay under the deck, too
+    N = np.vstack([N, N[GR.k]]); k = (PT[:, 0] > X0) & (PT[:, 0] < X0 + (NX - 1) * S) & (PT[:, 1] > Z0) & (PT[:, 1] < Z0 + (NZ - 1) * S); PT, TY, WS, cap = PT[k], TY[k], WS[k], cap[k]; dn = cKDTree(PT).query(N, distance_upper_bound=14)[0]
+    V = np.flatnonzero(np.isfinite(dn)); ix = np.full(len(N), -1); ix[V] = np.arange(len(V)); r = np.arange(len(PT))
+    nd4, w4 = GR.wts(PT); w4 = np.where(H[nd4] < TY - 1.2, 0, w4); sm = w4.sum(0); ok = sm > .15; w4 = np.where(ok, w4 / np.maximum(sm, 1e-9), 0); WS = np.where(ok, WS, 0)      # nodes at the foot of an abutment belong to what is down there: they stay, and the edge is drawn as a wall (src/core/height.js)
+    A = sp.csr_matrix((w4.ravel(), (np.tile(r, 8), np.maximum(ix[nd4.ravel()], 0))), (len(PT), len(V)))
+    I = ix[:NZ * NX].reshape(NZ, NX); rows = []
     for p, q, z in ((I[:, :-2], I[:, 1:-1], I[:, 2:]), (I[:-2], I[1:-1], I[2:])): k = (p >= 0) & (q >= 0) & (z >= 0); rows.append((p[k], q[k], z[k]))
-    p, q, z = (np.concatenate(v) for v in zip(*rows)); r = np.arange(len(p)); F = sp.csr_matrix((np.r_[np.ones(len(r)), -2 * np.ones(len(r)), np.ones(len(r))], (np.r_[r, r, r], np.r_[p, q, z])), (len(r), len(V))); res = np.where(ok, TY - (w4 * H.ravel()[nd4]).sum(0), 0); act = ~cap | (res < 0); R_ = .002 * (F.T @ F) + sp.diags(.004 + .05 * (dn[V] / 5) ** 4)
+    p, q, z = (np.concatenate(v) for v in zip(*rows)); r = np.arange(len(p)); F = sp.csr_matrix((np.r_[np.ones(len(r)), -2 * np.ones(len(r)), np.ones(len(r))], (np.r_[r, r, r], np.r_[p, q, z])), (len(r), len(V))); res = np.where(ok, TY - (w4 * H[nd4]).sum(0), 0); act = ~cap | (res < 0); R_ = .002 * (F.T @ F) + sp.diags(.004 + .05 * (dn[V] / 5) ** 4)
     for _ in range(14): W = sp.diags(WS * act); dl = spl.spsolve((A.T @ W @ A + R_).tocsc(), A.T @ (W @ res)); act = ~cap | (A @ dl > res - 1e-3)
-    T = tracks(); hv = cKDTree(T[:, :2]).query(N[V])[0] < 7.2; dl[hv] = np.minimum(dl[hv], 0); dl[np.asarray((A.T @ (WS > 0)) == 0).ravel()] *= .5; h = H.ravel().copy(); h[V] += dl; H2 = h.reshape(NZ, NX); u = a; k = np.ones(len(a), bool); e = np.abs(ty[a] - bil(H2, P[a])); over = ((w4 * h[nd4]).sum(0) - TY)[cap & ok]; print("ground over the deck line at most %.2f" % over.max(initial=0))
+    T = tracks(); hv = cKDTree(T[:, :2]).query(N[V])[0] < 7.2; dl[hv] = np.minimum(dl[hv], 0); dl[np.asarray((A.T @ (WS > 0)) == 0).ravel()] *= .5; h = H.copy(); h[V] += dl; GR.Z = h; u = a; k = np.ones(len(a), bool); e = np.abs(ty[a] - GR.at(P[a])); over = ((w4 * h[nd4]).sum(0) - TY)[cap & ok]; print("ground over the deck line at most %.2f" % over.max(initial=0))
     print("ground against the curve now: 99 %% %.3f, 99.9 %% %.3f, most %.2f at %s; nodes moved > 5 cm %d, > 20 cm %d, most %.2f" % (np.quantile(e, .99), np.quantile(e, .999), e.max(), P[u][k][e.argmax()].round().tolist(), (np.abs(dl) > .05).sum(), (np.abs(dl) > .2).sum(), np.abs(dl).max()))
     if "--v" in sys.argv:
         for k in np.argsort(-np.abs(dl))[:400]:
@@ -143,7 +164,7 @@ def main(dry):
             if bad[k] > .06 and not any(np.hypot(*(P[k] - q)) < 25 for q in seen): seen.append(P[k]); print("  deck against the curve", P[k].round().tolist(), "%.2f" % (dk[k] - y[k]))
     if dry: return
     for (tx, tz), f in files.items():
-        write(f, H2[(tz - TZ0) * 256:(tz - TZ0) * 256 + 257, (tx - TX0) * 256:(tx - TX0) * 256 + 257])
+        write(f, *GR.tile(tx, tz))
         if (LAST / f.name).exists() and (LAST / f.name).read_bytes() == was[f]: (LAST / f.name).write_bytes(f.read_bytes())
         (B1 / f.name).write_bytes(f.read_bytes())      # smooth_roads.py goes on taking this for its own output and starts from the lidar again
     ch = 0

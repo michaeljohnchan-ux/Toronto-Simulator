@@ -6,6 +6,7 @@ import { TILE, GRID } from './consts.js';
 import * as P from './poly.js';
 import { under, lift } from './under.js';
 import { offMap } from '../../core/util.js';
+import { decode, between } from '../../core/height.js';
 import { tileSolids, reliefSolids } from './solids.js';
 let base = '', excl = []; const tiles = new Map(), terr = new Map();
 const T = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, f32: Float32Array };
@@ -14,8 +15,8 @@ async function pack(path) {
   const r = await fetch(base + path); if (!r.ok || (r.headers.get('content-type') || '').includes('text/html')) return null; let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)); if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = { meta: h.meta }; for (const k in h.arrays) { const [t, f, c] = h.arrays[k]; o[k] = new T[t](buf, 4 + n + f, c); } return o;
 }
-function terrain(tx, tz) { const k = tx + '_' + tz; if (!terr.has(k)) terr.set(k, pack(`data/terrain/${k}.bin`).then(p => { if (!p) return null; const n = p.meta.n, h = new Float32Array(n * n), d = p.d; for (let j = 0, i = 0; j < n; j++) { let v = 0; for (let c = 0; c < n; c++, i++) { v += d[i]; h[i] = v * 0.02 + p.meta.base; } } return { n, h, step: TILE / (n - 1) }; }).catch(() => null)); return terr.get(k); }
-const sampler = (t, tx, tz) => t ? (x, z) => { const fx = Math.max(0, Math.min(t.n - 1.001, (x - tx * TILE) / t.step)), fz = Math.max(0, Math.min(t.n - 1.001, (z - tz * TILE) / t.step)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * t.n + i, h = t.h; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + t.n] * (1 - u) + h[k + t.n + 1] * u) * v; } : null;
+function terrain(tx, tz) { const k = tx + '_' + tz; if (!terr.has(k)) terr.set(k, pack(`data/terrain/${k}.bin`).then(p => p && decode(p, TILE)).catch(() => null)); return terr.get(k); }
+const sampler = (t, tx, tz) => t ? (x, z) => between(t.h, t.w, t.n, t.n, (x - tx * TILE) / t.step, (z - tz * TILE) / t.step) : null;
 const roads = new Map(), street = (tx, tz) => { const k = tx + '_' + tz; if (!roads.has(k)) roads.set(k, pack(`data/traffic/${k}.bin`).catch(() => null)); return roads.get(k); };
 /** buildings that reach over the tile border stand on the neighbour's ground there */
 async function across(o, tx, tz, own) {

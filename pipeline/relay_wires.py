@@ -6,10 +6,8 @@ from track_profile import offsets
 
 
 def main(dry):
-    lock = open(RAW.parent / "ground.lock", "w"); dry or "--nolock" in sys.argv or fcntl.flock(lock, fcntl.LOCK_EX); H = np.zeros((NZ, NX))
-    for tz in range(TZ0, TZ1 + 1):
-        for tx in range(TX0, TX1 + 1): H[(tz - TZ0) * 256:(tz - TZ0) * 256 + 257, (tx - TX0) * 256:(tx - TX0) * 256 + 257] = read(SRC / f"{tx}_{tz}.bin")
-    P, up, C, _ = offsets(.5); t = np.gradient(P, axis=0); t /= np.hypot(*t.T)[:, None] + 1e-9; T = cKDTree(P); g = bil(H, P) + up; packs = {f: load(f) for f in sorted(DIR.glob("*_*.bin"))}; D = Deck(packs)
+    lock = open(RAW.parent / "ground.lock", "w"); dry or "--nolock" in sys.argv or fcntl.flock(lock, fcntl.LOCK_EX)
+    P, up, C, _ = offsets(.5); t = np.gradient(P, axis=0); t /= np.hypot(*t.T)[:, None] + 1e-9; T = cKDTree(P); g = Ground({(tx, tz): SRC / f"{tx}_{tz}.bin" for tz in range(TZ0, TZ1 + 1) for tx in range(TX0, TX1 + 1)}).at(P) + up; packs = {f: load(f) for f in sorted(DIR.glob("*_*.bin"))}; D = Deck(packs)
     fur = {f: load(f) for f in sorted((DATA / "furniture").glob("*_*.bin"))}; W, K, at = [], [], []
     for f, (_, a) in fur.items():
         if "wk" in a: w = a["w"].reshape(-1, 6) / 16.; o = np.array(f.stem.split("_"), int) * TILE; w[:, [0, 3]] += o[0]; w[:, [2, 5]] += o[1]; W.append(w); K.append(a["wk"]); at.append((f, len(w), o))

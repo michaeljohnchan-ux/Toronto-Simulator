@@ -5,7 +5,7 @@
      buried  completely under the ground      poke  part above, part below      low  above it but with less clearance than CLEAR
      train <part>   triangles inside the train envelope: 1.7 m each side of a track centre line, 0.3-5.0 m (subway 3.9) above the rail head; platforms may come 0.12 m closer (tunnel portals are meant to be there)
    Not covered: special.bin bridges, buildings and landmarks.   --only train skips the ground (fast) */
-import fs from 'fs'; import zlib from 'zlib'; import path from 'path';
+import fs from 'fs'; import zlib from 'zlib'; import path from 'path'; import { decode } from '../src/core/height.js';
 const a = process.argv.slice(2), o = { tiles: 'core', part: '0/1', top: 12, data: path.resolve(import.meta.dirname, '../public/data') }; for (let i = 0; i < a.length; i += 2) o[a[i].replace(/^--/, '')] = a[i + 1];
 const LIMIT = { 'near girder buried': 0, 'near girder poke': 0, 'near cap buried': 0, 'near cap poke': 0, 'near soffit buried': 0, 'near rail buried': .002, 'near ballast buried': .005, 'near deck buried': .008, train: 0 };
 globalThis.onmessage = null; let reply = null; globalThis.postMessage = (m) => { reply = m; };
@@ -13,7 +13,7 @@ const here = (p) => new URL('../src/modules/' + p, import.meta.url).href;
 await import(here('ground/mesh.worker.js')); const groundW = globalThis.onmessage; await import(here('structures/build.worker.js')); const structW = globalThis.onmessage; const { Geo } = await import(here('structures/geo.js')); const { strips, K } = await import(here('structures/consts.js')); Geo.rec = true; Geo.prototype.out = function () { return this.m ? this : null; };
 const TA = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, f32: Float32Array };
 const read = (p) => { let b; try { b = fs.readFileSync(path.join(o.data, p)); } catch { return null; } if (b[0] === 0x1f) b = zlib.gunzipSync(b); const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), n = new DataView(ab).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), r = { meta: h.meta }; for (const k in h.arrays) { const [t, f, c] = h.arrays[k]; r[k] = new TA[t](ab, 4 + n + f, c); } return r; };
-const terrain = (tx, tz) => { const p = read(`terrain/${tx}_${tz}.bin`); if (!p) return null; const n = p.meta.n, h = new Float32Array(n * n); for (let j = 0, i = 0; j < n; j++) { let v = 0; for (let c = 0; c < n; c++, i++) { v += p.d[i]; h[i] = v * .02 + p.meta.base; } } return { n, step: 1024 / (n - 1), h }; };
+const terrain = (tx, tz) => { const p = read(`terrain/${tx}_${tz}.bin`); return p && decode(p, 1024); };
 /** drawn ground of one tile: triangles bucketed by 8 m cell */
 const cache = new Map(); let holes = []; try { holes = JSON.parse(fs.readFileSync(path.join(o.data, 'structures/trenches.json'), 'utf8')); } catch { }
 function ground(tx, tz, lod) {

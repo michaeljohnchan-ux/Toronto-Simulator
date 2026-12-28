@@ -9,6 +9,63 @@ ST, OUT, TI = DATA / "structures", DATA / "traffic", 1024
 YS = .02
 
 
+OFF = [(-908.6, -3943.3), (-1224.2, -3766.7), (-1681, -3619), (-2088.3, -3492.5),      # service ways cars must not take: the railway's own track on the embankment of the North Toronto Subdivision, which no street reaches,
+       (-558.6, 56.4), (-989.7, 205)]      # and two in the yard west of Spadina that run over the main line; the one beside them goes the same way
+LEVEL = [(385, 184, 60)]      # x, z, metres: a ramp that lies beside the main deck here, on the same slab: one height
+
+STATION = [(542.2, -3333.5, 35.39), (537.7, -3332.3, 35.39), (2643.3, -1754.2, 4.34)]      # deck points beside which the ground is still pavement: want the height of that pavement
+
+def joints(dry=False):
+    """a deck begins at the height of the ground in front of it (up to 45 cm); LEVEL: two decks side by side at one height"""
+    from smooth_roads import read, walls, SRC as TER; from ground_breaks import at
+    G = {tuple(map(int, f.stem.split("_"))): (read(f), walls(f)) for f in TER.glob("*_*.bin")}; o = []
+    for f in sorted(ST.glob("[-0-9]*_*.bin")):
+        a = pack(f)
+        if "rn" not in a: continue
+        t = np.array(f.stem.split("_"), int) * TI; e = np.cumsum(a["rn"].astype(int)); sy, X, Z = a["sy"].copy(), a["sx"] / 50. - 128 + t[0], a["sz"] / 50. - 128 + t[1]; road = np.isin(a["rb"], [0, 1, 2]) & (a["rk"] != 9)
+        for x_, z_, r_ in LEVEL:
+            R = [i for i in np.flatnonzero(road) if a["rn"][i] > 1 and np.hypot(X[e[i] - a["rn"][i]:e[i]] - x_, Z[e[i] - a["rn"][i]:e[i]] - z_).min() < 12]
+            if len(R) < 2: continue
+            w = [np.maximum(a["sl"], a["sr"])[e[i] - a["rn"][i]:e[i]].max() for i in R]; m = R[int(np.argmax(w))]; M = np.s_[e[m] - a["rn"][m]:e[m]]; u = np.array([X[M][-1] - X[M][0], Z[M][-1] - Z[M][0]]); u = u / np.hypot(*u); s0 = np.c_[X[M], Z[M]] @ u
+            for i in R:
+                if i == m: continue
+                N = np.s_[e[i] - a["rn"][i]:e[i]]; d = np.hypot(X[N] - x_, Z[N] - z_); y = np.interp(np.c_[X[N], Z[N]] @ u, s0, sy[M] * 1.); f_ = np.clip((r_ + 30 - d) / 30, 0, 1); sy[N] = np.round(sy[N] + (y - sy[N]) * f_ * (np.abs(y - sy[N]) < 60))
+        seg = [(j_, np.s_[e[j_] - a["rn"][j_]:e[j_]], np.maximum(a["sl"], a["sr"])[e[j_] - a["rn"][j_]:e[j_]].max() / 10) for j_ in np.flatnonzero(road & (a["rn"] > 1))]
+        for x_, z_, y_ in STATION: k = np.flatnonzero(np.repeat(road, a["rn"]) & (np.hypot(X - x_, Z - z_) < .3)); sy[k] = round(y_ * 100)
+        for i in np.flatnonzero((road | (a["rb"] == 4) & (a["rk"] == 4)) & (a["rn"] > 1)):      # streets and footways
+            b, c = int(e[i] - a["rn"][i]), int(e[i]); vis = np.r_[False, a["se"][b:c - 1] >> 7 == 0, False]; on = np.flatnonzero(vis[1:] != vis[:-1])
+            for k, n in [(b + v, 1) for v in on[::2]] + [(b + v, -1) for v in on[1::2]]:
+                u = np.array([X[k + n] - X[k], Z[k + n] - Z[k]]); L = np.hypot(*u)
+                if L < 3: continue
+                p = np.array([X[k], Z[k]]) - u / L * .4; q = tuple(np.floor(p / TI).astype(int))
+                if q not in G: continue
+                y = at(*G[q], (p[None] - np.array(q) * TI) / 4)[0][0] + (.03 if road[i] else .17); d = y - sy[k] / 100
+                if not .08 < abs(d) < .5: continue
+                if not road[i] and d > 0: continue
+                if road[i] and any(np.hypot((X[M] - X[k]), (Z[M] - Z[k])).min() < w_ + 4 and np.abs(sy[M] - sy[k])[np.hypot(X[M] - X[k], Z[M] - Z[k]).argmin()] < 80 for j_, M, w_ in seg if j_ != i): continue      # goes on in the next deck
+                o.append((p.round().tolist(), round(float(d), 2))); h = k; y0 = sy.copy(); q_ = c - 1 if n > 0 else b; R_ = max(1., min(24., np.hypot(X[q_] - X[k], Z[q_] - Z[k])))
+                while b <= h < c and (r := np.hypot(X[h] - X[k], Z[h] - Z[k])) < R_: sy[h] = round(y0[h] + d * 100 * (1 - r / R_)); h += n      # running out over 24 m, without a kink
+        if (sy != a["sy"]).any() and not dry: patch(f, {"sy": sy})
+    print("deck ends set onto the ground in front of them:", o)
+
+
+def closed(dry=False):
+    """OFF: these ways get no lanes, and the router goes round them"""
+    G = pack(OUT / "graph.bin"); ln = G["len"].copy(); m = json.loads((b := gzip.decompress((OUT / "graph.bin").read_bytes()))[4:4 + struct.unpack("<I", b[:4])[0]])["meta"]["tiles"]; o = []
+    for tx, tz, e0, _ in m:
+        f = OUT / f"{tx}_{tz}.bin"; t = np.array([tx, tz]) * TI; q = [p for p in OFF if (np.abs(np.array(p) - t - TI / 2) < TI / 2 + 400).all()]
+        if not q or not f.exists(): continue
+        a = pack(f); el = a["el"].copy(); e = np.cumsum(a["ep"].astype(int)); P = np.c_[np.cumsum(a["px"].astype(int)), np.cumsum(a["pz"].astype(int))] * .05 + t
+        for i in np.flatnonzero(a["ec"] == 8):
+            p = P[e[i] - a["ep"][i]:e[i]]; d = np.diff(p, axis=0); l2 = np.maximum((d ** 2).sum(1), 1e-9)
+            for c in q:
+                u = np.clip(((c - p[:-1]) * d).sum(1) / l2, 0, 1)
+                if np.hypot(*(p[:-1] + d * u[:, None] - c).T).min() < 3: el[i] = 0; ln[e0 + i] = 65535; o.append(e0 + int(i))
+        if (el != a["el"]).any() and not dry: patch(f, {"el": el})
+    if (ln != G["len"]).any() and not dry: patch(OUT / "graph.bin", {"len": ln})
+    print("ways closed to cars:", o)
+
+
 def decks():
     """points every .5 m along the drawn road decks: x, z, y, direction, half width"""
     o = []
@@ -25,7 +82,7 @@ def decks():
     return np.concatenate(o)
 
 
-D = decks(); KD = cKDTree(D[:, :2])
+joints("--dry" in sys.argv); closed("--dry" in sys.argv); D = decks(); KD = cKDTree(D[:, :2])
 def deck_at(p, u, y, reach=2.6):
     """height of the deck this road runs on, or nan"""
     k = np.array(KD.query_ball_point(p, 9), int)

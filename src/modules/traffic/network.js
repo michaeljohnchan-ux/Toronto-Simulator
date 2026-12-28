@@ -49,6 +49,7 @@ export class Network {
     const [d, pk] = await Promise.all([this.ctx.loadPack(`data/traffic/${tx}_${tz}.bin`, signal), this.ctx.loadPack(`data/traffic/p${tx}_${tz}.bin`, signal), this.ctx.terrain.load(tx, tz)]); if (!d) return null;
     const T = { tx, tz, edges: [], e0: d.meta.e0, parked: pk, gone: this.gone?.get(tx + '_' + tz) }, x0 = tx * TILE, z0 = tz * TILE, X = undelta(d.px, 0.05, d.px.length), Z = undelta(d.pz, 0.05, d.pz.length), Y = undelta(d.py, 0.02, d.py.length); let o = 0;
     for (let i = 0; i < d.ep.length; i++) {
+      if (!d.el[i]) { o += d.ep[i]; T.edges.push(null); continue; }      // a way without lanes is no street for cars (fit_road_graph.py: OFF)
       const n = d.ep[i], p = new Float64Array(n * 3); for (let k = 0; k < n; k++) { p[k * 3] = x0 + X[o + k]; p[k * 3 + 1] = z0 + Z[o + k]; p[k * 3 + 2] = Y[o + k]; } o += n;
       const e = new Path(p); Object.assign(e, { gid: d.meta.e0 + i, a: SAME[d.nid[d.ea[i]]] ?? d.nid[d.ea[i]], b: SAME[d.nid[d.eb[i]]] ?? d.nid[d.eb[i]], cls: d.ec[i], lf: d.el[i] >> 4, lb: d.el[i] & 15, fl: d.ef[i], spd: d.es[i] / 3.6, name: d.meta.names[d.en[i]], hw: d.ew[i] * 0.05, sh: d.eh[i] * 0.05, trim: [d.et[i * 2] * 0.2, d.et[i * 2 + 1] * 0.2], ctl: [d.ek[i] & 15, d.ek[i] >> 4], pk: pk?.pk[i] || 0, n0: d.el[i] >> 4, stops: null, lanes: null, T, dead: false, seen: 0 });
       if (e.pk && e.cls >= 2 && e.cls <= 3) { if (e.pk & 1 && e.lf > 1) e.lf--; if (e.lb ? e.pk & 2 && e.lb > 1 : e.pk & 2 && e.lf > 1) e.lb ? e.lb-- : e.lf--; }      // curb lane taken by parking
@@ -56,9 +57,9 @@ export class Network {
       T.edges.push(e); for (const [id, end] of [[e.a, 0], [e.b, 1]]) { let N = this.nodes.get(id); if (!N) this.nodes.set(id, N = { id, l: [], x: 0, z: 0, conns: new Map(), clr: false }); N.l.push([e, end]); N.x = p[end ? n * 3 - 3 : 0]; N.z = p[end ? n * 3 - 2 : 1]; this.reset(N); }
       const seen = new Set(); for (let k = 0; k < n - 1; k++) { const ax = p[k * 3], az = p[k * 3 + 1], bx = p[k * 3 + 3], bz = p[k * 3 + 4], m = Math.ceil(Math.hypot(bx - ax, bz - az) / 40); for (let q = 0; q <= m; q++) seen.add(ck(Math.floor((ax + (bx - ax) * q / m) / CELL), Math.floor((az + (bz - az) * q / m) / CELL))); } e.cells = seen; for (const c of seen) { if (!this.grid.has(c)) this.grid.set(c, []); this.grid.get(c).push(e); }
     }
-    for (let i = 0; i < d.se.length; i++) { const e = T.edges[d.se[i]], sg = this.sig.get(d.si[i]); if (!sg || (e.cls === 0 && !(e.fl & 4))) continue; { const a = e.at(d.sd[i] ? e.L - d.sp[i] * 0.1 : d.sp[i] * 0.1, [0, 0, 0, 0, 0]); if (Math.abs(a[2] - sg.y) > 4) continue; }      // decks pass over junctions
+    for (let i = 0; i < d.se.length; i++) { const e = T.edges[d.se[i]], sg = this.sig.get(d.si[i]); if (!e || !sg || (e.cls === 0 && !(e.fl & 4))) continue; { const a = e.at(d.sd[i] ? e.L - d.sp[i] * 0.1 : d.sp[i] * 0.1, [0, 0, 0, 0, 0]); if (Math.abs(a[2] - sg.y) > 4) continue; }      // decks pass over junctions
       (e.stops ||= []).push({ dir: d.sd[i], s: d.sp[i] * 0.1, sig: this.sig.get(d.si[i]), arm: d.sa[i] & 15, ph: d.sa[i] >> 4 }); }
-    this.tiles.set(tx + '_' + tz, T); this.version++; return T;
+    T.edges = T.edges.filter(Boolean); this.tiles.set(tx + '_' + tz, T); this.version++; return T;
   }
   unload(T) {
     this.tiles.delete(T.tx + '_' + T.tz); for (const e of T.edges) { e.dead = true; for (const c of e.cells) { const l = this.grid.get(c); l.splice(l.indexOf(e), 1); if (!l.length) this.grid.delete(c); } for (const id of [e.a, e.b]) { const N = this.nodes.get(id); if (!N) continue; N.l = N.l.filter(q => q[0] !== e); this.reset(N); if (!N.l.length) this.nodes.delete(id); } } this.version++;

@@ -12,6 +12,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from common import *
 from build_ground import C
+from ground_breaks import breaks
 SRC, BASE, LAST = DATA / "terrain", RAW / "terrain_before_roads", RAW / "terrain_after_roads"
 ST = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"}
 S = 4; NX, NZ = (TX1 - TX0 + 1) * TILE // S + 1, (TZ1 - TZ0 + 1) * TILE // S + 1; X0, Z0 = TX0 * TILE, TZ0 * TILE
@@ -20,20 +21,23 @@ PAVED = ["ROAD", "JUNCTION", "TRACK", "CROSSWALK", "BIKE", "MEDIAN", "TRACKROW"]
 
 # x, z, radius, height | (direction, metres along it, heights)
 EARLIER = [(2645, -1751, 5)]      # x, z, metres: here a deck must begin so much earlier, because the bank under its first metres belongs to the road below
-PINS = [(-289, -2735.5, 5, 38.8),      # a lane over the hump between two flights of steps
+PINS = [(-289, -2735.5, 5, 38.55),      # a lane over the hump between two flights of steps
+        (-57, -1792.5, 6, 25.15),      # a turning loop on a cross slope
         (-1020, -2227, 15, ((-.95, .3), [-12, -2, 10], [31.7, 32.1, 33.6]))]      # the alley up to the stairs east of Spadina: its last metres are steep, not noise
 
 
 def read(f):
     b = gzip.decompress(f.read_bytes()); n = struct.unpack("<I", b[:4])[0]; h = json.loads(b[4:4 + n]); m = h["meta"]; _, o, c = h["arrays"]["d"]
     return np.cumsum(np.frombuffer(b, "<i2", c, 4 + n + o).reshape(m["n"], m["n"]).astype(np.int32), 1) * .02 + m["base"]
-def wall_cells(f):
-    """indices of the cells drawn with a wall instead of a slope (src/core/height.js), delta coded"""
+def walls(f):
+    """the walls of a tile (ground_breaks.py): w cells, i nodes, s metres to the wall, g height of the other level"""
     if not f.exists(): return None
-    b = gzip.decompress(f.read_bytes()); n = struct.unpack("<I", b[:4])[0]; v = json.loads(b[4:4 + n])["arrays"].get("w"); return np.frombuffer(b, "<u2", v[2], 4 + n + v[1]) if v else None
+    b = gzip.decompress(f.read_bytes()); n = struct.unpack("<I", b[:4])[0]; J = json.loads(b[4:4 + n]); a = J["arrays"]; v = lambda k, t: np.frombuffer(b, t, a[k][2], 4 + n + a[k][1]); return dict(w=np.cumsum(v("w", "<u2").astype(int)), i=np.cumsum(v("bi", "<u2").astype(int)), s=v("bs", "i1") * .05, g=v("bg", "<i2") * .02 + J["meta"]["base"]) if "bi" in a else None
 def write(f, a, w=None):
-    """w: wall cells; left out, those of the file that is replaced stay"""
-    b = float(np.floor(a.min())); q = np.round((a - b) / .02).astype(np.int32); w = wall_cells(f) if w is None else w; write_gz(f, pack_arrays({"n": len(a), "base": b, "roads": 1}, {"d": np.diff(q, axis=1, prepend=0).astype(np.int16)} | ({"w": w.astype(np.uint16)} if w is not None and len(w) else {})))
+    """w: walls; left out, those of the file that is replaced stay"""
+    w = walls(f) if w is None else w; has = w is not None and len(w["w"]); b = float(np.floor(min(a.min(), w["g"].min() if has else 1e9))); q = np.round((a - b) / .02).astype(np.int32); o = {"d": np.diff(q, axis=1, prepend=0).astype(np.int16)}
+    if has: t = np.round(w["s"] / .05); t = np.where(t == 0, np.where(w["s"] < 0, -1, 1), t); o |= {"w": np.diff(w["w"], prepend=0).astype(np.uint16), "bi": np.diff(w["i"], prepend=0).astype(np.uint16), "bs": t.astype(np.int8), "bg": np.round((w["g"] - b) / .02).astype(np.int16)}
+    write_gz(f, pack_arrays({"n": len(a), "base": b, "roads": 1}, o))
 def ours(f):
     """the shipped tile comes from this script (also when clear_tracks.py or smooth_tracks.py went over it since); one that build_terrain.py wrote does not"""
     b = gzip.decompress(f.read_bytes()); return "roads" in json.loads(b[4:4 + struct.unpack("<I", b[:4])[0]])["meta"]
@@ -206,14 +210,31 @@ def set_decks(yd, key, ends):
     return moved
 
 
-def worse(out, q, y):
-    """cells in which a wall (src/core/height.js) would leave the middle of a road further from its height than a plain slope does"""
-    f = (q - [X0, Z0]) / S; i = np.floor(f).astype(int).clip(0, [NX - 2, NZ - 2]); u, v = (f - i).T; i, j = i.T; a, b, c, d = out[j, i], out[j, i + 1], out[j + 1, i], out[j + 1, i + 1]
-    def e(t, h): h = np.abs(h); return np.where(h <= .8, t, (.5 + (t - .5) * (1 + 3 * np.minimum(1, (h - .8) / .6))).clip(0, 1))
-    p = (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v; w = (a + (b - a) * e(u, b - a)) * (1 - v) + (c + (d - c) * e(u, d - c)) * v + (a + (c - a) * e(v, c - a)) * (1 - u) + (b + (d - b) * e(v, d - b)) * u - p
-    lo, hi = np.minimum.reduce([a, b, c, d]), np.maximum.reduce([a, b, c, d]); w = np.clip(w, lo, hi); k = np.abs(p - y).clip(0, 1.5) - np.abs(w - y).clip(0, 1.5); o = np.zeros((NZ - 1, NX - 1)); np.add.at(o, (j, i), k); return o < -.05
-
-
+def tidy_packs(out, W, A, Ay, Ah, sv, dry):
+    """stairs that end in a street end at its height; the flat bed of a track on the ground is no wider than the space beside a service lane"""
+    g = [cKDTree(A), cKDTree(A[sv])]; As, Hs = A[sv], Ah[sv]; ns = nb = 0
+    for f in sorted((DATA / "structures").glob("[-0-9]*_*.bin")):
+        a = pack(f); o = np.array(f.stem.split("_"), int) * TILE; new = {}
+        if "tn" in a:
+            e = np.cumsum(a["tn"].astype(int)); k = np.unique(np.r_[e - a["tn"], e - 1]); p = np.c_[a["tx"][k], a["tz"][k]] / 50. - 128 + o; d, j = g[0].query(p); k, p, d, j = (v[d < Ah[j] + .3] for v in (k, p, d, j)); y = bil(out, p) + .02; ty = a["ty"].copy(); c = (np.abs(y - ty[k] / 100) < 1.) & (np.abs(y - ty[k] / 100) > .05) & (np.abs(y - Ay[j]) < .5); ty[k[c]] = np.round(y[c] * 100); ns += int(c.sum())
+            if c.any(): new["ty"] = ty
+        if "rn" in a:
+            R = np.repeat(np.arange(len(a["rn"])), a["rn"].astype(int)); X, Z = a["sx"] / 50. - 128 + o[0], a["sz"] / 50. - 128 + o[1]; sl, sr = a["sl"].copy(), a["sr"].copy(); q = np.flatnonzero((R[:-1] == R[1:]) & (a["rb"][R[:-1]] == 5) & (((a["se"][:-1] | a["se"][1:]) & 16) == 0)); L = 0
+            for i in q:
+                u = np.array([X[i + 1] - X[i], Z[i + 1] - Z[i]]); L = np.hypot(*u)
+                if L < .1: continue
+                u /= L; c = np.array([X[i] + X[i + 1], Z[i] + Z[i + 1]]) / 2; k = np.array(g[1].query_ball_point(c, L / 2 + 9), int)
+                if not len(k): continue
+                v = As[k] - [X[i], Z[i]]; al = v @ u; la = v @ [-u[1], u[0]]; m = (al > -1) & (al < L + 1)
+                for w, sg in ((sl, -1), (sr, 1)):
+                    n = m & (la * sg > 0)
+                    if not n.any(): continue
+                    room = max(1.7, float((la[n] * sg - Hs[k][n]).min()))
+                    for z in (i, i + 1):
+                        if w[z] / 10 > room: w[z] = int(room * 10); nb += 1
+            if (sl != a["sl"]).any() or (sr != a["sr"]).any(): new |= {"sl": sl, "sr": sr}
+        if new and not dry: patch(f, new)
+    return ns, nb
 def lap(out, P, y, fix, outw, dst):
     """the ground mesh bends every 8 m, so in front of an abutment with a drop behind it the street would sink: there the deck is drawn some metres further back, over the street"""
     M = out[::2, ::2]; ex, ez, c_ = np.abs(out[::2, 1::2] - (M[:, :-1] + M[:, 1:]) / 2), np.abs(out[1::2, ::2] - (M[:-1] + M[1:]) / 2), np.abs(out[1::2, 1::2] - (M[:-1, :-1] + M[1:, 1:]) / 2); FI = np.maximum.reduce([c_, ex[:-1], ex[1:], ez[:, :-1], ez[:, 1:]]) > .18      # cells the ground module cuts into four
@@ -321,7 +342,7 @@ def main(dry=None):
     R = H.ravel(); Y = np.where(ok, Ay[q], R); e = np.where(ok, dq - Ah[q], 1e9); U = ok & Au[q]
     G = nd.gaussian_filter(H, .8); cross = np.clip(G.ravel() - bil(G, A)[q], -(.03 * dq.clip(0, 70) + .08), .03 * dq.clip(0, 70) + .08); cross[U] = 0; tgt = Y + cross
     oth = np.where(np.isfinite(two[1][0]) & ~lane, two[1][0] - Ah[np.minimum(two[1][1], len(Ah) - 1)], 99); near = np.abs(R - Y) < 1.2; cor = ok & ((e < 3) | (U & (e < 5.6)) | (pave.ravel() & (e < 9)) | (walk.ravel() & (e < 6.5) & (near | U))) & (near | U | (e < np.where(sv[q], 2.4, 3.2)) & (np.abs(R - Y) < 7) | (e < 1.5) | (side.ravel() & (e < np.where(oth > 4, 6.4, 4.8)) & (np.abs(R - Y) < 8.5))); log("corridor nodes", cor.sum())
-    pt = shapely.points(N); ind = np.zeros(len(N), bool); ind[np.unique(DT.query(pt, predicate="intersects")[0])] = True; deep = ind & (dq > np.maximum(6.5, Ah[q] + 4.4)); dm, km = mt.query(N)
+    pt = shapely.points(N); ind = np.zeros(len(N), bool); ind[np.unique(DT.query(pt, predicate="intersects")[0])] = True; und = ind.copy(); deep = ind & (dq > np.maximum(6.5, Ah[q] + 4.4)); dm, km = mt.query(N)
     ind &= np.abs(mid[km, 2] - Y) < 1.5; tgt = np.where(ind, np.minimum(tgt, mid[km, 2] - .12), tgt); deep &= mid[km, 2] - Y > -1.5; past = deep & (np.abs(R - Y) > .3); cor &= ~past; U &= ~past; tgt[FN] = FY; cor[FN] = True; U[FN] = True; past[FN] = False; ind[FN] = False      # the ground ends under the first metres of a deck
     idx = np.full(N.shape[0], -1); u = np.flatnonzero(cor); idx[u] = np.arange(len(u)); idx = idx.reshape(NZ, NX); rows = []
     for a, b, c, m in ((idx[:, :-2], idx[:, 1:-1], idx[:, 2:], 1), (idx[:-2], idx[1:-1], idx[2:], 1), (idx[:-2, :-2], idx[1:-1, 1:-1], idx[2:, 2:], .5), (idx[2:, :-2], idx[1:-1, 1:-1], idx[:-2, 2:], .5)):
@@ -334,16 +355,19 @@ def main(dry=None):
     ring = ~cor & ~past & ~ind & ok & (e < np.where(sv[q], 7, 11)); e_ = e.clip(0, 12); v = np.clip(out, Y - .25 - .08 * e_, np.where(e < 6, Y + .3 + .12 * e_, Y + .5 + .3 * e_)); log("shoulder nodes", (ring & (np.abs(v - out) > .05)).sum()); out = np.where(ring, v, out)
     # railways stay in their cuttings: no node beside a track may end up above its bed, except where it already was
     T_ = tracks(); dt, k = cKDTree(T_[:, :2]).query(N, k=24, distance_upper_bound=7.2); dt = np.where((e < 1.5)[:, None] & (dt > 4.7), np.inf, dt); cap = np.where(np.isfinite(dt), np.r_[T_[:, 2], 1e9][np.minimum(k, len(T_))], 1e9).min(1) + .06; k = (out > cap) & (out > R); log("nodes held down beside tracks", k.sum()); out[k] = np.maximum(np.minimum(R, out), cap)[k]
+    k = und & ~cor & (out > mid[km, 2] - .13) & (out < mid[km, 2] + 1.2) & (dm < 12); log('nodes under decks that stood above them', k.sum()); out[k] = mid[km, 2][k] - .13
     out = out.reshape(NZ, NX); np.savez(RAW / "smooth_roads_nodes.npz", cor=cor.reshape(NZ, NX), old=H, new=out); ch = np.abs(out - H); log("nodes changed > 5 cm", (ch > .05).sum(), "> 30 cm", (ch > .3).sum(), "> 1 m", (ch > 1).sum())
     # cells where a drop runs through or right beside a pavement: drawn as a wall
     q4 = np.stack([out[:-1, :-1], out[:-1, 1:], out[1:, :-1], out[1:, 1:]]); dr_ = q4.max(0) - q4.min(0); eg = np.where(np.isfinite(e), e, 1e9).reshape(NZ, NX); eg = np.minimum.reduce([eg[:-1, :-1], eg[:-1, 1:], eg[1:, :-1], eg[1:, 1:]]); hard = np.isin(cl, [C[q_] + 1 for q_ in PAVED + ["SIDEWALK", "CURB", "APRON", "LANE", "SERVICE", "LOT", "STALL"] if q_ in C])
-    wl = (dr_ > .9) & (hard | (eg < 1.2)); wl |= nd.binary_dilation(wl, np.ones((3, 3))) & (dr_ > .8) & (eg < 4); m = A[:len(A)]; wl &= ~worse(out, m, Ay[:len(A)]); log("wall cells", wl.sum())      # a low drop never stands across the middle of a road
+    wl = (dr_ > .9) & (hard | (eg < 1.2)); wl |= nd.binary_dilation(wl, np.ones((3, 3))) & (dr_ > .8) & (eg < 4); 
+    kd = np.zeros(NZ * NX, bool); kd[FN] = True; kd |= (deep | ind) & ~(e < 1.5); out, WB = breaks(out, wl, A, Ay, Ah, tracks(), kd.reshape(NZ, NX), X0, Z0, S, TX0, TX1, TZ0, TZ1, log); np.savez(RAW / "smooth_roads_nodes.npz", cor=cor.reshape(NZ, NX), old=H, new=out)
     if dry == "x": return
     dst = Path(dry) if dry else SRC; dst.mkdir(exist_ok=True, parents=True)
     for tz in range(TZ0, TZ1 + 1):
         for tx in range(TX0, TX1 + 1):
-            f = f"{tx}_{tz}.bin"; k = np.flatnonzero(np.pad(wl[(tz - TZ0) * 256:(tz - TZ0) * 256 + 256, (tx - TX0) * 256:(tx - TX0) * 256 + 256], ((0, 1), (0, 1)))); write(dst / f, out[(tz - TZ0) * 256:(tz - TZ0) * 256 + 257, (tx - TX0) * 256:(tx - TX0) * 256 + 257], np.diff(k, prepend=0))
+            f = f"{tx}_{tz}.bin"; write(dst / f, out[(tz - TZ0) * 256:(tz - TZ0) * 256 + 257, (tx - TX0) * 256:(tx - TX0) * 256 + 257], WB[tx, tz])
             if not dry: (LAST / f).write_bytes((SRC / f).read_bytes())
+    log("ends of stairs set onto a street, beds of tracks made narrower:", tidy_packs(out, WB, A, Ay, Ah, sv, dry))
     for f, js in give.items():                         # the packs must not draw those ends any more
         g = DATA / "structures" / f; r = bytearray(gzip.decompress(g.read_bytes())); m = struct.unpack("<I", r[:4])[0]; o = json.loads(r[4:4 + m])["arrays"]["se"][1] + 4 + m
         for j in js: r[o + j] |= 128
