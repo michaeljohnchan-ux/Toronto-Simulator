@@ -161,8 +161,8 @@ def escape(k, x0, x1, ys, slope, z=1.05, c=0x1b1b1d):
     for i, y in enumerate(ys):
         k.box("plain", x0, x1, y - .06, y, .05, z, c, 0, True); [k.box("plain", x0, x1, q, q + .035, z - .03, z, c, 0, True) for q in (y + .5, y + 1.0)]; [k.box("plain", x - .015, x + .015, y, y + 1.0, z - .03, z, c, 0, True) for x in [x0 + (x1 - x0) * j / 7 for j in range(8)]]; [k.box("plain", x - .02, x + .02, y + q, y + q + .035, .05, z, c, 0, True) for x in (x0, x1) for q in (.5, 1.0)]
         lo = ys[i + 1] if i + 1 < len(ys) else .1; s = slope * (1 if i % 2 == 0 else -1); a = x1 - .9 if s > 0 else x0 + .9; L = (y - lo) * .72; n = max(3, int((y - lo) / .26)); zz = z + .62
-        for q in (z + .02, zz): k.quad("plain", (a, y, q), (a, y - .2, q), (a + s * L, lo - .2, q), (a + s * L, lo, q), c); k.quad("plain", (a, y - .2, q), (a, y, q), (a + s * L, lo, q), (a + s * L, lo - .2, q), c)
-        k.quad("plain", (a, y + .9, zz), (a, y + .86, zz), (a + s * L, lo + .86, zz), (a + s * L, lo + .9, zz), c); k.quad("plain", (a, y + .86, zz), (a, y + .9, zz), (a + s * L, lo + .9, zz), (a + s * L, lo + .86, zz), c)
+        for q in (z + .02, zz): k.quad("plain", (a, y, q), (a, y - .2, q), (a + s * L, lo - .2, q), (a + s * L, lo, q), c); e = q - .015; k.quad("plain", (a, y - .2, e), (a, y, e), (a + s * L, lo, e), (a + s * L, lo - .2, e), c)
+        k.quad("plain", (a, y + .9, zz), (a, y + .86, zz), (a + s * L, lo + .86, zz), (a + s * L, lo + .9, zz), c); e = zz - .015; k.quad("plain", (a, y + .86, e), (a, y + .9, e), (a + s * L, lo + .9, e), (a + s * L, lo + .86, e), c)
         for j in range(1, n): t = j / n; k.box("plain", a + s * L * t - .11, a + s * L * t + .11, y - (y - lo) * t - .03, y - (y - lo) * t, z, zz, c, 0, True)
         [k.box("plain", x - .02, x + .02, y - .8, y, .02, .08, c, 0) for x in (x0 + .1, x1 - .1)]
 def b302w(k, w, H):
