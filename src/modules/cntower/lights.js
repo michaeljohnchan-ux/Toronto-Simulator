@@ -8,6 +8,7 @@
      vec3 cnFlood(vec3 pos, vec3 n, float y0, float h)   one ring of coloured floods at height y0 shining up the wall: strong beams at the foot that merge and fall to a third after about h metres. Same use as cnWash; for a ledge cnWash does not know
    For a look at one programme: ?cnled=red|canada|blue|orange|white|show */
 import * as THREE from 'three';
+import { LEG } from './measure.js';
 const col = (h) => new THREE.Color(h), P = (a, b, pod, { split = [170, 120], wave = .1, speed = .02, spark = 0, sharp = 0, gain = 1 } = {}) => ({ a: col(a), b: col(b), pod: col(pod), v: [wave, speed, spark, sharp, gain, ...split] });
 // a, b = foot and top of the lift shafts (b also washes everything above the pod), pod; split = height where a turns into b, and over how many metres to each side. Blue is as photographed in September 2020: red to 250 m, blue from 270 m
 const CALM = { red: P(0xff2a10, 0xff0a1e, 0xff3020), canada: P(0xff1208, 0xffe6dc, 0xff2418, { wave: .25 }), blue: P(0xff0a10, 0x1c28ff, 0x1078ff, { split: [261, 13], wave: 0 }), orange: P(0xff0c14, 0xff4a18, 0xff7a1c), white: P(0xffd9bc, 0xfff0e2, 0xffe2c8) };
@@ -23,7 +24,7 @@ vec3 cnFlood(vec3 p,vec3 n,float y0,float h){float d=max(p.y-y0,0.),b=.5+.5*cos(
 vec3 cnWash(vec3 p,vec3 n){
  float r=dot(p.xz,p.xz),e=p.y-366.5; vec3 warm=vec3(1.,.74,.44)*uNight*smoothstep(20.,270.,r)*step(r,330.)*2.6/(1.+e*e*.35);
  if(p.y<364.5){float s=max(.5+.5*dot(n.xz,vec2(-.906,.423)),0.);return vec3(1.,.92,.83)*uNight*(.075+.32*s*s*s+.05*max(-n.y,0.))*mix(1.2,.9,smoothstep(10.,330.,p.y))+warm*step(355.,p.y);}
- float y0=p.y<448.?364.5:p.y<496.?458.:p.y<512.?496.:512.,h=p.y<448.?70.:p.y<496.?15.:7.;vec3 up=p.y<448.?vec3(0.):p.y<458.?cnLed(p.y,0.)*uNight*(.35+.65*max(-n.y,0.)):vec3(0.);
+ float y0=p.y<443.?364.5:p.y<492.?449.:p.y<510.?493.:510.,h=p.y<443.?70.:p.y<492.?15.:7.;vec3 up=p.y<442.8?vec3(0.):p.y<449.?cnLed(p.y,0.)*uNight*(.35+.65*max(-n.y,0.)):vec3(0.);
  return vec3(.08,.072,.065)*uNight+.85*(up+cnFlood(p,n,y0,h))*mix(1.,.25,smoothstep(518.,532.,p.y))+warm;}
 `;
 export function led(ctx) {
@@ -46,9 +47,9 @@ export function led(ctx) {
 const RED = [1, .07, .035], WHITE = [1, .95, .9], WARM = [1, .74, .45];
 function lamps() {
   const L = [], ring = (n, r, y, a0, c, k, size, power, glare) => { for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2; L.push([Math.cos(a) * r, y, Math.sin(a) * r, ...c, k, size, power, glare]); } };
-  L.push([0, 554.6, 0, 1, .93, 1, 1, .5, 60, 1.6], [0, 553.4, 0, 1, .82, .9, 0, .45, 9, .8]); ring(4, .75, 550.4, .3, RED, 0, .5, 5, .5); ring(4, .75, 547.2, 1.1, RED, 0, .5, 4, .4);        // the tip: white over a red tube
-  ring(3, 1.95, 531.8, .5, RED, 2, .3, 6, .6); ring(3, 3.1, 497, 1.2, RED, 2, .3, 6, .6); ring(3, 3.2, 497.6, .15, WHITE, 1, .35, 26, .9);                                                 // steps of the mast
-  ring(3, 8.75, 449.6, .8, RED, 2, .3, 5, .5); ring(5, 8.7, 448.7, .2, WHITE, 0, .13, 5, .25); ring(3, 8.75, 449.8, 1.85, WHITE, 1, .35, 22, .8);                                         // SkyPod
+  L.push([0, 555, 0, 1, .93, 1, 1, .5, 60, 1.6], [0, 555, 0, 1, .82, .9, 0, .45, 9, .8]); for (let y = 547.4; y < 553.8; y += .7) ring(1, .15, y, y * 2, [1, .05, .07], 0, .62, 1.3, .3);        // the tip: white over a red tube
+  ring(3, 2.65, 510.5, .5, RED, 2, .3, 6, .6); ring(3, 3.75, 493, 1.2, RED, 2, .3, 6, .6); ring(3, 3.75, 493, .15, WHITE, 1, .35, 26, .9);                                                 // ledges of the mast
+  ring(3, 7, 449.75, LEG[0] + .5, RED, 2, .3, 5, .5); ring(5, 7.4, 449.5, .2, WHITE, 0, .12, 5, .25); ring(3, 7.4, 449.5, LEG[0] + 1.5, WHITE, 1, .35, 22, .8);                         // SkyPod: red on the posts upper.js stands there
   for (let i = 0; i < 38; i++) { const d = i / 38 * 360 + 1.5 + 2.2 * Math.sin(i * 5.3), g = ((d - 238.5) % 120 + 120) % 120; if (g < 7 || g > 113) continue; const a = d * Math.PI / 180; L.push([Math.cos(a) * 16.5, 367, Math.sin(a) * 16.5, ...WARM, 3, .6 + .1 * Math.sin(i * 1.7), 18 + 9 * Math.sin(i * 2.4), 1.3]); }      // the crown on the roof's edge, three gaps
   for (const d of [231, 233.4, 51, 111, 171, 291, 351]) { const a = d * Math.PI / 180; L.push([Math.cos(a) * 23.45, 352.4, Math.sin(a) * 23.45, .95, 1, .92, 0, .2, 6, .3]); }                                                             // bright work lamps in the window band
   for (const d of [115, 291]) { const a = d * Math.PI / 180; L.push([Math.cos(a) * 9.6, 335.4, Math.sin(a) * 9.6, .93, .96, 1, 0, d === 115 ? .55 : .3, d === 115 ? 14 : 3, .6]); }                                                         // under the pod
@@ -66,7 +67,7 @@ void main(){ vK=aK.x; vec3 transformed=aAt;
  float on=smoothstep(.25,.6,uNight),f=fract(uTime*(vK<1.5?.6667:.5)); vC=aCol; vQ=vec4(0.); vS=vec2(0.);
  if(vK>3.5){ if(aCol.b>.9) vC=uLC*uLX.x; vC*=aK.z*uNight*(1.+uView.z*5.); gl_Position=projectionMatrix*(mvPosition+vec4(position.xy*aK.y,0.,0.)); vS=position.xy; if(uNight<.02) gl_Position=vec4(2.,2.,2.,1.); return; }
  float a=aK.z; if(vK>.5&&vK<1.5) a*=(exp(-f*f*900.)+exp(-(f-.09)*(f-.09)*1600.)*.7)*mix(.55,1.,uNight); else a*=on; if(vK>1.5&&vK<2.5) a*=.12+.88*pow(.5+.5*cos(f*6.2831853),1.6);
- float v=past(aAt,C,15.9,355.,365.8)*past(aAt,C,23.1,338.,355.2)*past(aAt,C,7.,200.,331.)*past(aAt,C,6.2,365.8,445.)*past(aAt,C,8.4,444.5,449.2)*past(aAt,C,2.7,456.,497.); if(vK==0.&&aAt.y<336.5) v=past(aAt,C,8.2,200.,333.)*past(aAt,C,15.,338.,365.); a*=v;
+ float v=past(aAt,C,15.9,355.,365.8)*past(aAt,C,23.1,338.,355.2)*past(aAt,C,7.,200.,331.)*past(aAt,C,5.2,365.8,443.)*past(aAt,C,6.8,443.5,448.6)*past(aAt,C,3.55,451.,491.)*past(aAt,C,2.45,494.8,508.5); if(vK==0.&&aAt.y<336.5) v=past(aAt,C,8.2,200.,333.)*past(aAt,C,15.,338.,365.); a*=v;
  float q=aK.y*px,rc=max(q,uView.x*1.05),k=q/rc; /* smaller than a point on the screen: as large as one, and dimmer, though never quite as dim as it should be */
  a*=mix(k*k,k,.55); float gl=aK.w*uView.y*.011*(1.+uView.z*2.)*clamp(pow(a*.1,.35),.35,1.4); float R=max(rc*2.2,gl); R=min(R,uView.w*.16);
  vC*=a; vQ=vec4(R/rc,R/max(R*.07,rc*.9),min(1.,a*.08)*(vK>2.5?1.:.8),0.); vS=position.xy; float w=aAt.x*3.1+aAt.z*1.7; vec4 c=projectionMatrix*mvPosition,n=projectionMatrix*vec4(mvPosition.xyz*(1.-min(9.,d*.25)/d),1.);
