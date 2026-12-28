@@ -1,5 +1,5 @@
 /* BLOCKOUT: the first pass of an area. Real positions, outlines and heights (lidar and city data), plain shapes, flat colours, no textures.
-   CN Tower and Rogers Centre are shaped by hand from the measurements behind the detailed models (landmarks/cn-tower.js, rogers-centre.js); every other building is its surveyed outline pulled up to its measured height.
+   The CN Tower has its own module (modules/cntower). Rogers Centre is shaped by hand from the measurements behind the detailed model (landmarks/rogers-centre.js); every other building is its surveyed outline pulled up to its measured height.
    Metres, y = 0 at the lake. */
 import * as THREE from 'three';
 import { MeshBuilder } from '../../core/meshbuilder.js';
@@ -10,23 +10,13 @@ import { Tile } from '../buildings/prep.js';
 import { clean } from '../buildings/poly.js';
 import { lift, under } from '../buildings/under.js';
 import { tileSolids } from '../buildings/solids.js';
+import { AXIS, outline } from '../cntower/measure.js';
 export const order = 20;
 
-const COLOURS = { tower: 0xd8d2c6, pod: 0xf1efe9, glass: 0x5d7180, mast: 0xf1efe9, drum: 0xc9c5bc, roof: 0xf4f3ef, low: 0xb3aca1, mid: 0xa7aeb3, high: 0x8f9ca6, near: 0xc3a78c };
+const COLOURS = { drum: 0xc9c5bc, roof: 0xf4f3ef, low: 0xb3aca1, mid: 0xa7aeb3, high: 0x8f9ca6, near: 0xc3a78c };
 
-// ---- CN Tower: axis, leg directions, reach at grade and the pod's radii are the measured ones
-const AX = -2.48, AZ = -2.48, LEG = [75.4, 195.4, 315.4].map(d => d * Math.PI / 180), FOOT = 2;
-/** Y-shaped section of the shaft at height y: a hexagonal core with three legs that taper away towards the pod */
-function section(y) {
-  const h = Math.max(0, y - 4.4), t = Math.min(1, h / 326), q = Math.pow(Math.max(0, 1 - h / 331), 1.62), r = 8.8 - 1.1 * t, w = 4.65 - .45 * t, tip = r + 1.7 + 20.6 * q + 1.1 * Math.exp(-h / 7), tw = 2.85 + .65 * t * t, P = [];
-  for (const d of LEG) { const c = Math.cos(d), s = Math.sin(d); for (const [a, b] of [[r, -w], [tip, -tw], [tip, tw], [r, w]]) P.push([AX + c * a - s * b, AZ + s * a + c * b]); } return P;
-}
-function tower(b) {
-  const Y = [FOOT, 14, 32, 60, 100, 150, 210, 270, 334]; for (let i = 0; i + 1 < Y.length; i++) b.prism('tower', section(Y[i]), Y[i], Y[i + 1], { topPoly: section(Y[i + 1]), cap: false });
-  b.lathe('pod', AX, AZ, [[7.4, 332.4], [15, 333], [20, 336.5], [21.9, 340.1], [23, 345.2]], 36); b.lathe('glass', AX, AZ, [[23, 345.2], [23.3, 353.6]], 36); b.lathe('pod', AX, AZ, [[23.3, 353.6], [22.2, 355], [18.3, 355], [16, 365.1], [0, 365.1]], 36);
-  b.cyl('tower', AX, 365, AZ, 7.2, 5.4, 73, 6, { smooth: false, cap: false }); b.lathe('pod', AX, AZ, [[5.4, 437.6], [8.45, 445.4]], 24); b.lathe('glass', AX, AZ, [[8.45, 445.4], [8.5, 448]], 24); b.lathe('pod', AX, AZ, [[8.5, 448], [8.7, 449], [4, 455.5], [0, 456]], 24);
-  for (const [r, y0, y1] of [[3.4, 456, 478], [3, 478, 508], [2.2, 508, 527], [1.5, 527, 540], [.8, 540, 549], [.2, 549, 554]]) b.cyl('mast', AX, y0, AZ, r, r, y1 - y0, 10);
-}
+// ---- CN Tower: drawn by modules/cntower; here only what you bump into
+const [AX, AZ] = AXIS, section = (y) => outline(y).map(p => [p[0] + AX, p[1] + AZ]);
 // ---- Rogers Centre, in the frame of its roof: u across the arches, v along the way they slide (+v = towards the lake). Two arches and two quarter domes, as in the real roof when it is shut
 const RC = { x: -171, z: 111, rot: .3122 }, lerp = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, p] = T[i - 1], [c, q] = T[i]; return p + (q - p) * (x - a) / (c - a); } return T.at(-1)[1]; };
 const DRUM = [[111, -100], [111, 67], [89, 66], [71, 86], [48, 101], [22, 110], [-6, 111.5], [-33, 106], [-58, 94], [-78, 76], [-87, 64], [-106, 64], [-106, -98], [-83, -99], [-62, -95], [-34, -102], [2, -104], [32, -99], [61, -95], [88, -97]], EAVES = 37.6;
@@ -75,8 +65,8 @@ async function others(ctx, b, solids, walls) {
 /** walls that hide what is behind them, for the culling module: x0, z0, x1, z1, top; outward side on the left-hand normal */
 function screen(out, poly, top) { let area = 0; const n = poly.length; for (let i = 0, j = n - 1; i < n; j = i++) area += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]; for (let i = 0, j = n - 1; i < n; j = i++) { const a = poly[area > 0 ? j : i], b = poly[area > 0 ? i : j]; if (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) >= 1.2) out.push(a[0], a[1], b[0], b[1], top); } }
 export default async function create(ctx) {
-  const b = new MeshBuilder(), solids = [{ poly: section(6), y0: -5, y1: 334 }, { poly: DRUM.map(toWorld), y0: -5, y1: EAVES }], walls = []; tower(b); stadium(b); screen(walls, DRUM.map(toWorld), EAVES); const n = await others(ctx, b, solids, walls);
-  const mats = {}; for (const k in COLOURS) mats[k] = ctx.materials.register(new THREE.MeshStandardMaterial({ color: COLOURS[k], roughness: k === 'glass' ? .35 : .85, side: k === 'roof' ? THREE.DoubleSide : THREE.FrontSide }));
+  const b = new MeshBuilder(), solids = [{ poly: section(6), y0: -5, y1: 334 }, { poly: DRUM.map(toWorld), y0: -5, y1: EAVES }], walls = []; stadium(b); screen(walls, DRUM.map(toWorld), EAVES); const n = await others(ctx, b, solids, walls);
+  const mats = {}; for (const k in COLOURS) mats[k] = ctx.materials.register(new THREE.MeshStandardMaterial({ color: COLOURS[k], roughness: .85, side: k === 'roof' ? THREE.DoubleSide : THREE.FrontSide }));
   const g = b.build(mats); g.name = 'blockout'; for (const m of g.children) { m.matrixAutoUpdate = false; } ctx.scene.add(g); g.updateMatrixWorld(true); ctx.collision.addSolids('blockout', solids);
   const occ = [{ key: 'blockout', occ: new Float32Array(walls) }]; ctx.services.provide('blockout', { occluders: () => occ });
   ctx.services.provide('landmarks', { list: [{ id: 'cn-tower', name: 'CN Tower', x: AX, z: AZ, info: { kind: 'Tower', built: '1976', height: 553.3 } }, { id: 'rogers-centre', name: 'Rogers Centre', x: RC.x, z: RC.z, info: { kind: 'Stadium', built: '1989', height: 86 } }] });

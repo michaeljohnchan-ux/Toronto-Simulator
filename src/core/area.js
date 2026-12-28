@@ -13,7 +13,7 @@ export const AREAS = {
   },
   downtown: {
     name: 'Downtown', simple: false, boxes: [[-1000, 1260, -1550, 860, 350], [-1000, -190, -2200, -800, 300]], mist: 250, thick: 200, turn: 50, lake: true, tiles: { tx0: -2, tx1: 1, tz0: -2, tz1: 0 }, heart: [350, -900],
-    skip: ['blockout'],
+    skip: ['blockout', 'cntower'],
     landing: { x: -96, z: 521, yaw: 7, pitch: 4 },        // HTO Park on the harbour, looking up at the CN Tower: a light spot (tools/perf-spots.mjs compares places), slow computers need time to load before they meet the busy streets
     intro: { p: [[620, 28, 610], [480, 36, 660], [310, 34, 660], [120, 22, 620], [-30, 11, 580]], look: [[-60, 150, 0], [-60, 170, 0], [-40, 180, -60], [-30, 150, -120], [-20, 120, -200]], t: [0, 3.2, 6.2, 9, 11] },
     tour: [[700, 150, 480, 100, 170, -100, 'Inner Harbour and the skyline'], [-40, 300, 560, -10, 300, 0, 'CN Tower, 553 m'], [-560, 330, 330, -60, 200, 40, 'Rogers Centre'], [-900, 230, -120, -600, 40, -300, 'The Well and King Street West'], [-1000, 230, -640, -500, 40, -760, 'Queen Street West'],
