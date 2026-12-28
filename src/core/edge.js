@@ -5,7 +5,7 @@
 import { clamp } from './util.js';
 const TILT = 17 * Math.PI / 180, C = Math.cos(TILT), S = Math.sin(TILT), V1 = 860;
 /** u0, u1, v0, v1, corner radius. u: metres along the east-west streets, v: down the north-south ones, from the CN Tower. They overlap by more than MIST, so that the larger of the two distances is the one to the outline */
-const BOX = [[-1000, 1260, -1550, V1, 350], [-1000, -190, -2230, -800, 300]].map(([u0, u1, v0, v1, r]) => ({ cu: (u0 + u1) / 2, cv: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, r }));
+const BOX = [[-1000, 1260, -1550, V1, 350], [-1000, -190, -2200, -800, 300]].map(([u0, u1, v0, v1, r]) => ({ cu: (u0 + u1) / 2, cv: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, r }));
 /** street-grid coordinates of a world point, and back */
 export const toGrid = (x, z) => [x * C - z * S, x * S + z * C], fromGrid = (u, v) => [u * C + v * S, v * C - u * S];
 /** the smallest upright box around the map */
