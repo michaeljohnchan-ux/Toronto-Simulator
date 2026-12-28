@@ -8,8 +8,10 @@ def pack(meta, arrays):
     nm = {"uint8": "u8", "int8": "i8", "uint16": "u16", "int16": "i16", "uint32": "u32"}; off, hdr, body = 0, {}, []
     for k, a in arrays.items(): b = np.ascontiguousarray(a).tobytes(); hdr[k] = [nm[a.dtype.name], off, int(a.size)]; b += b"\0" * (-len(b) % 4); body.append(b); off += len(b)
     j = json.dumps(dict(meta=meta, arrays=hdr), separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); return struct.pack("<I", len(j)) + j + b"".join(body)
+def small(i, kind):                                                                                 # low fronts were baked at 56 px per metre: soft shadows need no more than 36
+    k = 36 / 56 if i.height in (683, 342, 341) else 1; return i if k == 1 or kind == "far" else i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
 def sheet(kind, q):
-    ims = [Image.open(W / f"{n}_{kind}.png").convert("RGB") for n in names]; room = 4000 if kind == "light" else 2000; at, x, y, row = [], 0, 0, 0                          # laid out in rows: small graphics chips stop at 4096
+    ims = [small(Image.open(W / f"{n}_{kind}.png").convert("RGB"), kind) for n in names]; room = 4000 if kind == "light" else 2000; at, x, y, row = [], 0, 0, 0                          # laid out in rows: small graphics chips stop at 4096
     for i in ims:
         if x and x + i.width > room: x, y, row = 0, y + row + 4, 0
         at.append((x, y)); x += i.width + 4; row = max(row, i.height)

@@ -427,7 +427,7 @@ def disc(k, x, y, r, z, col, n=28):
     for i in range(0, n, 2): a, b, c = (math.tau * (i + j) / n for j in (0, 1, 2)); k.quad("sign", (x, y, z), P(c), P(b), P(a), col, w0)
 def shopf(k, a, b, name, sign, ink, font, size, T=2.95, top=3.62, dr=1, wall=0xd9d2c2, n=3, frame=BLK, lamp=0xfff0d8, cap=None, stuff=None):
     """one plain shop: name board, window, door at the right (dr = 1) or left end, lit room"""
-    w = b - a; k.box("plain", a + .06, b - .06, T, top, -.12, .2, sign, .012); k.text("sign", name, FONT(font), ((a + b) / 2,), (T + top) / 2 - size * .34, .205, size, .025, ink, 1); d0 = b - 1.25 if dr else a + .2; p, q = (a + .1, b - 1.35) if dr else (a + 1.35, b - .1); k.box("plain", p, q, -.7, .5, -.2, .03, lin(frame, 1.6), 0); shopwin(k, p, q, .5, T, -.07, frame, n, None, .055); door(k, d0, 1.05, 2.3, -.12, frame, True, y=.05); k.box("plain", d0 - .1, d0 + 1.15, 2.36, T, -.2, -.06, frame, 0); k.box("plain", d0 - .1, d0 + 1.15, -.7, .05, -.5, .03, 0x77746c, 0); k.pic("sign", "open", p + .15, p + .42, 1.75, 2.13, -.035); q - p > 1.6 and k.pic("sign", R.choice(("menu", "food", "stick1")), q - .75, q - .2, 1.1, 1.95, -.035); [k.box("plain", c, d, -.7, top, -.32, .02, lin(frame, 1.3), 0) for c, d in ((a - .04, a + .12), (b - .12, b + .04))]; [k.box("plain", c, d, 0, T, -.2, -.06, frame, 0) for c, d in ((d0 - .12, d0), (d0 + 1.05, d0 + 1.2))]
+    w = b - a; k.box("plain", a + .06, b - .06, T, top, -.12, .2, sign, .012); name and k.text("sign", name, FONT(font), ((a + b) / 2,), (T + top) / 2 - size * .34, .205, size, .025, ink, 1); d0 = b - 1.25 if dr else a + .2; p, q = (a + .1, b - 1.35) if dr else (a + 1.35, b - .1); k.box("plain", p, q, -.7, .5, -.2, .03, lin(frame, 1.6), 0); shopwin(k, p, q, .5, T, -.07, frame, n, None, .055); door(k, d0, 1.05, 2.3, -.12, frame, True, y=.05); k.box("plain", d0 - .1, d0 + 1.15, 2.36, T, -.2, -.06, frame, 0); k.box("plain", d0 - .1, d0 + 1.15, -.7, .05, -.5, .03, 0x77746c, 0); k.pic("sign", "open", p + .15, p + .42, 1.75, 2.13, -.035); q - p > 1.6 and k.pic("sign", R.choice(("menu", "food", "stick1")), q - .75, q - .2, 1.1, 1.95, -.035); [k.box("plain", c, d, -.7, top, -.32, .02, lin(frame, 1.3), 0) for c, d in ((a - .04, a + .12), (b - .12, b + .04))]; [k.box("plain", c, d, 0, T, -.2, -.06, frame, 0) for c, d in ((d0 - .12, d0), (d0 + 1.05, d0 + 1.2))]
     interior(k, a + .1, b - .1, T, -.3, 2.9, wall, 0x6f6458, 0xe2ded4, [(a + w * t, T - .15, -1.6, lamp, 20) for t in (.3, .7)], lambda k: (k.box("room", a + .5, b - 1.7, .1, 1.05, -2.6, -2.1, lin(sign, 1.2), 0, True), [k.box("room", a + .4 + i * .95, a + 1.2 + i * .95, 1.75, 2.35, -3.12, -3.08, R.choice((0xe9dcc0, sign, 0xc9b48c)), 0) for i in range(int((w - .8) / .95))], stuff and stuff(k)))
 def b520n(k, w, H):
     T, U = 3.35, 7.35; c0 = 13.55; k.box("plain", 0, .42, -.7, U + .5, -.4, .14, CONC, .015); k.box("plain", 0, c0, U, U + .5, -.4, .12, 0x4d4e50, .015); lean(k, .1, c0, U + .5, 6); k.quad("plain", (0, U + .5, -.4), (c0, U + .5, -.4), (c0, U + .5, .12), (0, U + .5, .12), 0x55565a)
@@ -443,7 +443,8 @@ def b520n(k, w, H):
     interior(k, a, b, T, -.3, 4.4, 0xc78a4a, 0x7a6a5c, 0xe4ddd0, [(a + 1.4, 3.2, q, 0xffe6bc, 24) for q in (-1.4, -3.4)] + [(b - 1.6, 3.2, q, 0xffe6bc, 24) for q in (-1.4, -3.4)], room)
     # cream take-out hatch, the green shop, the grill 
     k.box("plain", 6.1, 7.3, -.7, 2.95, -.1, .34, 0xcdbd8e, .02); k.box("plain", 6.02, 7.38, 2.95, 3.12, -.1, .42, 0xbfae7e, .015); k.box("plain", 6.3, 7.1, 1.05, 2.3, .33, .36, 0xe8e2cc, .008); k.quad("pane", (6.36, 1.1, .365), (7.04, 1.1, .365), (7.04, 2.24, .365), (6.36, 2.24, .365), 0x6a7478, UV["room"]); k.box("plain", 6.25, 7.15, .96, 1.05, .3, .5, 0xe8e2cc, .01); k.pic("sign", "stick2", 6.45, 6.95, .3, .88, .345); k.quad("plain", (6.1, 2.95, -.25), (7.35, 2.95, -.25), (7.35, T, -.25), (6.1, T, -.25), BLK)
-    shopf(k, 3.75, 6.08, "MR. SUB", 0x14623c, 0xf2f3ea, "Montserrat", .4, 2.7, 3.35, 0, 0xdcd8c4, 1, cap=.74); shopf(k, .42, 3.72, "GoGrill", 0x26282b, 0xf4f2ee, "Fredoka", .62, 2.6, 3.45, 1, 0xb98c62, 2, cap=.6); k.quad("sign", (.6, 2.66, .206), (3.5, 2.66, .206), (3.5, 2.74, .206), (.6, 2.74, .206), 0xc4242a, UV["white"])
+    shopf(k, 3.75, 6.08, "", 0x141615, 0xf2f3ea, "Montserrat", .4, 2.35, 3.35, 0, 0xdcd8c4, 1, cap=.74); k.pic("sign", "netplaza", 3.85, 5.95, 2.32, 3.33, .206); k.pic("sign", "stick2", 5.2, 5.7, .75, 1.6, -.03); k.pic("sign", "notice", 5.25, 5.7, 1.65, 2.05, -.03)
+    shopf(k, .42, 3.72, "GoGrill", 0x26282b, 0xf4f2ee, "Fredoka", .62, 2.6, 3.45, 1, 0xb98c62, 2, cap=.6); k.text("sign", "The healthy choice", FONT("Montserrat"), (2.07,), 2.68, .206, .26, .012, 0xf4f2ee, 1)
 def b520w(k, w, H):
     U = 7.35; c0 = 2.15; T = 3.35; k.wall("plain", -.1, c0, -.7, H, .1, [], CONC, .1); [k.box("plain", 0, c0, y - .008, y + .008, .1, .107, lin(CONC, .6), 0) for y in (2.4, 4.6, 6.8)]; k.box("plain", 0, c0, -.7, .3, .0, .16, 0x6b655a, .01); k.quad("plain", (c0, -.7, .1), (c0, -.7, -.3), (c0, H, -.3), (c0, H, .1), CONC); k.box("plain", -.16, c0 + .02, H - .02, H + .14, -.4, .16, 0x6b675e, .015)
     e = 9.6; glazed(k, c0, e, .32, T, 6, (2.45,), -.12, 0x59666a); glazed(k, c0, e, T + .35, U, 6, (6.05,)); k.box("plain", c0, e, T, T + .34, -.25, .1, 0x232527, .01); k.box("plain", c0, e, -.7, .3, -.2, .05, 0x504b45, 0); k.text("sign", "BURGER KING", FONT("ArchivoBlack"), c0 + .9, T + .42, .12, .74, .1, 0xf6f6f2, 2)
@@ -452,17 +453,9 @@ def b520w(k, w, H):
     [k.box("plain", e + .2 + i * 6.4 - .14, e + .2 + i * 6.4 + .14, -.7, U + .1, -.05, .1, lin(CONC, .92), .012) for i in range(5)]; k.box("plain", c0, w, U, U + .5, -.4, .12, 0x4d4e50, .015); lean(k, c0, w - .05, U + .5, 12); k.quad("plain", (c0, U + .5, -.4), (w, U + .5, -.4), (w, U + .5, .12), (c0, U + .5, .12), 0x55565a)
     for i, q in enumerate((("Graination", 0x2f3a33, 0xf0e8d2, "Poppins", .56, .58), ("Qin's Garden", 0x8c2420, 0xf0cf72, "Lobster", .66, .4), ("POPEYES", 0xc8571c, 0xf8f2e8, "AlfaSlabOne", .58, .74), ("Korean Grill House", 0x2a2220, 0xe9b648, "Oswald", .6, .4))):
         a = e + .34 + i * 6.4; shopf(k, a, a + 6.12 if i < 3 else w - .02, q[0], q[1], q[2], q[3], q[4], 2.9, 3.72, i % 2, (0xd8cdb4, 0xc99a62, 0xe0b080, 0x8a6244)[i], 3, cap=q[5])
-def b530(k, w, H):
-    bk = 0x2b2b2d; HO = [(.55, 1.45, 4.35, 5.65), (2.3, 3.2, 4.35, 5.65), (4.75, 5.75, 4.35, 5.75), (6.7, 7.7, 4.35, 5.75)]; k.wear = .12; k.wall("brick", 0, w, 3.5, H - .1, 0, HO, bk, .2, lin(bk, .8), "brick"); k.wear = 0; k.box("plain", -.01, w + .01, H - .12, H + .06, -.3, .1, 0x1d1e20, .015)
-    for a, b, c, d in HO: k.window(a, b, c, d, -.18, 0xcfcdc6, [R.choice(("blinds", "shade", "curtain"))], .45, (), .06); sill(k, a, b, c, 0x55555a)
-    k.box("plain", w - .22, w, -.7, 3.5, -.3, .1, CONC, .015); k.box("plain", 0, .2, -.7, 3.5, -.3, .1, 0x3a3a3c, .015); k.box("plain", 3.35, 3.6, -.7, 3.5, -.3, .1, 0x3a3a3c, .015); k.box("plain", 0, w, 3.38, 3.52, -.3, .12, 0x1d1e20, 0)
-    shopf(k, 3.6, w - .22, "UNLIMITED PHONE", 0x187a56, 0xf4f6f0, "Montserrat", .42, 2.6, 3.38, 0, 0xe6ecec, 3, 0x9ea3a5, 0xf2f7ff, cap=.7); shopf(k, .2, 3.35, "SHAWARMA", 0x9a1f1e, 0xf8e9c4, "Anton", .52, 2.65, 3.38, 1, 0xd2a468, 1, cap=.47)
-    k.tube("plain", (.42, 4.0, .05), (.42, 4.0, 1.5), .025, 0x222222, 6); k.box("plain", .37, .47, 3.05, 3.9, .3, 1.5, 0x8d1c1c, .01); w0 = UV["white"]
-    for s, x in ((1, .475), (-1, .365)): z0, z1 = (1.46, .34) if s > 0 else (.34, 1.46); [k.quad("sign", (x, c, z0), (x, c, z1), (x, d, z1), (x, d, z0), q, w0) for c, d, q in ((3.08, 3.45, 0xe9e4da), (3.47, 3.87, 0xb3261f))]
-    k.box("plain", 4.2, 4.85, .02, 1.15, .75, .8, 0x8c1f22, .01); k.pic("sign", "food", 4.24, 4.81, .1, 1.1, .805)
-
 B += [("421", 28.0, 7.28, 7.9), ("425", 35.28, 8.74, 7.9), ("474e", 50, 16.32, 8.3), ("474n", 72, 20.85, 8.3), ("500s", 100, 30.16, 10.1), ("500e", 136, 18.87, 10.1), ("600", 170, 17.33, 8.8), ("600f", 200, 17.33, 8.8), ("510s", 230, 31.69, 14.4), ("510w", 270, 33.91, 14.4), ("520n", 310, 15.72, 8.5), ("520w", 330, 35.24, 8.5), ("530", 370, 8.33, 6.9)]
-JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401, b421, b425, b474e, b474n, b500s, b500e, b600, b600f, b510s, b510w, b520n, b520w, b530)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
+exec(compile((Path(__file__).parent / "college.py").read_text(), "college.py", "exec"))
+JOBS = [q for q in zip(B, (b409, b407, b405, b403, b401, b421, b425, b474e, b474n, b500s, b500e, b600, b600f, b510s, b510w, b520n, b520w, b530, *MORE)) if not ONLY or q[0][0] in ONLY]; B = [q[0] for q in JOBS]
 for (n, x, w, H), fn in JOBS: R.seed(int(''.join(c for c in n if c.isdigit()))); k = KITS[n] = Kit(); k.x = x; k.uv = UV; fn(k, w, H)
 
 # ================================================================ materials for baking and previews
@@ -476,7 +469,8 @@ def bsdf(rough, tex=False, metal=0., scale=None, glow=0.):
         L.new(q, b.inputs["Base Color"]); return b.outputs[0]
     return f
 def glassm(N, L): m = N.new("ShaderNodeMixShader"); m.inputs[0].default_value = .14; a = N.new("ShaderNodeBsdfTransparent"); g = N.new("ShaderNodeBsdfGlossy"); g.inputs["Roughness"].default_value = .02; L.new(a.outputs[0], m.inputs[1]); L.new(g.outputs[0], m.inputs[2]); return m.outputs[0]
-MATS = dict(plain=emat("plain", bsdf(.6)), brick=emat("brick", bsdf(.8, scale=1)), bred=emat("bred", bsdf(.85, scale=1)), sign=emat("sign", bsdf(.45, True)), pane=emat("pane", bsdf(.08, True)), room=emat("room", bsdf(.7)), glass=emat("glass", glassm))
+def cutout(N, L): m = N.new("ShaderNodeMixShader"); t = N.new("ShaderNodeTexImage"); t.image = img; L.new(t.outputs[1], m.inputs[0]); L.new(N.new("ShaderNodeBsdfTransparent").outputs[0], m.inputs[1]); b = N.new("ShaderNodeBsdfPrincipled"); b.inputs["Roughness"].default_value = .7; L.new(t.outputs[0], b.inputs["Base Color"]); L.new(b.outputs[0], m.inputs[2]); return m.outputs[0]
+MATS = dict(plain=emat("plain", bsdf(.6)), brick=emat("brick", bsdf(.8, scale=1)), bred=emat("bred", bsdf(.85, scale=1)), sign=emat("sign", bsdf(.45, True)), pict=emat("pict", cutout), pane=emat("pane", bsdf(.08, True)), room=emat("room", bsdf(.7)), glass=emat("glass", glassm))
 OBJ = {}
 for n, x, w, H in B:
     for m, p in KITS[n].parts.items():
@@ -486,6 +480,7 @@ sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; s
 wd = sc.world = bpy.data.worlds.new("w"); wd.use_nodes = True; bg = wd.node_tree.nodes["Background"] if "Background" in wd.node_tree.nodes else wd.node_tree.nodes.new("ShaderNodeBackground"); bg.inputs[0].default_value = (.62, .74, .95, 1); bg.inputs[1].default_value = .8
 for i, (x, y, z, c, e) in enumerate(LAMPS): l = bpy.data.lights.new(f"l{i}", "POINT"); l.energy = e * 1.0; l.color = lin(c); l.shadow_soft_size = .12; o = bpy.data.objects.new(f"l{i}", l); o.location = (x, -(z + .02), y - .13); bpy.context.collection.objects.link(o)
 sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 3.2; sun.angle = .01; so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(48), 0, math.radians(-38)); bpy.context.collection.objects.link(so)
+PREV = f"prev_{ONLY[0] if ONLY else 0}.png"
 def camera(ortho, loc, rot, res, name, spp):
     c = bpy.data.cameras.new("c"); o = bpy.data.objects.new("c", c); bpy.context.collection.objects.link(o); o.location = loc; o.rotation_euler = rot; sc.camera = o; c.clip_end = 200
     if ortho: c.type = "ORTHO"; c.ortho_scale = ortho
@@ -494,5 +489,5 @@ def camera(ortho, loc, rot, res, name, spp):
 if __name__ == "__main__":
     if PREVIEW:
         g = bpy.data.meshes.new("g"); g.from_pydata([(-20, .3, 0), (50, .3, 0), (50, -40, 0), (-20, -40, 0)], [], [(0, 3, 2, 1)]); go = bpy.data.objects.new("g", g); bpy.context.collection.objects.link(go)
-        sc.view_settings.view_transform = "AgX"; sc.render.resolution_percentage = 100; c = (min(b[1] for b in B) + max(b[1] + b[2] for b in B)) / 2; cam = [a[4:].split(",") for a in sys.argv if a.startswith("cam=")]; cam and camera(0, (c + float(cam[0][0]), float(cam[0][1]), float(cam[0][2])), (math.radians(float(cam[0][3])), 0, math.radians(float(cam[0][4]))), (1000, 1100), "prev0.png", 12); not cam and camera(0, (c, -13.5, 2.6), (math.radians(97), 0, 0), (1400, 800), "prev0.png", 16)
+        sc.view_settings.view_transform = "AgX"; sc.render.resolution_percentage = 100; c = (min(b[1] for b in B) + max(b[1] + b[2] for b in B)) / 2; cam = [a[4:].split(",") for a in sys.argv if a.startswith("cam=")]; cam and camera(0, (c + float(cam[0][0]), float(cam[0][1]), float(cam[0][2])), (math.radians(float(cam[0][3])), 0, math.radians(float(cam[0][4]))), (1000, 1100), PREV, 12); not cam and camera(0, (c, -13.5, 2.6), (math.radians(97), 0, 0), (1400, 800), PREV, 16)
     else: import export; [export.run(globals(), q) for q in B]
