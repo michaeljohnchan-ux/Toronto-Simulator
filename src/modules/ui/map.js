@@ -2,7 +2,7 @@
 import { h, ico, show, setText, distance, clock } from './dom.js';
 import { PX, LMIN, LMAX, LINE_COLOUR, createRaster } from './mapraster.js';
 import { clamp, TILE } from '../../core/util.js';
-import { EDGE, MIST, SIDES, toGrid, inside } from '../../core/edge.js';
+import { EDGE, MIST, edgeDist, inside } from '../../core/edge.js';
 const BOUND = { x0: EDGE.x0, z0: EDGE.z0, x1: EDGE.x1, z1: EDGE.z1 };
 const INK = { day: { land: '#e3e7e6', water: '#b4cdd6', ink: '#1b2123', soft: '#5b686b', halo: 'rgba(233,237,236,.92)', waterInk: '#47707f', park: '#4b6b48', red: '#da251d', tile: '#f1f4f3' }, night: { land: '#171c1f', water: '#0c2430', ink: '#e4eae9', soft: '#93a1a4', halo: 'rgba(18,23,26,.92)', waterInk: '#6fa0b3', park: '#86ab86', red: '#ff5a4a', tile: '#20272a' } };
 
@@ -59,10 +59,10 @@ export class Minimap {
     const a = -pose.yaw - Math.PI / 2, m = r / 2 - 11, dx = Math.cos(a), dy = Math.sin(a), k = m / Math.max(Math.abs(dx), Math.abs(dy)); this.n.style.transform = `translate(${(r / 2 + dx * k - 10).toFixed(1)}px,${(r / 2 + dy * k - 10).toFixed(1)}px)`; this.n.firstChild.style.transform = `rotate(${(-pose.yaw * 57.2958).toFixed(1)}deg)`;
   }
   /** the map ends in mist, like the city */
-  outside(g, cx, cz, s, R, th) {
-    const c = th === 'day' ? '238,241,241' : '30,37,41', w = MIST * s, [u, v] = toGrid(cx, cz); g.save(); g.rotate(-EDGE.tilt);      // from here on x runs along the east-west streets
-    for (const [a, b, e] of SIDES) { const d = (e - u * a - v * b) * s; if (d - w > R * 1.42) continue; g.save(); g.rotate(Math.atan2(b, a)); const q = g.createLinearGradient(d - w, 0, d, 0); q.addColorStop(0, `rgba(${c},0)`); q.addColorStop(.55, `rgba(${c},.55)`); q.addColorStop(1, `rgba(${c},1)`); g.fillStyle = q; const o = Math.max(-R * 1.5, d - w); g.fillRect(o, -R * 1.5, R * 1.5 - o, R * 3); g.restore(); }
-    g.restore();
+  outside(g, cx, cz, s, R, th) {      // worked out on 72 x 72 points and blown up: the mist is soft anyway
+    const n = 72, Q = R * 1.45, st = 2 * Q / n, rgb = th === 'day' ? [238, 241, 241] : [30, 37, 41]; let any = false; const c = this.fogC ||= Object.assign(document.createElement('canvas'), { width: n, height: n }), k = c.getContext('2d'), I = this.fogI ||= k.createImageData(n, n), D = I.data;
+    for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 4) { const d = edgeDist(cx + ((i + .5) * st - Q) / s, cz + ((j + .5) * st - Q) / s) / MIST, a = d >= 1 ? 0 : d <= 0 ? 1 : d > .45 ? (1 - d) : .55 + (.45 - d); D[o] = rgb[0]; D[o + 1] = rgb[1]; D[o + 2] = rgb[2]; D[o + 3] = a * 255; if (a) any = true; }
+    if (!any) return; k.putImageData(I, 0, 0); g.save(); g.imageSmoothingEnabled = true; g.drawImage(c, -Q, -Q, 2 * Q, 2 * Q); g.restore();
   }
 }
 

@@ -2,9 +2,9 @@
 export const TILE = 1024;
 /** the day shown for a month (0-11): the 21st, but early May for the cherry blossom */
 export const midMonth = (m) => new Date(2026, m, m === 4 ? 6 : 21);
-export const RANGE = { tx0: -2, tx1: 1, tz0: -3, tz1: 0 };       // the tiles of the map (same as TX0..TZ1 in pipeline/common.py); its real outline is in core/edge.js
+export const RANGE = { tx0: -2, tx1: 1, tz0: -2, tz1: 0 };       // the tiles of the map (same as TX0..TZ1 in pipeline/common.py); its real outline is in core/edge.js
 /** corners of that block of tiles which lie wholly beyond the edge */
-const GONE = new Set(['-2_-3', '1_-3']);
+const GONE = new Set();
 export const CORE = { tx0: -5, tx1: 5, tz0: -6, tz1: 3 };           // full-detail downtown core
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;

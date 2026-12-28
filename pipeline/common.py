@@ -17,8 +17,8 @@ _inv = Transformer.from_crs(26917, 4326, always_xy=True)
 E0, N0 = _fwd.transform(ORIGIN_LON, ORIGIN_LAT)
 LAKE_ELEV = 74.6            # metres CGVD2013 that map to y = 0
 TILE = 1024                 # metres
-TX0, TX1, TZ0, TZ1 = -2, 1, -3, 0      # the tiles of the map (same as RANGE in src/core/util.js; its outline: src/core/edge.js)
-GONE = {(-2, -3), (1, -3)}             # corners of that block wholly beyond the edge
+TX0, TX1, TZ0, TZ1 = -2, 1, -2, 0      # the tiles of the map (same as RANGE in src/core/util.js; its outline: src/core/edge.js)
+GONE = set()             # corners of that block wholly beyond the edge
 CORE = (-5, 5, -6, 3)       # inclusive tx0,tx1,tz0,tz1: full-detail downtown core
 
 

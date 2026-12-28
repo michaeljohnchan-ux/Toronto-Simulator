@@ -10,7 +10,6 @@ export const SHOPS = [
   S('courage-my-love', 'Courage My Love', '14 Kensington Avenue', 'vintage', -1085.1, -1158.1, .9586, -.2847, 5.5, 13, 3.4, { own: true, cut: 1.7, front: { bg: '#4a2563', fg: '#f6d36b', font: 'Lobster', style: 2, front: 1, paint: '#4a2563', interior: 4, type: 8 }, dx: 1.5, seed: 14 }),
   S('cheese-magic', 'Cheese Magic', '182 Baldwin Street', 'cheese', -1141.63, -1336.93, .2742, .9617, 8.69, 10, 3.5, { front: { bg: '#f4f3ee', fg: '#1f4d9c', font: 'Poppins', style: 3, front: 2, paint: '#8d9093', base: '#d8d2c4', interior: 3, type: 7, awning: true }, dx: -.1, seed: 15 }),
   S('circle-k-queen', 'Circle K', '485 Queen Street West', 'convenience', -898.22, -621, -.2967, -.955, 8.94, 12, 3.3, { front: { bg: '#d0301c', fg: '#ffffff', font: 'ArchivoBlack', style: 0, front: 4, paint: '#d0301c', interior: 3, type: 6 }, dx: 0, dw: 1.6, seed: 17 }),
-  S('shoppers-yonge', 'Shoppers Drug Mart', '465 Yonge Street', 'drugstore', 275.53, -2142.5, -.9535, .3015, 9.68, 17, 3.5, { front: { bg: '#f2f0ea', fg: '#d0202a', font: 'Montserrat', style: 1, front: 4, paint: '#3a3c3f', interior: 6, type: 12 }, dx: 0, dw: 2.1, seed: 20 }),
 ];
 /** ids whose room is standing right now: the storefronts module leaves out their traced window */
 export const OPEN = new Set();
