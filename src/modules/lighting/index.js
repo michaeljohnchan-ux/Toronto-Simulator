@@ -96,7 +96,7 @@ export default async function create(ctx) {
   /* ---- programs ----
      In a simple area lit materials come in two versions: 'plain' leaves out what does nothing on a dry day (rain and snow, lamp glow, the loop over local lights), which is more than half of the shader. The full one is built in the
      background as soon as dusk, rain or a lamp is near, and takes over when it is ready, so nothing stops for it. While the start page is up nothing is drawn: all programs are built side by side instead of one after the other. */
-  const wall = () => !!globalThis.tosimWall?.up, need = () => !ctx.area.simple || env.night > 0.0005 || env.rain > 0 || env.snowfall > 0 || env.wet > 0.001 || env.snow > 0.001 || lights.active.length > 0; let coming = null, next = false, shown = 0, late = 0;
+  const wall = () => !!globalThis.tosimWall?.up, need = () => !ctx.area.simple || env.night > 0.0005 || env.rain > 0 || env.snowfall > 0 || env.wet > 0.001 || env.snow > 0.001 || lights.active.length > 0; let coming = null, next = false, shown = 0, late = 0; const spare = [];
   function build(plain) {
     const old = S.plain, t = renderer.getRenderTarget(), n = renderer.info.programs, had = new Set(n), seen = scene.visible; S.plain = plain; scene.visible = true; renderer.setRenderTarget(casc.map); if (plain !== old) for (const m of ctx.materials.all) m.needsUpdate = true;
     try { renderer.compile(scene, camera); } catch (e) { console.warn('lighting: programs', e); } renderer.setRenderTarget(t); scene.visible = seen; S.plain = old; if (plain !== old) for (const m of ctx.materials.all) m.needsUpdate = true; return n.filter(p => !had.has(p));
@@ -104,10 +104,10 @@ export default async function create(ctx) {
   const done = (L) => { while (L.length && L[L.length - 1].isReady()) L.pop(); return !L.length; };
   function programs(dt) {
     if (!S.open) {      // start page
-      if (S.stale) { S.stale = false; (coming ||= []).push(...build(S.plain = !need())); } late += ctx.engine.loaded ? dt : 0; const ok = ctx.engine.loaded && done(coming || []) || late > 9;
+      if (S.stale) { S.stale = false; (coming ||= []).push(...build(S.plain = !need())); if (ctx.engine.loaded && ctx.area.simple) spare.push(...build(!S.plain)); /* the other version too, but nobody waits for it */ } late += ctx.engine.loaded ? dt : 0; const ok = ctx.engine.loaded && done(coming || []) || late > 9;
       if (!ok && wall()) { scene.visible = false; return; } scene.visible = true; if (!shown++) events.emit('weather', env.weather);      /* the eye adapts at once to what now appears */ if (ctx.engine.loaded && shown > 4) { S.open = true; coming = null; } return;
     }
-    const plain = !need(); if (coming) { if (done(coming)) { coming = null; if (S.plain !== next) { S.plain = next; for (const m of ctx.materials.all) m.needsUpdate = true; } } } else if (plain !== S.plain) { next = plain; coming = build(plain); }
+    const plain = !need(); if (coming) { if (done(coming)) { coming = null; if (S.plain !== next) { S.plain = next; for (const m of ctx.materials.all) m.needsUpdate = true; } } } else if (plain !== S.plain) { next = plain; coming = [...build(plain), ...spare]; }
   }
   events.on('load', () => { S.stale = true; }); events.on('loaded', () => { S.stale = true; }); ctx.tiles.holds.push(() => !S.open);
   // unregistered lit materials would miss everything: adopt them

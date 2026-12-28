@@ -21,10 +21,10 @@ export class LocalLights {
   constructor(ctx) {
     this.ctx = ctx; this.buckets = new Map(); this.keys = new Map(); this.count = 0; this.active = []; this.frame = 0; this.free = []; this.cut = 200;
     this.data = new Float32Array(GRID * TEXH * 4); const t = this.tex = new THREE.DataTexture(this.data, GRID, TEXH, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; U.uTsLights.value = t;
-    this.cn = new Uint8Array(GRID * GRID); this.ci = new Uint16Array(GRID * GRID * 8); this.cs = new Float32Array(GRID * GRID * 8); this.quality(ctx.quality);
+    this.cn = new Uint8Array(GRID * GRID); this.ci = new Uint16Array(GRID * GRID * 8); this.cs = new Float32Array(GRID * GRID * 8); this.at = new Float64Array(5); this.quality(ctx.quality);
   }
   quality(q) { this.max = Math.min(256, q.localLights | 0); for (const l of this.active) l.slot = -1; this.active.length = 0; this.free = Array.from({ length: this.max }, (_, i) => this.max - 1 - i); }
-  place(l) { const k = key(l.x, l.z); if (l.bk === k) return; if (l.bk !== null) this.buckets.get(l.bk)?.delete(l); let b = this.buckets.get(k); if (!b) this.buckets.set(k, b = new Set()); b.add(l); l.bk = k; }
+  place(l) { this.moved = true; const k = key(l.x, l.z); if (l.bk === k) return; if (l.bk !== null) this.buckets.get(l.bk)?.delete(l); let b = this.buckets.get(k); if (!b) this.buckets.set(k, b = new Set()); b.add(l); l.bk = k; }
   add(p) { const l = new Light(this); l.set(p); this.count++; return l; }
   drop(l) { if (l.dead) return; l.dead = true; this.count--; const b = this.buckets.get(l.bk); if (b) { b.delete(l); if (!b.size) this.buckets.delete(l.bk); } }
   /** array of light objects, or Float32Array with 8 floats per light: x, y, z, r, g, b (linear, already multiplied by intensity), range, flags (0 = night only omni, 1 = always, 2 = night only downlight) */
@@ -36,9 +36,10 @@ export class LocalLights {
   update(dt, camPos, fwd, origin) {
     this.frame++; const on = this.ctx.env.lightsOn, A = this.active, snap = this.snap; if (snap || this.frame % 4 === 1) this.select(camPos, fwd, on);
     const rate = snap ? 1 : 1 - Math.exp(-dt * 7); this.snap = false;
-    for (let i = A.length - 1; i >= 0; i--) { const l = A[i], t = l.wanted && !l.dead && l.enabled && (on || l.always) ? 1 : 0; l.w += (t - l.w) * rate; if (t === 0 && l.w < 0.01) { this.free.push(l.slot); l.slot = -1; l.w = 0; A[i] = A[A.length - 1]; A.pop(); } }
+    for (let i = A.length - 1; i >= 0; i--) { const l = A[i], t = l.wanted && !l.dead && l.enabled && (on || l.always) ? 1 : 0; if (l.w !== t) { l.w = Math.abs(t - l.w) < 0.002 ? t : l.w + (t - l.w) * rate; this.moved = true; } if (t === 0 && l.w < 0.01) { this.free.push(l.slot); l.slot = -1; l.w = 0; A[i] = A[A.length - 1]; A.pop(); } }
     if (!A.length) { if (this.wrote) { set(22, 0, 0, 1 / CELL, 0); this.wrote = false; } return; }
-    this.pack(camPos, origin);
+    // the table (76 KB for the graphics card) is only made again when a lamp or the camera has moved
+    const q = this.at; if (this.moved || !this.wrote || q[3] !== origin.x || q[4] !== origin.z || Math.hypot(camPos.x - q[0], camPos.y - q[1], camPos.z - q[2]) > 0.4 || Math.abs(this.cut - this.cut0) > 1) { this.moved = false; this.cut0 = this.cut; q[0] = camPos.x; q[1] = camPos.y; q[2] = camPos.z; q[3] = origin.x; q[4] = origin.z; this.pack(camPos, origin); }
   }
   select(c, fwd, on) {
     const S = this.cand ||= []; S.length = 0; const R = Math.min(4, Math.ceil(this.cut * 1.25 / BUCKET) + 1), bx = Math.floor(c.x / BUCKET), bz = Math.floor(c.z / BUCKET); for (const l of this.active) l.wanted = false;

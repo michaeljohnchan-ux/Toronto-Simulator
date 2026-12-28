@@ -56,7 +56,7 @@ export default async function create(ctx) {
   const uPuff = { value: V4() }, uCl2x = { value: 0 }, uInvP = { value: camera.projectionMatrixInverse }, uCamM = { value: new THREE.Matrix3() };
   const skyMat = new THREE.ShaderMaterial({ name: 'sky', glslVersion: THREE.GLSL3, uniforms: { ...U, uInvP, uCamM, uDetail: { value: tex.detail }, uPuff, uCl2x }, defines: { SCREEN: 1, SMOOTH: 1 }, vertexShader: VS, depthWrite: false, depthTest: true, fragmentShader: G.F_SKY.replace('precision highp float;', '') + `
     layout(location=0) out highp vec4 oCol; 
-    void main(){ vec3 c=sky(normalize(vDir),1.).rgb; vec2 q=gl_FragCoord.xy+fract(uTimeS)*61.; float n=h13(vec3(q,1.))+h13(vec3(q,7.))-1.; c+=n*(.0088*pow(max(c,vec3(0.)),vec3(.55))+.00004); // triangular dither, about one display step in linear light
+    void main(){ vec3 c=sky(normalize(vDir),1.).rgb; vec2 q=gl_FragCoord.xy${ctx.area.simple ? '' : '+fract(uTimeS)*61.'}; float n=h13(vec3(q,1.))+h13(vec3(q,7.))-1.; c+=n*(.0088*pow(max(c,vec3(0.)),vec3(.55))+.00004); // triangular dither, about one display step in linear light
       oCol=vec4(max(c,vec3(0.)),1.);
       #define gl_FragColor oCol
       #include <tonemapping_fragment>

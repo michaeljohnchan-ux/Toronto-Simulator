@@ -47,7 +47,7 @@ export function transmittance(mu, hKm, mieExt, out) {
     re-projected with the wind and cross-faded, so a full-quality sky costs a fraction of a millisecond per frame. */
 export class CloudDome {
   constructor(blit, tex, live, q, calm) {
-    this.blit = blit; this.live = live; const [w, h, steps, l, cyc] = [[1024, 320, 36, 4, 2], [2048, 640, 56, 5, 1.2], [3072, 960, 80, 6, 1]][q]; Object.assign(this, { w, h, cycle: calm ? Math.max(cyc, 2.4) : cyc });
+    this.blit = blit; this.live = live; const [w, h, steps, l, cyc] = [[1024, 320, 36, 4, 2], [2048, 640, 56, 5, 1.2], [3072, 960, 80, 6, 1]][q]; Object.assign(this, { w, h, calm, cycle: calm ? Math.max(cyc, 2.4) : cyc });
     this.slots = [0, 1, 2].map(() => { const t = rt(w, h); t.texture.wrapS = THREE.RepeatWrapping; return { t, P: new THREE.Vector4(), off: new THREE.Vector2(), mid: 1500, valid: 0 }; });
     this.mat = raw(G.F_DOME, { uRes: { value: new THREE.Vector2(w, h) }, uCam: { value: new THREE.Vector3() }, uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uFull: { value: 0 }, uSeed: { value: 0 }, ...frozen(tex) }, { STEPS: steps, LSTEPS: l });
     const s = this.sh = q ? 512 : 256; this.span = q ? 18000 : 20000; this.shSlots = [0, 1].map(() => ({ t: rt(s, s, { type: THREE.UnsignedByteType }), x: 0, z: 0, off: new THREE.Vector2(), dir: new THREE.Vector2() }));
@@ -55,7 +55,7 @@ export class CloudDome {
   }
   freeze(mat, lightDir) { const u = mat.uniforms, l = this.live; u.uLightDir.value.copy(lightDir); for (const k of ['uCl', 'uCl2', 'uCl3', 'uMix', 'uWindOff']) u[k].value.copy(l[k].value); }
   beginDome(cam, dir) {
-    const s = this.slots[2], u = this.mat.uniforms, l = this.live; this.freeze(this.mat, dir); const full = cam.y > l.uCl.value.x - 250 ? 1 : 0; u.uCam.value.copy(cam); u.uFull.value = full; u.uSeed.value = this.count++ % 16;
+    const s = this.slots[2], u = this.mat.uniforms, l = this.live; this.freeze(this.mat, dir); const full = cam.y > l.uCl.value.x - 250 ? 1 : 0; u.uCam.value.copy(cam); u.uFull.value = full; u.uSeed.value = this.calm ? 0 : this.count++ % 16;
     s.P.set(cam.x, cam.y, cam.z, full); s.off.set(l.uWindOff.value.x, l.uWindOff.value.y); s.mid = l.uCl.value.x + l.uCl.value.y * 0.25; s.valid = 1; s.dir = (s.dir || new THREE.Vector3()).copy(dir); this.row = 0;
   }
   beginShadow(cam, dir) {
