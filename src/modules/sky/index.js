@@ -30,7 +30,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), V4 = () => new TH
 const LUX = [[-18, -3.2], [-12, -2.1], [-9, -0.7], [-6, 0.53], [-4, 1.3], [-2, 2.1], [0, 2.75], [2, 3.3], [4, 3.7], [8, 4.05], [15, 4.4], [30, 4.74], [60, 5], [90, 5.05]];
 const curve = (T, x) => { let i = 1; while (i < T.length - 1 && x > T[i][0]) i++; const [a, b] = [T[i - 1], T[i]]; return lerp(a[1], b[1], clamp((x - a[0]) / (b[0] - a[0]))); };
 const GAINK = [[-18, 0.6], [-9, 0.6], [-5, 0.42], [-2, 0.3], [0, 0.26], [4, 0.36], [10, 0.6], [22, 0.92], [35, 1]];
-const KEY = [[-1, 0], [-0.5, 0.12], [0, 0.4], [1, 1.1], [2, 1.75], [4, 2.7], [8, 3.7], [15, 4.4], [30, 4.75], [90, 5]];   // key light luminance
+const KEY = [[-1, 0], [-0.5, 0.12], [0, 0.4], [1, 1.1], [2, 1.75], [4, 2.7], [8, 3.7], [15, 4.8], [30, 5.4], [90, 5.7]];   // key light luminance
 const E0 = 5.8, PW = 32, PH = 16, lum = (v) => v.x * 0.2126 + v.y * 0.7152 + v.z * 0.0722;
 
 export default async function create(ctx) {
@@ -129,7 +129,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     const n = smoothstep(2, -9, alt), hz = 1 + c.mie * 12; U.uGlow.value.set(1, 0.79, 0.62).multiplyScalar(0.052 * n * hz); U.uGlowZ.value.set(0.38, 0.5, 0.92).multiplyScalar(0.0185 * n); U.uNightK.value = n;
     // cloud lighting
     const sy = Math.max(lightDir.y, 0), cs = useSun ? Math.min(E0 * gain * dayF, 11 + 6 * smoothstep(0, -4, alt)) : E.y * 1.1; U.uCloudSun.value.set(1, 0.985, 0.97).multiplyScalar(cs * (useSun ? lerp(0.62, 0.85, smoothstep(20, 2, alt)) : 1));
-    const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.97, dl, dl * 1.045), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, 1.25 * c.over).addScaledVector(U.uGlowZ.value, 1.5);
+    const deck = tmp2.copy(S.key).multiplyScalar(Math.max(sun.position.y - camera.position.y, 0) / 2000 / Math.PI).add(S.skyClear), dl = lum(deck); deck.lerp(tmp.set(dl * 0.9, dl, dl * 1.12), 0.82).multiplyScalar(c.lum); S.deck = (S.deck || V()).copy(deck).addScaledVector(U.uGlow.value, lerp(0.02, 0.25, smoothstep(-11, -17, alt)) * c.over).addScaledVector(U.uGlowZ.value, 1.5);
     const dusk = smoothstep(4, -4, alt); U.uRelief.value = c.rel; U.uDuskK.value = 0.17 * smoothstep(2.5, -1.2, alt) * smoothstep(-4.6, -1, alt) * dayF * (1 - 0.8 * c.over); U.uCloudAmb.value.copy(S.skyClear).multiplyScalar(lerp(lerp(1.0, 0.5, dusk), 0, c.over)).addScaledVector(deck, lerp(lerp(0.3, 0.03, dusk), 1.9, c.over)); U.uOver.value = c.over;
     // fog / haze, mist at the edge of the map
     updateMist(camera.position, env.elapsed); pub.uMist.value.w = (1 - c.over) * (1 - 0.75 * env.night);
@@ -146,7 +146,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
     // discs, stars
     U.uDiscSun.value.set(1, 0.97, 0.92).multiplyScalar(260 * smoothstep(-1.2, -0.4, alt)); uStar.value = smoothstep(-5, -13, alt) * (1 - 0.5 * moonLum); stars.visible = uStar.value > 0.01 && c.over < 0.97; starMatrix(siderealAngle(dn), uStarM.value); uPx.value = renderer.getPixelRatio() * Math.max(1, renderer.domElement.height / renderer.getPixelRatio() / 1000);
     // cloud field
-    live.uCl.value.set(c.base, c.thick, c.cov + 0.035 * Math.sin(env.elapsed * 0.013) * (1 - c.strat) * smoothstep(0, 0.3, c.cov), c.ext); live.uCl2.value.set(c.strat, c.ero, env.elapsed * 0.00035, c.topv); live.uMix.value.fromArray(c.mix); uCl2x.value = c.strat; const cv = smoothstep(0.91, 0.7, c.over); /* nothing to see above a closed deck */ U.uCir.value.set(c.cir[0] * cv, c.cir[1] * cv, c.cir[2] * cv, 0);
+    live.uCl.value.set(c.base, c.thick, c.cov + 0.035 * Math.sin(env.elapsed * 0.013) * (1 - c.strat) * smoothstep(0, 0.3, c.cov), c.ext); live.uCl2.value.set(c.strat, c.ero, env.elapsed * 0.00035, c.topv); live.uMix.value.fromArray(c.mix); uCl2x.value = c.strat; const cv = smoothstep(0.91, 0.7, c.over); /* nothing to see above a closed deck */ U.uCir.value.set(c.cir[0] * cv, c.cir[1] * cv, c.cir[2] * cv, (1 - c.over) * smoothstep(3, 18, alt)); /* w: an open sky by day, deeper blue on the screen and less of it in the shade */
     const w = c.wind, wl = 1.7; live.uWindOff.value.x += w[0] * wl * dt; live.uWindOff.value.y += w[1] * wl * dt; live.uWindOff.value.z = 1; U.uCirOff.value.x += 24 * dt; U.uCirOff.value.y += 9 * dt; U.uTimeS.value = env.elapsed % 1000;
     uPuff.value.set(live.uWindOff.value.x, live.uWindOff.value.y, ctx.quality.name === 'high' || ctx.quality.name === 'ultra' ? 1 : 1 - smoothstep(0.1, 0.5, c.strat), 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(200, renderer.domElement.height) * noise.meta.m / 430);
     // showers in the distance, and the bow opposite a low sun while the air is still full of drops
@@ -194,7 +194,7 @@ gl_Position=vec4(p.xy,p.w*.9999999,p.w);
       dome.update(dt, camera.position, lightDir); bindDome(); const moved = lastSun.distanceToSquared(sunDirV) > 1e-7 || Math.abs(lum(S.deck) - lastDeck) > lastDeck * 0.01;
       probeAge += dt; if (!probeBusy && probeAge > (moved || lut ? 0.05 : 0.5)) { probeAge = 0; lastDeck = lum(S.deck); probeAsync(); }
       envT += dt; if (cap.idle && envT > (moved ? 0.35 : REST)) { envT = 0; lastSun.copy(sunDirV); cap.start(); } const env2 = cap.step(); if (env2) scene.environment = env2;
-      blit.end(); scene.environmentIntensity = 1 + 1.2 * U.uNightK.value + flash * 2; 
+      blit.end(); scene.environmentIntensity = 1 - 0.4 * U.uCir.value.w + 1.2 * U.uNightK.value + flash * 2; 
       if (!ctx.services.get('lighting')) renderer.toneMappingExposure = exposure;
     },
   };

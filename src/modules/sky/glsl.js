@@ -165,6 +165,9 @@ vec4 sky(vec3 d,float disc){
   vec3 du=normalize(vec3(d.x,max(d.y,.0015),d.z)); float camR=Rg+.08+max(uCamPos.y,0.)*.001; float csun=dot(d,uSunD);
   vec3 col=skyView(du); float el=max(d.y,0.),north=.5-.5*du.z*1.; vec3 fogc=skyFogColor(d);
   vec3 glow=(uGlowZ+uGlow*(exp(-el*5.5)*.8+.2*exp(-el*1.6)))*mix(.5,1.,smoothstep(.1,.9,north)); col+=glow;
+  #ifdef SCREEN
+  if(uCir.w>0.){ float l=dot(col,vec3(.2126,.7152,.0722)); col=max(mix(vec3(l),col,1.-.13*uCir.w),0.)*(1.-.46*uCir.w*smoothstep(0.,.45,el)); }
+  #endif
   float mask=1.; float cm=dot(d,uMoonDir);
   if(disc>.5&&(csun>.9999||cm>.82)){ vec3 Tv=transAt(camR,max(du.y,.002)); const float R=.00475; float th=csun>.9999?acos(min(csun,1.)):1.; if(th<R*1.4){ float q=clamp(1.-th*th/(R*R),0.,1.),w=smoothstep(R*1.08,R*.94,th); col+=uDiscSun*Tv*w*(.35+.65*sqrt(q)); }
     if(cm>.9999){ const float RM=.0056; vec2 q=vec2(dot(d,uMoonX),dot(d,uMoonY))/RM; float r2=dot(q,q); if(r2<1.1){ vec3 n=uMoonX*q.x+uMoonY*q.y-uMoonDir*sqrt(max(0.,1.-r2)); float l=clamp(dot(n,uSunD)*1.15+.02,0.,1.); float w=smoothstep(1.05,.93,r2); mask=1.-w; col+=uMoonCol*Tv*w*(pow(l,.65)*textureLod(uMoonTex,q*.5+.5,0.).r+.004); } }
@@ -179,10 +182,11 @@ vec4 sky(vec3 d,float disc){
   vec4 A=dome(uDomeA,d,uDomeAP,uDomeAM),B=dome(uDomeB,d,uDomeBP,uDomeBM),c=mix(A,B,uDomeMix);
   #ifdef SMOOTH
   if(uPuff.z>0.&&c.a>.004&&c.a<=1.&&d.y>0.){ float ds=c.b/c.a*20000.; float sc=mix(1.,.38,uCl2x); vec3 p=(uCamPos+d*ds-vec3(uPuff.x,0.,uPuff.y))*sc; float lod=log2(max(ds*uPuff.w*sc,1.)),k=uPuff.z*(1.-smoothstep(1.8,3.6,lod));
-    if(k>0.){ float n=textureLod(uDetail,p/430.,lod).r-.5,e=(1.-uCl2x)*clamp(k*(.42-n*1.1),0.,.85)*pow(max(4.*c.a*(1.-c.a),0.),.35),a=clamp((c.a-e)/(1.-e),0.,1.); c*=a/c.a; float r=1.+n*k*.95; c.r*=r; c.g*=.5+.5*r; } }
+    if(k>0.){ float n=textureLod(uDetail,p/430.,lod).r-.5,e=(1.-uCl2x)*clamp(k*(.6-n*1.5),0.,.9)*pow(max(4.*c.a*(1.-c.a),0.),.35),a=clamp((c.a-e)/(1.-e),0.,1.); c*=a/c.a; float r=1.+n*k*.38; c.r*=r; c.g*=.5+.5*r; } }
   #endif
   if(c.a>.002){ float dist=c.b/c.a*20000.,hc=.0012*max(uDomeAM.z,300.); vec3 ls=uCloudSun*sunVis(Rg+hc,uLightDir.y); float shade=c.g/c.a; if(uRelief>0.) c.g*=pow(clamp(shade*2.1,.2,2.2),uRelief); vec2 q=(uCamPos+d*dist).xz; float town=exp(-dot(q-vec2(300.,-2500.),q-vec2(300.,-2500.))/(9.e7))+.55*smoothstep(3000.,-6000.,q.y);
-    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*mix(clamp(2.9-2.7*shade,.25,2.4),2.3-1.3*shade,uOver)*(.2+.75*uOver)+uGlowZ*mix(.7,2.,uOver));
+    vec3 cc=ls*c.r+uCloudAmb*c.g+c.a*(uGlow*town*mix(clamp(2.9-2.7*shade,.25,2.4),2.3-1.3*shade,uOver)*(.2-.1*uOver)+uGlowZ*mix(.7,2.,uOver));
+    if(uOver>0.) cc=mix(cc,dot(cc,vec3(.2126,.7152,.0722))*vec3(.84,1.,1.19),.85*uOver*(1.-uNightK)); // a closed deck is blue-grey, not the colour of the sun behind it
     if(uDuskK>0.){ float w=.5+.5*dot(normalize(d.xz+1e-5),uFogSun.xz); cc+=fogc*vec3(1.06,.92,.9)*c.a*uDuskK*w*w*w*exp(-max(d.y,0.)*2.2)*clamp(2.4-3.1*shade,.08,1.8); } // afterglow on the undersides
     if(uFlash.w>0.) cc+=c.a*uFlashCol*uFlash.w*(1.5-shade)*(.05+.62*exp(-pow(distance(q,uFlash.xy)/uFlash.z,2.)));
     float Th=exp(-dist*(uFogBeta.g*.75+4.e-6)*mix(1.,.5,smoothstep(0.,2500.,uCamPos.y))); vec3 far=mix(skyView(du)+glow,fogc,max(uOver,.35)); cc=cc*Th+far*c.a*(1.-Th); col=col*(1.-c.a)+cc; opa=1.-(1.-opa)*(1.-c.a); }
