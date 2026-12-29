@@ -1,0 +1,5 @@
+[
+ {"what": "Building footprints and parts, piers, parks and slips used for the waterfront landmarks", "source": "Overture Maps Foundation (mostly OpenStreetMap)", "url": "https://overturemaps.org", "licence": "ODbL 1.0", "author": "OpenStreetMap contributors, Overture Maps Foundation"},
+ {"what": "Roof planes and heights for the waterfront landmarks (1 m lidar)", "source": "HRDEM, Natural Resources Canada", "url": "https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995", "licence": "Open Government Licence - Canada", "author": "Natural Resources Canada"},
+ {"what": "Presence and heights of Ontario Place structures (3D Massing 2026)", "source": "City of Toronto Open Data", "url": "https://open.toronto.ca/dataset/3d-massing/", "licence": "Open Government Licence - Toronto", "author": "City of Toronto"}
+]

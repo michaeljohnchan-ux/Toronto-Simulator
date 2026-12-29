@@ -1,0 +1,13 @@
+/* What each part of the city costs on the drawing side. The renderer here is software, so only the proportions mean something.
+   node tools/perf-gpu.mjs [url] [quality] [x,z,yaw] [regexp of scene groups to switch off] [WxH]     ms per frame, averaged over 7 frames (the shadow cycle) */
+import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
+const [url = 'http://127.0.0.1:5190/v2/', Q = 'high', at = '560,-740,72', re = 'vegetation', wh = '384x216'] = process.argv.slice(2), [x, z, yaw] = at.split(','), [width, height] = wh.split('x').map(Number);
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width, height } }); p.on('pageerror', e => console.log('ERR', e.message));
+await p.addInitScript(() => { window.__skip = 1; const P = WebGL2RenderingContext.prototype; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) { const f = P[k]; P[k] = function (...a) { if (!window.__skip) f.apply(this, a); }; } });      // nothing is drawn while the city loads: much faster
+await p.goto(`${url}?area=downtown&traffic=1&npcs=1&q=${Q}&auto=0&nointro=1&skip=audio&cam=${x},%2B2,${z},${yaw},0`, { waitUntil: 'commit' }); await p.waitForFunction(() => window.__sim?.loaded, null, { timeout: 60000 }); await p.waitForFunction(() => window.__sim.idle, null, { timeout: 12000 }).catch(() => { });
+console.log(at, wh, JSON.stringify(await p.evaluate(async ([re]) => {
+  const e = window.__sim, R = e.renderer, gl = R.getContext(), px = new Uint8Array(4); e.paused = true; await new Promise(q => setTimeout(q, 300)); window.__skip = 0; const G = e.scene;
+  const frame = () => { const t = performance.now(); e.frame++; e.render(.016); R.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; }, mean = () => { let s = 0; for (let i = 0; i < 7; i++) s += frame(); return Math.round(s / 7); };
+  frame(); frame(); const out = { base: mean() }, L = []; const r = new RegExp(re); for (const c of G.children) { if (r.test(c.name)) { L.push([c.name, c]); if (c.name === 'vegetation') for (const k of c.children) L.push(['  ' + (k.name || k.material?.name || k.type), k]); } }
+  const g = {}; for (const [n, o] of L) (g[n] ??= []).push(o); for (const n in g) { const V = g[n].filter(o => o.visible); if (!V.length) continue; V.forEach(o => { o.visible = false; }); out[n] = out.base - mean(); V.forEach(o => { o.visible = true; }); } out.again = mean(); return out;
+}, [re]))); await b.close();

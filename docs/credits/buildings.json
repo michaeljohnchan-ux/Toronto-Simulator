@@ -1,0 +1,30 @@
+[
+ {
+  "what": "Building footprints, building parts, names, classes, addresses, places, neighbourhoods",
+  "source": "Overture Maps Foundation 2026-12-16.0 (OpenStreetMap contributors, Microsoft)",
+  "url": "https://overturemaps.org",
+  "licence": "ODbL 1.0 / CDLA-Permissive-2.0",
+  "author": "OpenStreetMap contributors, Overture Maps Foundation"
+ },
+ {
+  "what": "Stepped tower volumes, roof models and heights of recent buildings (3D Massing 2026)",
+  "source": "City of Toronto Open Data, 3D Massing",
+  "url": "https://open.toronto.ca/dataset/3d-massing/",
+  "licence": "Open Government Licence - Toronto",
+  "author": "City of Toronto, City Planning and Geospatial Competency Centre"
+ },
+ {
+  "what": "Heritage flag and construction years (Heritage Register, Q4 2026)",
+  "source": "City of Toronto Open Data, Heritage Register",
+  "url": "https://open.toronto.ca/dataset/heritage-register/",
+  "licence": "Open Government Licence - Toronto",
+  "author": "City of Toronto, Heritage Planning"
+ },
+ {
+  "what": "Roof shapes, heights and rooftop equipment (1 m lidar DSM/DTM)",
+  "source": "NRCan High Resolution Digital Elevation Model Mosaic",
+  "url": "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b",
+  "licence": "Open Government Licence - Canada",
+  "author": "Natural Resources Canada"
+ }
+]

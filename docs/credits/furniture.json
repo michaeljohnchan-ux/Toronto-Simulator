@@ -1,0 +1,6 @@
+[
+ {"what":"Surveyed poles (street light, traffic signal, pedestrian light, miscellaneous) and edge of roadway","source":"City of Toronto Open Data: Topographic Mapping - Poles; Topographic Mapping - Edge of Road","url":"https://open.toronto.ca/dataset/topographic-mapping-poles/","licence":"Open Government Licence - Toronto","author":"City of Toronto"},
+ {"what":"Transit shelters, litter receptacles, benches, bicycle rings, publication and poster structures, information pillars","source":"City of Toronto Open Data: Street Furniture datasets","url":"https://open.toronto.ca/dataset/street-furniture-transit-shelter/","licence":"Open Government Licence - Toronto","author":"City of Toronto"},
+ {"what":"Bicycle parking racks, high-capacity bicycle parking, fire hydrants, parks drinking fountains, CafeTO locations, traffic signals and pedestrian crossovers","source":"City of Toronto Open Data","url":"https://open.toronto.ca/","licence":"Open Government Licence - Toronto","author":"City of Toronto"},
+ {"what":"Bus stops, park benches, post boxes, fences, hedges, pitches, playgrounds, transmission lines, streetcar tracks and other mapped furniture","source":"Overture Maps 2026-12 (OpenStreetMap)","url":"https://overturemaps.org/","licence":"ODbL","author":"OpenStreetMap contributors, Overture Maps Foundation"}
+]

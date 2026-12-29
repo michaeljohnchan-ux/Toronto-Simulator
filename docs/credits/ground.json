@@ -1,0 +1,6 @@
+[
+ {"what":"Road edge, sidewalk and parking lot survey polygons (Topographic Mapping: Edge of Road, Sidewalks, Parking Lots)","source":"City of Toronto Open Data","url":"https://open.toronto.ca/","licence":"Open Government Licence - Toronto","author":"City of Toronto"},
+ {"what":"Street centrelines and attributes, crossings, paths, railways, land use, water and building footprints","source":"Overture Maps / OpenStreetMap","url":"https://overturemaps.org/","licence":"ODbL 1.0","author":"Overture Maps Foundation; OpenStreetMap contributors"},
+ {"what":"Distant ground colour and vegetation index","source":"Sentinel-2 L2A cloud-optimised GeoTIFFs (AWS sentinel-cogs)","url":"https://registry.opendata.aws/sentinel-2-l2a-cogs/","licence":"Copernicus Sentinel data, free and open use with attribution","author":"Contains modified Copernicus Sentinel data (ESA / European Union)"},
+ {"what":"Polygon triangulation library earcut","source":"mapbox/earcut","url":"https://github.com/mapbox/earcut","licence":"ISC","author":"Mapbox"}
+]

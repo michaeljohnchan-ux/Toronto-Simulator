@@ -1,0 +1,7 @@
+[
+  {"what": "Jost, the display typeface", "source": "Fontsource (@fontsource-variable/jost)", "url": "https://github.com/indestructible-type/Jost", "licence": "SIL Open Font License 1.1", "author": "The Jost* Project Authors"},
+  {"what": "Overpass, the text and street-sign typeface", "source": "Fontsource (@fontsource-variable/overpass)", "url": "https://github.com/RedHatOfficial/Overpass", "licence": "SIL Open Font License 1.1", "author": "The Overpass Project Authors"},
+  {"what": "Neighbourhood boundaries and names on the map and location sign", "source": "City of Toronto Open Data, Neighbourhoods", "url": "https://open.toronto.ca/dataset/neighbourhoods/", "licence": "Open Government Licence – Toronto", "author": "City of Toronto"},
+  {"what": "Public art and monuments in search", "source": "City of Toronto Open Data, Public Art and Monuments", "url": "https://open.toronto.ca/dataset/public-art-and-monuments/", "licence": "Open Government Licence – Toronto", "author": "City of Toronto"},
+  {"what": "Streets, buildings, parks and stations on the map and in search", "source": "OpenStreetMap, partly through Overture Maps", "url": "https://www.openstreetmap.org/copyright", "licence": "ODbL 1.0", "author": "OpenStreetMap contributors, Overture Maps Foundation"}
+]

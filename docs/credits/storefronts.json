@@ -1,0 +1,30 @@
+[
+ {
+  "what": "Shop names, categories, addresses, footprints, roads",
+  "source": "Overture Maps Foundation 2026-12",
+  "url": "https://overturemaps.org",
+  "licence": "CDLA-Permissive-2.0 / ODbL / Apache-2.0",
+  "author": "Overture Maps contributors, OpenStreetMap contributors, Meta, Microsoft, Foursquare"
+ },
+ {
+  "what": "Billboard positions and sizes (Third Party Sign Inventory)",
+  "source": "City of Toronto Open Data",
+  "url": "https://open.toronto.ca/dataset/signs-third-party-sign-inventory/",
+  "licence": "Open Government Licence - Toronto",
+  "author": "City of Toronto"
+ },
+ {
+  "what": "Patio positions (CafeTO)",
+  "source": "City of Toronto Open Data",
+  "url": "https://open.toronto.ca/dataset/cafeto-curb-lane-parklet-cafe-locations/",
+  "licence": "Open Government Licence - Toronto",
+  "author": "City of Toronto"
+ },
+ {
+  "what": "Sign fonts: AbrilFatface, AlfaSlabOne, Anton, ArchivoBlack, BebasNeue, Bungee, Cinzel, CormorantGaramond, DancingScript, Fredoka, JosefinSans, Kalam, Limelight, Lobster, MaShanZheng, Monoton, Montserrat, NotoSans, NotoSansDeva, NotoSansKR, NotoSansSC, NotoSansTC, NotoSerifTC, Oswald, Overpass, Pacifico, PlayfairDisplay, Poppins, Righteous, RubikSprayPaint, RubikWetPaint, Rye, SedgwickAveDisplay",
+  "source": "Google Fonts",
+  "url": "https://github.com/google/fonts",
+  "licence": "SIL Open Font Licence 1.1",
+  "author": "see each font's name table"
+ }
+]

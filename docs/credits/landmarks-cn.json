@@ -1,0 +1,4 @@
+[
+ {"what": "Footprints and part outlines used to position the CN Tower, Rogers Centre, aquarium, roundhouse and convention centre", "source": "Overture Maps Foundation, buildings theme (mostly OpenStreetMap)", "url": "https://overturemaps.org/", "licence": "ODbL 1.0", "author": "Overture Maps Foundation, OpenStreetMap contributors"},
+ {"what": "Heights and roof shapes measured from 1 m lidar surface and terrain models", "source": "HRDEM (High Resolution Digital Elevation Model)", "url": "https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995", "licence": "Open Government Licence - Canada", "author": "Natural Resources Canada"}
+]
